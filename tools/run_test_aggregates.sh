@@ -15,12 +15,12 @@
 
 set -uo pipefail
 
-# The test root: `tests` (default, every machine) or `tests_gpu` (the
+# The test root: `tests` (default, every machine) or `tests/gpu` (the
 # `gpu=True` comparisons, which only build where there is an accelerator).
 ROOT="${1:-tests}"
 AGG_DIR="$ROOT/_agg"
-BUILD_DIR="${BUILD_DIR:-build/agg${ROOT#tests}}"
-# `--build-only` compiles and stops: how CI type-checks `tests_gpu` against a
+BUILD_DIR="${BUILD_DIR:-build/agg$(echo "${ROOT#tests}" | tr / _)}"
+# `--build-only` compiles and stops: how CI type-checks `tests/gpu` against a
 # named accelerator it does not have. `AGG_BUILD_FLAGS` carries that target.
 BUILD_ONLY=0; [ "${2:-}" = "--build-only" ] && BUILD_ONLY=1
 AGG_BUILD_FLAGS="${AGG_BUILD_FLAGS:-}"
@@ -69,7 +69,7 @@ build_one() {
   # raw addresses -- the reason the per-file CI loop built before running.
   # Not for `--build-only`: nothing built that way runs, and line tables
   # nearly tripled the compile's peak memory (13.6 GB against 5.1 for
-  # `tests_gpu/linalg`'s spectral part at sm_80), past a CI runner's.
+  # `tests/gpu/linalg`'s spectral part at sm_80), past a CI runner's.
   # A binary left by an earlier build would pass the artifact check below
   # for a build that failed this time.
   rm -f "$out"

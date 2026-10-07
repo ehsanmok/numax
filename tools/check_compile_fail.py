@@ -1,4 +1,4 @@
-"""Build every program in `tests_compile_fail/` and require each to fail
+"""Build every program in `tests/compile_fail/` and require each to fail
 with the message it names.
 
 A mistake numax promises to stop at compile time -- an operator between
@@ -22,9 +22,9 @@ import tempfile
 
 
 def main():
-    paths = sorted(glob.glob("tests_compile_fail/*.mojo"))
+    paths = sorted(glob.glob("tests/compile_fail/*.mojo"))
     if not paths:
-        print("no programs under tests_compile_fail/")
+        print("no programs under tests/compile_fail/")
         sys.exit(1)
     failures = 0
     with tempfile.TemporaryDirectory() as scratch:

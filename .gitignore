@@ -16,6 +16,11 @@ skills-lock.json
 .pixi/*
 !.pixi/config.toml
 
+# Every test lives under tests/; a root-level test*/ directory would be
+# skipped by the aggregates (tools/gen_test_aggregates.py rejects it too).
+/test*/
+!/tests/
+
 # Build outputs
 target/
 # Aggregate test binaries and concurrently built examples

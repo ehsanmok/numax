@@ -14,9 +14,13 @@ What it emits
 `<root>/_agg/agg_<area>.mojo` per subpackage, for each of the two test
 roots: aliased imports of every module-level `def test_*` in that area,
 then explicit registration on a `TestSuite`. `tests/` is the suite every
-machine runs; `tests_gpu/` holds the `gpu=True` comparisons, which only
+machine runs; `tests/gpu/` holds the `gpu=True` comparisons, which only
 build where there is an accelerator (`pixi run tests-gpu`), but whose
 aggregates are generated and drift-checked here like the rest.
+
+All tests live under the one root `tests/`; `--check` fails on any other
+root-level `test*` directory, so a new suite cannot be added beside it and
+silently skip the aggregates.
 
 Two things are deliberate:
 
@@ -47,7 +51,12 @@ import re
 import subprocess
 import sys
 
-ROOTS = ("tests", "tests_gpu")
+ROOTS = ("tests", "tests/gpu")
+
+# Subtrees of `tests/` that are not part of the `tests` root's areas: the
+# device suite is its own root above, and `compile_fail/` holds programs
+# that must not build (`tools/check_compile_fail.py` runs them).
+NESTED = ("tests/gpu", "tests/compile_fail")
 
 # Tests that cannot share a process with their neighbors.
 #
@@ -64,14 +73,14 @@ EXCLUDE: set[str] = set()
 # parts `agg_<area>__<k>.mojo`, each part an explicit group of files;
 # a file not listed in any group goes to the last part, so a new test is
 # still picked up. Compile memory is roughly additive over an area's
-# files, and `tests_gpu/linalg` as one `--target-accelerator sm_80`
+# files, and `tests/gpu/linalg` as one `--target-accelerator sm_80`
 # binary peaked at 25.7 GB -- past both CI runners (7 GB macOS, 16 GB
 # Linux). Groups are balanced on each file's measured standalone peak
 # (GB, sm_80, 2026-09-29): spectral 5.1, solvers 3.5, generalized_eigh
 # 2.3, linalg 2.2, multishift 2.0, dynamic_lu 1.6, lu_plu 1.5, ldl 1.4,
 # twostage 1.4, banded 1.0, array_kernels 0.9.
 SPLIT: dict[str, list[list[str]]] = {
-    "tests_gpu/linalg": [
+    "tests/gpu/linalg": [
         ["test_spectral_gpu.mojo"],
         ["test_solvers_gpu.mojo", "test_ldl_gpu.mojo"],
         [
@@ -141,6 +150,8 @@ def discover(root: str) -> dict[str, list[tuple[str, list[str]]]]:
     out_dir = os.path.join(root, "_agg")
     for path in sorted(glob.glob(f"{root}/**/*.mojo", recursive=True)):
         if path.startswith(out_dir) or path in EXCLUDE:
+            continue
+        if any(path.startswith(n + "/") for n in NESTED if n != root):
             continue
         src = open(path).read()
         names = TEST_DEF.findall(src)
@@ -233,8 +244,20 @@ def formatted(body: str) -> str:
         return open(tmp).read()
 
 
+def stray_roots() -> list[str]:
+    return sorted(
+        d for d in glob.glob("test*") if os.path.isdir(d) and d != "tests"
+    )
+
+
 def main() -> int:
     check = "--check" in sys.argv
+    if stray := stray_roots():
+        sys.stderr.write(
+            "ERROR: test directories outside tests/ are never aggregated or\n"
+            "run: " + ", ".join(stray) + ". Move them under tests/.\n"
+        )
+        return 1
     for root in ROOTS:
         if os.path.isdir(root) and generate(root, check) != 0:
             return 1

@@ -4,7 +4,7 @@ The policy is process-wide, and the aggregate binary runs every core test
 in one process, so each test here restores `"warn"` before it returns.
 The notice itself is exercised through `_notice`, the one place every
 routine's fallback reports; a GPU-less runner has no device tensor to
-mismatch against, and `tests_gpu/` checks the same policy end to end.
+mismatch against, and `tests/gpu/` checks the same policy end to end.
 """
 
 from std.testing import TestSuite, assert_equal, assert_raises

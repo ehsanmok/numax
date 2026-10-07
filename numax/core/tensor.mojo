@@ -2029,7 +2029,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
     # clause, and two compile-time shapes are checked with
     # `_shapes_broadcast`, so the two common mistakes stop on a sentence
     # naming the fix instead of "no matching method" or a call that can
-    # only raise. `tests_compile_fail/` holds both to their messages.
+    # only raise. `tests/compile_fail/` holds both to their messages.
 
     def __add__[
         B: TensorLike

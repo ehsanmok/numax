@@ -120,8 +120,8 @@ pre-commit = ">=4.2.0,<5"
 [feature.dev.tasks]
 install-pre-commit = "pre-commit install"
 # In the dev feature because it depends-on `install-pre-commit`.
-format = { cmd = "mojo format numax examples tests tests_gpu tests_compile_fail bench", depends-on = ["install-pre-commit"] }
-format-check = { cmd = "bash -c 'mojo format numax examples tests tests_gpu tests_compile_fail bench && git diff --exit-code numax examples tests tests_gpu tests_compile_fail bench || (echo \"Error: Code is not formatted. Run \\\"pixi run -e dev format\\\" to fix.\" && exit 1)'" }
+format = { cmd = "mojo format numax examples tests bench", depends-on = ["install-pre-commit"] }
+format-check = { cmd = "bash -c 'mojo format numax examples tests bench && git diff --exit-code numax examples tests bench || (echo \"Error: Code is not formatted. Run \\\"pixi run -e dev format\\\" to fix.\" && exit 1)'" }
 # `--open` previews; `docs-build` writes target/doc/ for docs.yaml.
 docs      = { cmd = "bash -c 'CLI=${MOJODOC_CLI:-../mojodoc/packages/cli/dist/index.js}; node \"$CLI\" build ./numax --open'" }
 docs-build = { cmd = "bash -c 'CLI=${MOJODOC_CLI:-../mojodoc/packages/cli/dist/index.js}; node \"$CLI\" build ./numax --out-dir target/doc --base-url /numax/'" }
@@ -247,16 +247,16 @@ typecheck = "mkdir -p target && mojo doc -I . numax -o target/typecheck.json"
 # Every fenced `mojo` block in the agent guide, the quickstart and the
 # README must compile.
 doc-check = "python3 tools/check_snippets.py llms.txt docs/quickstart.md README.md"
-# Every program in tests_compile_fail/ must fail to build with the message
+# Every program in tests/compile_fail/ must fail to build with the message
 # its `# expect:` lines name: the compile-time guards, which no test can run.
 compile-fail-check = "python3 tools/check_compile_fail.py"
-# The `gpu=True` comparisons in `tests_gpu/`: every device routine against
+# The `gpu=True` comparisons in `tests/gpu/`: every device routine against
 # its host answer at float32 (Metal has no double). Needs a real device, so
 # it is a local gate; CI compiles the same aggregates for `sm_80` below.
-tests-gpu = "bash tools/run_test_aggregates.sh tests_gpu"
-# Serial (`AGG_JOBS = "1"`): each `tests_gpu` part peaks at up to ~5 GB at
+tests-gpu = "bash tools/run_test_aggregates.sh tests/gpu"
+# Serial (`AGG_JOBS = "1"`): each `tests/gpu` part peaks at up to ~5 GB at
 # sm_80, and the macOS runner has 7 GB, so two at once do not fit.
-tests-gpu-build = { cmd = "bash tools/run_test_aggregates.sh tests_gpu --build-only", env = { AGG_BUILD_FLAGS = "--target-accelerator sm_80", BUILD_DIR = "build/agg_gpu_sm80", AGG_JOBS = "1" } }
+tests-gpu-build = { cmd = "bash tools/run_test_aggregates.sh tests/gpu --build-only", env = { AGG_BUILD_FLAGS = "--target-accelerator sm_80", BUILD_DIR = "build/agg_gpu_sm80", AGG_JOBS = "1" } }
 
 # For bisecting to one file. A new suite is picked up by the aggregates
 # automatically; this list is optional.

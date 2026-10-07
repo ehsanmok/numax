@@ -795,7 +795,7 @@ measured.** Through 0.2 the same routines named with `gpu=True` returned
 wrong answers on Metal and were refused by a `comptime assert`. The panel
 kernels forwarded by-reference closures into device launches, where the
 captured scalars read as zero; they capture by value now, and
-`tests_gpu/linalg/test_spectral_gpu.mojo` holds every spectral routine to
+`tests/gpu/linalg/test_spectral_gpu.mojo` holds every spectral routine to
 the host answer at `float32`. See "What is not measured" below.
 
 **How it got here.** The four changes that produced the after column,
@@ -1318,7 +1318,7 @@ side were rewritten to avoid the two shapes that break (`quantum_well.mojo`'s
 GPU/CPU gap is 1.4e-5 on CUDA where it is bit-identical on Metal). And
 `float64` `matmul` does not compile for a device at the 26.6 pin, so every
 routine that routes through it is `float32`-only there. The spectral routines
-are checked on the A10G by `tests_gpu/` and are not benchmarked on it.
+are checked on the A10G by `tests/gpu/` and are not benchmarked on it.
 
 ### What is not measured
 
@@ -1344,7 +1344,7 @@ older than the `latrd` panel and is not the blocking.
 
 Nothing in numax, its tests, its examples or its benches called that
 spelling, which is why it survived: `examples-gpu-build` compiles no
-spectral device kernel and CI has no GPU. `tests_gpu/` is what now
+spectral device kernel and CI has no GPU. `tests/gpu/` is what now
 closes that hole: an untested device path is a test that does not exist
 yet, rather than a guard. The harness rows for the table
 were written and are what found this, and they are not committed, because

@@ -336,7 +336,7 @@ def sytrd[
     the band comes back as two `n`-vectors. The spectral routines built on
     this one keep only their band iteration on the host -- sequential and
     `O(n^2)` -- with its rotations applied to the vectors as device GEMMs.
-    `tests_gpu/linalg/test_spectral_gpu.mojo` holds every one of them to
+    `tests/gpu/linalg/test_spectral_gpu.mojo` holds every one of them to
     the host answer at `float32`. The panel kernels capture by value: a
     by-reference capture forwarded into a device launch reads zeros on
     Metal, which is what kept this path wrong through 0.2.

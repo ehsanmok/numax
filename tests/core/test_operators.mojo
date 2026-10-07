@@ -1,7 +1,7 @@
 """`Tensor`'s reflected, in-place, power, comparison and `@` operators,
 each against the free function it spells, and the compile-time shape
 check the mixed-operand overloads make (its failures live in
-`tests_compile_fail/`, since a program that does not build cannot run).
+`tests/compile_fail/`, since a program that does not build cannot run).
 
 The operators are sugar: `2.0 - a` must be `numax.core.ops`'s reflected
 subtract, `a > 0` must be `greater(a, 0)`, `a += b` must leave `a` equal

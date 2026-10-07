@@ -23,7 +23,7 @@ invocation needs this directory on the import path** — the tasks all spell out
 
 ```bash
 pixi run tests                    # all suites (aggregate task)
-pixi run tests-gpu                # gpu=True vs host, tests_gpu/ (needs a device)
+pixi run tests-gpu                # gpu=True vs host, tests/gpu/ (needs a device)
 pixi run test-dual                # one suite; there is a test-<name> task per file
 pixi run run tests/core/test_dual.mojo   # arbitrary file with -I . supplied
 pixi run examples-cpu             # every example that does not need a GPU
@@ -31,9 +31,9 @@ pixi run examples                 # + the GPU ones (needs real Metal/CUDA)
 pixi run accuracy                 # max error per function vs. checked-in mpmath refs
 pixi run typecheck                # mojo doc over the whole generic surface
 pixi run doc-check                # compile every mojo block in llms.txt, docs/quickstart.md and README.md
-pixi run compile-fail-check       # each tests_compile_fail/ program fails with its `# expect:` message
+pixi run compile-fail-check       # each tests/compile_fail/ program fails with its `# expect:` message
 pixi run bench                    # map vs. a hand-rolled raw-SIMD loop
-pixi run -e dev format            # mojo format over numax examples tests tests_gpu tests_compile_fail bench
+pixi run -e dev format            # mojo format over numax examples tests bench
 pixi run -e dev format-check      # format + git diff --exit-code
 pixi run -e dev docs-build        # mojodoc → target/doc/
 ```
@@ -56,17 +56,25 @@ there; `pixi run tests` re-checks them and fails if they are stale, which is
 what stops a new suite from silently not running. Commit the regenerated
 `tests/_agg/agg_<subpkg>.mojo` with the test.
 
+**Every test lives under `tests/`, and nowhere else.** The device suite is
+`tests/gpu/` and the compile-time-guard programs are `tests/compile_fail/`;
+a new kind of test gets a subdirectory there, never a sibling `tests_*`
+directory at the root. `tools/gen_test_aggregates.py` (which `pixi run tests`
+runs with `--check`) fails on any root-level `test*` directory other than
+`tests/`, `.gitignore` ignores one, and a subtree that is not an area of
+`tests` is listed in `NESTED` there so the `tests` root skips it.
+
 Adding a `test-<name>` task and a `tests-per-file` entry is optional and only
 buys the one-file spelling used when bisecting.
 
-**Device tests live in `tests_gpu/`**, same layout and same generator
-(`pixi run tests-gen` writes `tests_gpu/_agg/` too). `tests/` never names
-`gpu=True`, because a GPU-less CI runner cannot compile the device path;
-`tests_gpu/` compares each `gpu=True` routine against its host answer at
+**Device tests live in `tests/gpu/`**, same layout and same generator
+(`pixi run tests-gen` writes `tests/gpu/_agg/` too). `tests/` outside `tests/gpu/`
+never names `gpu=True`, because a GPU-less CI runner cannot compile the device path;
+`tests/gpu/` compares each `gpu=True` routine against its host answer at
 `float32` (Metal has no `double`). `pixi run tests-gpu` runs it on a machine
 with an accelerator; CI only compiles it for `sm_80` (`tests-gpu-build`),
 serially and without line tables, because compile memory adds up over an
-area's files: `tests_gpu/linalg` is split into parts by `SPLIT` in
+area's files: `tests/gpu/linalg` is split into parts by `SPLIT` in
 `tools/gen_test_aggregates.py` so no part passes ~5 GB on the 7 GB macOS
 runner. A new heavy device suite in a split area goes into a group there.
 Anything a device kernel evaluates at `comptime` must avoid `float64`
@@ -362,7 +370,7 @@ code comment.
    A feature is not done until the whole gate passes, not just its own
    suite.
 3. Anything touching a device path: `pixi run tests-gpu` and `pixi run
-   examples` green on a real accelerator, and a `tests_gpu/` test for any
+   examples` green on a real accelerator, and a `tests/gpu/` test for any
    routine that gains a `gpu=True` path.
 
 ## Releasing
