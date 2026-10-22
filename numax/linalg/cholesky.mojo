@@ -196,9 +196,9 @@ def _potrf_blocked[
                         *,
                         alignment: Int = align_of[SIMD[_dtype, width]](),
                     ](
-                        idx: IndexList[2], value: SIMD[_dtype, width]
+                        idx: Coord, value: SIMD[_dtype, width]
                     ) capturing -> None:
-                        var at = Coord(r0 + idx[0], c0 + idx[1])
+                        var at = Coord(r0 + Int(idx[0]), c0 + Int(idx[1]))
                         if _vector_aligned[_dtype, width](
                             Int(wv.ptr), Int(wv.layout.stride[0]().value()), at
                         ):

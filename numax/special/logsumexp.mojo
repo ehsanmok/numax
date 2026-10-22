@@ -31,7 +31,7 @@ from std.math import log as _log
 
 from algorithm.rowwise_types import RowCoord
 from algorithm import rowwise
-from algorithm.reduce_op import OnlineLogSumExp
+from builtin_kernels.monoids import OnlineLogSumExp
 from layout import Coord, TileTensor
 from layout.tile_tensor import DefaultEngine
 from max.gpu.host import DeviceContext

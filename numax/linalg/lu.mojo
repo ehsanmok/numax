@@ -651,8 +651,8 @@ def lu_factor[
                 width: SIMDLength,
                 *,
                 alignment: Int = align_of[SIMD[_dtype, width]](),
-            ](idx: IndexList[2], value: SIMD[_dtype, width]) capturing -> None:
-                var at = Coord(base + idx[0], base + idx[1])
+            ](idx: Coord, value: SIMD[_dtype, width]) capturing -> None:
+                var at = Coord(base + Int(idx[0]), base + Int(idx[1]))
                 if _vector_aligned[_dtype, width](
                     Int(wv.ptr), Int(wv.layout.stride[0]().value()), at
                 ):
@@ -1280,8 +1280,8 @@ def _lu_factor_runtime[
                 width: SIMDLength,
                 *,
                 alignment: Int = align_of[SIMD[_dtype, width]](),
-            ](idx: IndexList[2], value: SIMD[_dtype, width]) capturing -> None:
-                var at = Coord(start + idx[0], start + idx[1])
+            ](idx: Coord, value: SIMD[_dtype, width]) capturing -> None:
+                var at = Coord(start + Int(idx[0]), start + Int(idx[1]))
                 if _vector_aligned[_dtype, width](
                     Int(wv.ptr), Int(wv.layout.stride[0]().value()), at
                 ):

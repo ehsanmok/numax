@@ -102,7 +102,14 @@ def solve[
     """
     comptime n = dim[A, 0]
     var factorization = lu_factor[gpu=gpu, block=block](a)
-    return factorization._solve_vector[block=block](b)
+    # `b` retyped to the factorization's own `Static[dtype, n]` so the
+    # solve's `T.dtype == Self.dtype` and `dim[T, 0] == Self.n` are the same
+    # expression on both sides; Mojo 1.2 does not discharge them from the
+    # `where` above.
+    var rhs = rebind_var[Static[A.dtype, n]](
+        _same_order(b, Static[B.dtype, n]._static_layout())
+    )
+    return factorization._solve_vector[block=block](rhs)
 
 
 def solve[
@@ -253,7 +260,11 @@ def pinv[
             inv = Scalar[T.dtype](1) / s[j]
         for i in range(n):
             v_scaled[i * n + j] = v_scaled[i * n + j] * inv
-    var scaled = Static[T.dtype, n, n](v_scaled^, a.context())
+    # Typed at `dim[T, 1]`, the extent `factored.v` carries, so `inner`'s
+    # `dim[B, 1] == dim[A, 1]` is the same expression on both sides: Mojo
+    # 1.2 does not discharge it from `where dim[T, 1] == dim[T, 0]`.
+    comptime n1 = dim[T, 1]
+    var scaled = Static[T.dtype, n1, n1](v_scaled^, a.context())
     return inner[gpu=gpu](scaled, factored.u)
 
 
@@ -515,7 +526,11 @@ def polar[
     for j in range(n):
         for i in range(n):
             v_scaled[i * n + j] = v_scaled[i * n + j] * s[j]
-    var scaled = Static[T.dtype, n, n](v_scaled^, a.context())
+    # Typed at `dim[T, 1]`, the extent `factored.v` carries, so `inner`'s
+    # `dim[B, 1] == dim[A, 1]` is the same expression on both sides: Mojo
+    # 1.2 does not discharge it from `where dim[T, 1] == dim[T, 0]`.
+    comptime n1 = dim[T, 1]
+    var scaled = Static[T.dtype, n1, n1](v_scaled^, a.context())
     var positive = inner[gpu=gpu](scaled, factored.v)
 
     # The products are typed through `dim[..]` of their operands, which the

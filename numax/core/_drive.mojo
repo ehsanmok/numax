@@ -58,7 +58,7 @@ from layout.tile_layout import row_major, TensorLayout
 from layout.tile_tensor import DefaultEngine
 from max.algorithm.functional import elementwise
 from max.gpu.host import DeviceContext
-from std.io import FileDescriptor
+from std.io import RawFileDescriptor
 from std.sys.info import simd_width_of
 from std.utils import IndexList
 
@@ -353,7 +353,7 @@ def _notice[gpu: Bool](name: StaticString) raises:
         )
     if policy == "raise":
         raise Error(message)
-    print(message, file=FileDescriptor(2))
+    print(message, file=RawFileDescriptor(2))
 
 
 # The retained host walks. These are what every routine in the surface

@@ -198,8 +198,8 @@ def _trsm[
             width: SIMDLength,
             *,
             alignment: Int = align_of[SIMD[_dtype, width]](),
-        ](idx: IndexList[2], value: SIMD[_dtype, width]) capturing -> None:
-            var at = Coord(row0 + idx[0], idx[1])
+        ](idx: Coord, value: SIMD[_dtype, width]) capturing -> None:
+            var at = Coord(row0 + Int(idx[0]), Int(idx[1]))
             if _vector_aligned[_dtype, width](
                 Int(b.ptr), Int(b.layout.stride[0]().value()), at
             ):

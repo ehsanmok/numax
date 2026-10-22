@@ -562,8 +562,8 @@ def getrf2[
             width: SIMDLength,
             *,
             alignment: Int = align_of[SIMD[_dtype, width]](),
-        ](idx: IndexList[2], value: SIMD[_dtype, width]) capturing -> None:
-            var at = Coord(r0 + idx[0], r0 + idx[1])
+        ](idx: Coord, value: SIMD[_dtype, width]) capturing -> None:
+            var at = Coord(r0 + Int(idx[0]), r0 + Int(idx[1]))
             if _vector_aligned[_dtype, width](
                 Int(a.ptr), Int(a.layout.stride[0]().value()), at
             ):

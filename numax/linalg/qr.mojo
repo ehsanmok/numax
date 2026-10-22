@@ -288,8 +288,8 @@ def _apply_block_reflector[
             lanes: SIMDLength,
             *,
             alignment: Int = align_of[SIMD[_dtype, lanes]](),
-        ](idx: IndexList[2], value: SIMD[_dtype, lanes]) capturing -> None:
-            var at = Coord(row0 + idx[0], col0 + idx[1])
+        ](idx: Coord, value: SIMD[_dtype, lanes]) capturing -> None:
+            var at = Coord(row0 + Int(idx[0]), col0 + Int(idx[1]))
             if _vector_aligned[_dtype, lanes](
                 Int(c.ptr), Int(c.layout.stride[0]().value()), at
             ):

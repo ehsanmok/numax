@@ -227,7 +227,7 @@ def _copy[w: Int](x: SIMD[dtype, w]) -> SIMD[dtype, w]:
 def test_map_strided_over_a_row_slice_reads_only_that_slice() raises:
     var xs = _ramp(24)
     var out = List[Scalar[dtype]](length=12, fill=0)
-    var rows = TileTensor(xs, row_major[4, 6]()).slice((1, 3), (0, 6))
+    var rows = TileTensor(xs, row_major[4, 6]())[1:3, 0:6]
     map_strided[step=_double](rows, TileTensor(out, row_major[2, 6]()))
     for i in range(12):
         assert_equal(out[i], Scalar[dtype](2.0 * (6.0 + Float64(i))))

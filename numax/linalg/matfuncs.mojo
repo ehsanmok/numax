@@ -715,7 +715,7 @@ def _similar[
     with."""
     comptime n = dim[T, 0]
     var f = Static[T.dtype, n, n](f_host.copy(), ctx)
-    var zt = transpose[gpu=gpu](z)
+    var zt = rebind_var[Static[T.dtype, n, n]](transpose[gpu=gpu](z))
     var half = matmul[gpu=gpu](z, f)
     return matmul[gpu=gpu](half, zt)
 

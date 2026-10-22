@@ -57,15 +57,14 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - uses: prefix-dev/setup-pixi@v0.9.4
+      - uses: prefix-dev/setup-pixi@v0.11.2
         with:
+          # Pinned so CI is reproducible; bump together with the setup-pixi
+          # action. numax's manifest declares `requires-pixi = ">=0.80"`.
+          pixi-version: v0.83.0
           # Only solve + install the lean runtime env: `dev` (pre-commit),
           # `bench-python` (NumPy/MLX/PyTorch) and `bench-rust` (a Rust
           # toolchain) are contributor-only tooling this job never touches.
-          # `pixi-version` is intentionally unpinned -- unlike the sibling
-          # flare repo, numax's manifest declares `requires-pixi = ">=0.76"`,
-          # so the old pixi that repo pins for its 0.3.13 build backend
-          # cannot even parse this one.
           environments: default
           # Install straight from the committed pixi.lock; never re-solve
           # conda-forge in CI (the network solve is flaky). Fails loudly

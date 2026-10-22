@@ -76,6 +76,7 @@ from layout import Coord, TileTensor, coord_to_index_list
 from max.algorithm.functional import elementwise
 from std.utils import IndexList
 from layout.tile_layout import TensorLayout, row_major
+from layout.tile_tensor import DefaultEngine
 from .tensorlike import TensorLike, dim, is_row_major
 from ._drive import (
     _check_device,
@@ -110,6 +111,20 @@ def _nan_last_less[dtype: DType](x: Scalar[dtype], y: Scalar[dtype]) -> Bool:
     if y != y:
         return x == x
     return x < y
+
+
+def _sort_values[dtype: DType](mut values: List[Scalar[dtype]]):
+    """Sort `values` ascending in place, NaN last for a floating dtype.
+
+    Takes the element dtype as its own parameter so the comparator is
+    instantiated at a concrete `dtype`, not at a tensor trait's `T.dtype`
+    associated type, which Mojo 1.2's `Some[def(T, T) -> Bool]` argument
+    does not unify with.
+    """
+    comptime if dtype.is_floating_point():
+        _std_sort(values, _nan_last_less[dtype])
+    else:
+        _std_sort(values)
 
 
 def sort[
@@ -156,10 +171,7 @@ def sort[
     else:
         _notice[gpu]("sort")
     var values = a.to_host()
-    comptime if dtype.is_floating_point():
-        _std_sort(values, _nan_last_less[dtype])
-    else:
-        _std_sort(values)
+    _sort_values(values)
     return Static[dtype, n](values^, a.context())
 
 
@@ -194,10 +206,7 @@ def sort[
     else:
         _notice[gpu]("sort")
     var values = a.to_host()
-    comptime if T.dtype.is_floating_point():
-        _std_sort(values, _nan_last_less[T.dtype])
-    else:
-        _std_sort(values)
+    _sort_values(values)
     return asarray(values^, a.context())
 
 
@@ -940,10 +949,7 @@ def unique[
     else:
         _notice[gpu]("unique")
     var values = a.to_host()
-    comptime if T.dtype.is_floating_point():
-        _std_sort(values, _nan_last_less[T.dtype])
-    else:
-        _std_sort(values)
+    _sort_values(values)
 
     var count = 0
     for i in range(n):
@@ -1079,10 +1085,7 @@ def unique_counts[
     else:
         _notice[gpu]("unique_counts")
     var values = a.to_host()
-    comptime if dtype.is_floating_point():
-        _std_sort(values, _nan_last_less[dtype])
-    else:
-        _std_sort(values)
+    _sort_values(values)
     var distinct = List[Scalar[dtype]]()
     var counts = List[Scalar[DType.int64]]()
     for i in range(n):
@@ -1190,10 +1193,7 @@ def _isin_host[
 ) -> List[Scalar[DType.bool]]:
     """`isin` over host lists: sort `tests` once, binary-search each value."""
     var haystack = tests.copy()
-    comptime if dtype.is_floating_point():
-        _std_sort(haystack, _nan_last_less[dtype])
-    else:
-        _std_sort(haystack)
+    _sort_values(haystack)
     var n = len(haystack)
     var out = List[Scalar[DType.bool]](capacity=len(values))
     for i in range(len(values)):
@@ -2542,7 +2542,11 @@ def _top_k_into[
     var source = a.tile()
     var out_vals = values.tile()
     var out_idxs = indices.tile()
-    _max_top_k[largest=largest, target="gpu" if gpu else "cpu"](
+    _max_top_k[
+        DefaultEngine[element_width=1],
+        largest=largest,
+        target="gpu" if gpu else "cpu",
+    ](
         source, k, axis, out_vals, out_idxs, sorted, ctx
     )
     ctx.synchronize()

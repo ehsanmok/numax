@@ -33,7 +33,7 @@ for the reason its own docstring gives.
 from layout import Coord, TileTensor
 from layout.tile_layout import TensorLayout
 from layout.tile_tensor import DefaultEngine
-from nn.softmax import softmax as nn_softmax
+from builtin_kernels.rowwise_softmax import softmax as nn_softmax
 from std.sys.info import simd_width_of
 
 from max.gpu.host import DeviceContext

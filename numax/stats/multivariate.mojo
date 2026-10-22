@@ -96,7 +96,7 @@ struct multivariate_normal:
         comptime m = dim[X, 0]
         comptime d = dim[X, 1]
         var ctx = x.context()
-        var lower = cholesky[gpu=gpu](cov)
+        var lower = rebind_var[Static[dtype, d, d]](cholesky[gpu=gpu](cov))
         var log_det = _log_det_from_cholesky(lower)
         # The centered points, transposed: column `j` is `x[j] - mean`.
         var centered = Static[dtype, d, m]._uninitialized(ctx)
@@ -195,14 +195,14 @@ struct multivariate_normal:
         M.dtype, count, dim[M, 0]
     ] where (
         M.dtype.is_floating_point()
-        and C.dtype.is_floating_point()
         and C.dtype == M.dtype
-        and M.LayoutType.rank == 1
-        and M.LayoutType.all_dims_known
+        and C.dtype.is_floating_point()
         and C.LayoutType.rank == 2
         and C.LayoutType.all_dims_known
-        and dim[C, 0] == dim[M, 0]
+        and M.LayoutType.rank == 1
+        and M.LayoutType.all_dims_known
         and dim[C, 1] == dim[C, 0]
+        and dim[C, 0] == dim[M, 0]
     ):
         """`count` draws, one per row. `scipy.stats.multivariate_normal.rvs`,
         through `Generator.multivariate_normal`.

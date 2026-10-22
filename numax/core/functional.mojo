@@ -395,8 +395,8 @@ def map[
         var n = xs_flat.num_elements()
         var vec_n = (n // width) * width
         if vec_n > 0:
-            var xs_bulk = xs_flat.slice((0, vec_n)).vectorize[width]()
-            var ys_bulk = ys_flat.slice((0, vec_n)).vectorize[width]()
+            var xs_bulk = xs_flat[0:vec_n].vectorize[width]()
+            var ys_bulk = ys_flat[0:vec_n].vectorize[width]()
             for i in range(xs_bulk.num_elements()):
                 ys_bulk.store[width](
                     Coord(i), step[width](xs_bulk.load[width](Coord(i)))
@@ -483,8 +483,8 @@ def map_to[
         var n = xs_flat.num_elements()
         var vec_n = (n // width) * width
         if vec_n > 0:
-            var xs_bulk = xs_flat.slice((0, vec_n)).vectorize[width]()
-            var ys_bulk = ys_flat.slice((0, vec_n)).vectorize[width]()
+            var xs_bulk = xs_flat[0:vec_n].vectorize[width]()
+            var ys_bulk = ys_flat[0:vec_n].vectorize[width]()
             for i in range(xs_bulk.num_elements()):
                 ys_bulk.store[width](
                     Coord(i), step[width](xs_bulk.load[width](Coord(i)))
@@ -586,9 +586,9 @@ def zip_to[
         var n = lhs_flat.num_elements()
         var vec_n = (n // width) * width
         if vec_n > 0:
-            var lhs_bulk = lhs_flat.slice((0, vec_n)).vectorize[width]()
-            var rhs_bulk = rhs_flat.slice((0, vec_n)).vectorize[width]()
-            var ys_bulk = ys_flat.slice((0, vec_n)).vectorize[width]()
+            var lhs_bulk = lhs_flat[0:vec_n].vectorize[width]()
+            var rhs_bulk = rhs_flat[0:vec_n].vectorize[width]()
+            var ys_bulk = ys_flat[0:vec_n].vectorize[width]()
             for i in range(lhs_bulk.num_elements()):
                 ys_bulk.store[width](
                     Coord(i),
@@ -937,9 +937,9 @@ def map[
         var n = lhs_flat.num_elements()
         var vec_n = (n // width) * width
         if vec_n > 0:
-            var lhs_bulk = lhs_flat.slice((0, vec_n)).vectorize[width]()
-            var rhs_bulk = rhs_flat.slice((0, vec_n)).vectorize[width]()
-            var out_bulk = out_flat.slice((0, vec_n)).vectorize[width]()
+            var lhs_bulk = lhs_flat[0:vec_n].vectorize[width]()
+            var rhs_bulk = rhs_flat[0:vec_n].vectorize[width]()
+            var out_bulk = out_flat[0:vec_n].vectorize[width]()
             for i in range(lhs_bulk.num_elements()):
                 out_bulk.store[width](
                     Coord(i),
@@ -1044,8 +1044,8 @@ def map[
         var n = xs_flat.num_elements()
         var vec_n = (n // width) * width
         if vec_n > 0:
-            var xs_bulk = xs_flat.slice((0, vec_n)).vectorize[width]()
-            var ys_bulk = ys_flat.slice((0, vec_n)).vectorize[width]()
+            var xs_bulk = xs_flat[0:vec_n].vectorize[width]()
+            var ys_bulk = ys_flat[0:vec_n].vectorize[width]()
             for i in range(xs_bulk.num_elements()):
                 ys_bulk.store[width](
                     Coord(i), step[width](xs_bulk.load[width](Coord(i)), p0)
@@ -1130,8 +1130,8 @@ def map[
         var n = xs_flat.num_elements()
         var vec_n = (n // width) * width
         if vec_n > 0:
-            var xs_bulk = xs_flat.slice((0, vec_n)).vectorize[width]()
-            var ys_bulk = ys_flat.slice((0, vec_n)).vectorize[width]()
+            var xs_bulk = xs_flat[0:vec_n].vectorize[width]()
+            var ys_bulk = ys_flat[0:vec_n].vectorize[width]()
             for i in range(xs_bulk.num_elements()):
                 ys_bulk.store[width](
                     Coord(i), step[width](xs_bulk.load[width](Coord(i)), p0, p1)

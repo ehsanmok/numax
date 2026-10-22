@@ -519,8 +519,8 @@ def _subtract_panel[
         lanes: SIMDLength,
         *,
         alignment: Int = align_of[SIMD[_dtype, lanes]](),
-    ](idx: IndexList[2], value: SIMD[_dtype, lanes]) capturing -> None:
-        var at = Coord(row_base + idx[0], col_base + idx[1])
+    ](idx: Coord, value: SIMD[_dtype, lanes]) capturing -> None:
+        var at = Coord(row_base + Int(idx[0]), col_base + Int(idx[1]))
         if _vector_aligned[_dtype, lanes](
             Int(target.ptr), Int(target.layout.stride[0]().value()), at
         ):

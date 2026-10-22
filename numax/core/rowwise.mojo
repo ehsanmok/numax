@@ -77,7 +77,7 @@ docstrings say so.
 
 from algorithm import rowwise
 from algorithm.rowwise_types import RowCoord
-from algorithm.reduce_op import (
+from builtin_kernels.monoids import (
     ArgMax,
     ArgMin,
     ReduceMax,

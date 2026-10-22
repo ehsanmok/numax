@@ -3656,7 +3656,7 @@ def transpose[
         var perms = List[Int]()
         perms.append(1)
         perms.append(0)
-        _max_transpose(dst, src, perms.unsafe_ptr(), ctx)
+        _max_transpose(dst, src, perms.unsafe_ptr())
         ctx.synchronize()
     return result^
 
@@ -3815,7 +3815,7 @@ def _transpose_by[
     var result = Dynamic[dtype, rank](
         row_major(_dyn_shape_from[rank](out_extents)), ctx
     )
-    _max_transpose(result.tile(), a.tile(), order.unsafe_ptr(), ctx)
+    _max_transpose(result.tile(), a.tile(), order.unsafe_ptr())
     ctx.synchronize()
     return result^
 
@@ -5376,9 +5376,7 @@ def _band_part[
     var src = a.tile()
     var dst = result.tile()
 
-    def read[
-        width: Int, rank: Int
-    ](idx: IndexList[rank]) {var src} -> SIMD[T.dtype, width]:
+    def read[width: Int](idx: Coord) {var src} -> SIMD[T.dtype, width]:
         return src.load[width](Coord(idx[0], idx[1]))
 
     _max_band_part[simd_width=1, target="gpu" if gpu else "cpu"](

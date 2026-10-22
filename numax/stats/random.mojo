@@ -1352,14 +1352,14 @@ struct Generator(Copyable):
         M.dtype, count, dim[M, 0]
     ] where (
         M.dtype.is_floating_point()
-        and C.dtype.is_floating_point()
         and C.dtype == M.dtype
-        and M.LayoutType.rank == 1
-        and M.LayoutType.all_dims_known
+        and C.dtype.is_floating_point()
         and C.LayoutType.rank == 2
         and C.LayoutType.all_dims_known
-        and dim[C, 0] == dim[M, 0]
+        and M.LayoutType.rank == 1
+        and M.LayoutType.all_dims_known
         and dim[C, 1] == dim[C, 0]
+        and dim[C, 0] == dim[M, 0]
     ):
         """`count` draws from the multivariate normal with the given `mean`
         and covariance `cov`, one per row.
@@ -1391,7 +1391,7 @@ struct Generator(Copyable):
         var ctx = mean.context()
         var z = self.normal[dtype, count, d, gpu=gpu](ctx=ctx)
         var lower = cholesky[gpu=gpu](cov)
-        var upper = transpose[gpu=gpu](lower)
+        var upper = rebind_var[Static[dtype, d, d]](transpose[gpu=gpu](lower))
         var out = rebind_var[Static[dtype, count, d]](matmul[gpu=gpu](z, upper))
         # The shift below reads the product from its own launch.
         ctx.synchronize()
