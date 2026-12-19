@@ -28,6 +28,7 @@ tensor as long as its largest value plus one, or `minlength`.
 
 from std.math import floor as _floor
 
+from max.algorithm.functional import parallelize as _parallelize
 from numax.core.rowwise import RowCoord
 from layout import Coord, coord_to_index_list
 from layout.layout import TensorLayout, row_major
@@ -405,6 +406,147 @@ struct Histogram[dtype: DType, bins: Int](Movable):
         self.edges = edges^
 
 
+def _histogram_host_uniform[
+    T: TensorLike, bins: Int
+](
+    xs: T,
+    low: Optional[Float64],
+    high: Optional[Float64],
+    density: Bool,
+) raises -> Histogram[T.dtype, bins] where (
+    T.dtype.is_floating_point() and bins > 0
+):
+    """Zero-copy parallel host histogram for contiguous uniform-bin inputs."""
+    comptime dtype = T.dtype
+    var n = xs.size()
+    if n == 0:
+        raise Error("histogram: no samples")
+    var src = xs.tile().unsafe_ptr()
+    var workers = 1 if n < 32768 else min(16, max(1, n // 32768))
+    var chunk = (n + workers - 1) // workers
+
+    # Pass 1: parallel range + NaN check directly over the host buffer.
+    var part_lo = List[Float64](length=workers, fill=0.0)
+    var part_hi = List[Float64](length=workers, fill=0.0)
+    var part_nan = List[Int](length=workers, fill=0)
+    var plo = part_lo.unsafe_ptr()
+    var phi = part_hi.unsafe_ptr()
+    var pnan = part_nan.unsafe_ptr()
+
+    def scan_range(
+        w: Int,
+    ) {var src, var plo, var phi, var pnan, var n, var chunk}:
+        var start = w * chunk
+        var stop = min(n, start + chunk)
+        if start >= stop:
+            return
+        var l = Float64(src[unsafe_offset=start])
+        var h = l
+        var bad = 1 if l != l else 0
+        for i in range(start + 1, stop):
+            var v = Float64(src[unsafe_offset=i])
+            if v != v:
+                bad = 1
+            if v < l:
+                l = v
+            if v > h:
+                h = v
+        plo[unsafe_offset=w] = l
+        phi[unsafe_offset=w] = h
+        pnan[unsafe_offset=w] = bad
+
+    if workers == 1:
+        scan_range(0)
+    else:
+        _parallelize(scan_range, workers)
+
+    var data_lo = part_lo[0]
+    var data_hi = part_hi[0]
+    for w in range(workers):
+        if w * chunk >= n:
+            break
+        if part_nan[w] != 0:
+            raise Error("histogram: the samples contain NaN")
+        if part_lo[w] < data_lo:
+            data_lo = part_lo[w]
+        if part_hi[w] > data_hi:
+            data_hi = part_hi[w]
+    if data_lo == data_hi:
+        data_lo -= 0.5
+        data_hi += 0.5
+
+    var lo = low.value() if low else data_lo
+    var hi = high.value() if high else data_hi
+    if hi <= lo:
+        raise Error("histogram: high must exceed low")
+
+    var edges = _uniform_edges(lo, hi, bins)
+    var ep = edges.unsafe_ptr()
+    var scale = Float64(bins) / (hi - lo)
+
+    # Pass 2: parallel thread-private bin accumulation, then merge.
+    var partials = List[Int64](length=workers * bins, fill=0)
+    var pp = partials.unsafe_ptr()
+
+    def bin_chunk(
+        w: Int,
+    ) {var src, var ep, var pp, var n, var chunk, var lo, var hi, var scale}:
+        var start = w * chunk
+        var stop = min(n, start + chunk)
+        if start >= stop:
+            return
+        var base = w * bins
+        for i in range(start, stop):
+            var v = Float64(src[unsafe_offset=i])
+            if v < lo or v > hi:
+                continue
+            var idx: Int
+            if v == hi:
+                idx = bins - 1
+            else:
+                idx = Int(_floor((v - lo) * scale))
+                if idx >= bins:
+                    idx = bins - 1
+                elif idx < 0:
+                    idx = 0
+                if v < ep[unsafe_offset=idx]:
+                    idx -= 1
+                elif idx + 1 < bins and v >= ep[unsafe_offset=idx + 1]:
+                    idx += 1
+            pp[unsafe_offset=base + idx] += 1
+
+    if workers == 1:
+        bin_chunk(0)
+    else:
+        _parallelize(bin_chunk, workers)
+
+    var counts_f = List[Float64](length=bins, fill=0.0)
+    var total = 0.0
+    for b in range(bins):
+        var c: Int64 = 0
+        for w in range(workers):
+            c += partials[w * bins + b]
+        counts_f[b] = Float64(c)
+        total += Float64(c)
+
+    if density and total > 0.0:
+        for b in range(bins):
+            var width = edges[b + 1] - edges[b]
+            counts_f[b] = counts_f[b] / (total * width)
+
+    var counts_s = List[Scalar[dtype]](capacity=bins)
+    for b in range(bins):
+        counts_s.append(Scalar[dtype](counts_f[b]))
+    var edges_s = List[Scalar[dtype]](capacity=bins + 1)
+    for b in range(bins + 1):
+        edges_s.append(Scalar[dtype](edges[b]))
+    var ctx = xs.context()
+    return Histogram[dtype, bins](
+        Static[dtype, bins](counts_s^, ctx),
+        Static[dtype, bins + 1](edges_s^, ctx),
+    )
+
+
 def histogram[
     T: TensorLike, bins: Int = 10, gpu: Bool = False
 ](
@@ -459,6 +601,9 @@ def histogram[
             )
     else:
         _notice[gpu]("histogram")
+    comptime if is_row_major[T]:
+        if xs.on_host():
+            return _histogram_host_uniform[T, bins](xs, low, high, density)
     var values = _as_float64(xs.to_host())
     var span = _data_range(values)
     var lo = low.value() if low else span[0]

@@ -62,7 +62,13 @@ host path with the `_drive` notice.
 """
 
 from std.builtin.sort import sort as _sort
-from std.math import floor as _floor, ceil as _ceil
+from std.math import (
+    ceil as _ceil,
+    exp as _exp,
+    floor as _floor,
+    log as _log,
+    sqrt as _sqrt,
+)
 from std.utils.numerics import nan as _nan
 
 from layout import Coord
@@ -216,62 +222,135 @@ def _select_pair[
     the last round's right stripe rather than the whole tail.
     """
     var n = len(values)
+    var p = values.unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
     var left = 0
     var right = n - 1
-    var scan_from = lo + 1
-    var scan_to = n - 1
-    var rounds = 0
-    var budget = 32
-    var span = n
-    while span > 1:
-        span >>= 1
-        budget += 3
-    while left < right:
-        rounds += 1
-        if rounds > budget:
-            _sort(values)
-            scan_from = lo + 1
-            scan_to = lo + 1
-            break
-        var mid = left + ((right - left) >> 1)
-        var pivot = _median3(values[left], values[mid], values[right])
-        var lt = left
+
+    # Floyd-Rivest SELECT with Hoare two-way partition.
+    # For large subarrays (> 600), recursively bracket `lo` on a small sample
+    # of size ~n^{2/3} so each pass discards almost the entire array (~1.5n
+    # total comparisons instead of ~3.5n). Hoare's symmetric `<` / `>` scans
+    # stop on equal elements from both sides, splitting constant ranges 50/50
+    # in O(n) rather than going quadratic.
+    while right > left:
+        if right - left > 600:
+            var m = Float64(right - left + 1)
+            var i_pos = Float64(lo - left + 1)
+            var z = _log(m)
+            var s = 0.5 * _exp(2.0 * z / 3.0)
+            var sd = (
+                0.5
+                * _sqrt(z * s * (m - s) / m)
+                * (-1.0 if i_pos - m / 2.0 < 0.0 else 1.0)
+            )
+            var new_left = max(left, Int(Float64(lo) - i_pos * s / m + sd))
+            var new_right = min(
+                right, Int(Float64(lo) + (m - i_pos) * s / m + sd)
+            )
+            _floyd_rivest_range(p, new_left, new_right, lo)
+
+        var t = p[unsafe_offset=lo]
         var i = left
-        var gt = right
-        while i <= gt:
-            var x = values[i]
-            if x < pivot:
-                values[i] = values[lt]
-                values[lt] = x
-                lt += 1
+        var j = right
+        var tmp = p[unsafe_offset=left]
+        p[unsafe_offset=left] = t
+        p[unsafe_offset=lo] = tmp
+        if p[unsafe_offset=right] > t:
+            var tmp2 = p[unsafe_offset=left]
+            p[unsafe_offset=left] = p[unsafe_offset=right]
+            p[unsafe_offset=right] = tmp2
+        while i < j:
+            var sw = p[unsafe_offset=i]
+            p[unsafe_offset=i] = p[unsafe_offset=j]
+            p[unsafe_offset=j] = sw
+            i += 1
+            j -= 1
+            while p[unsafe_offset=i] < t:
                 i += 1
-            elif pivot < x:
-                values[i] = values[gt]
-                values[gt] = x
-                gt -= 1
-            else:
-                i += 1
-        if lo < lt:
-            right = lt - 1
-            continue
-        if lo > gt:
-            left = gt + 1
-            continue
-        if lo < gt:
-            scan_from = lo + 1
-            scan_to = lo + 1
+            while p[unsafe_offset=j] > t:
+                j -= 1
+        if p[unsafe_offset=left] == t:
+            var sw2 = p[unsafe_offset=left]
+            p[unsafe_offset=left] = p[unsafe_offset=j]
+            p[unsafe_offset=j] = sw2
         else:
-            scan_from = gt + 1
-            scan_to = right if gt < right else n - 1
-        break
-    var low = values[lo]
+            j += 1
+            var sw3 = p[unsafe_offset=j]
+            p[unsafe_offset=j] = p[unsafe_offset=right]
+            p[unsafe_offset=right] = sw3
+        if j <= lo:
+            left = j + 1
+        if lo <= j:
+            right = j - 1
+
+    var low = p[unsafe_offset=lo]
     if hi <= lo or lo + 1 >= n:
         return (low, low)
-    var high = values[scan_from]
-    for j in range(scan_from + 1, scan_to + 1):
-        if values[j] < high:
-            high = values[j]
+    var high = p[unsafe_offset=lo + 1]
+    for j in range(lo + 2, n):
+        var v = p[unsafe_offset=j]
+        if v < high:
+            high = v
     return (low, high)
+
+
+def _floyd_rivest_range[
+    dtype: DType
+](
+    p: Pointer[Scalar[dtype], MutAnyOrigin],
+    var left: Int,
+    var right: Int,
+    k: Int,
+):
+    """Iterative Floyd-Rivest selection on `[left, right]` for target `k`."""
+    while right > left:
+        if right - left > 600:
+            var m = Float64(right - left + 1)
+            var i_pos = Float64(k - left + 1)
+            var z = _log(m)
+            var s = 0.5 * _exp(2.0 * z / 3.0)
+            var sd = (
+                0.5
+                * _sqrt(z * s * (m - s) / m)
+                * (-1.0 if i_pos - m / 2.0 < 0.0 else 1.0)
+            )
+            var nl = max(left, Int(Float64(k) - i_pos * s / m + sd))
+            var nr = min(right, Int(Float64(k) + (m - i_pos) * s / m + sd))
+            _floyd_rivest_range(p, nl, nr, k)
+
+        var t = p[unsafe_offset=k]
+        var i = left
+        var j = right
+        var tmp = p[unsafe_offset=left]
+        p[unsafe_offset=left] = t
+        p[unsafe_offset=k] = tmp
+        if p[unsafe_offset=right] > t:
+            var tmp2 = p[unsafe_offset=left]
+            p[unsafe_offset=left] = p[unsafe_offset=right]
+            p[unsafe_offset=right] = tmp2
+        while i < j:
+            var sw = p[unsafe_offset=i]
+            p[unsafe_offset=i] = p[unsafe_offset=j]
+            p[unsafe_offset=j] = sw
+            i += 1
+            j -= 1
+            while p[unsafe_offset=i] < t:
+                i += 1
+            while p[unsafe_offset=j] > t:
+                j -= 1
+        if p[unsafe_offset=left] == t:
+            var sw2 = p[unsafe_offset=left]
+            p[unsafe_offset=left] = p[unsafe_offset=j]
+            p[unsafe_offset=j] = sw2
+        else:
+            j += 1
+            var sw3 = p[unsafe_offset=j]
+            p[unsafe_offset=j] = p[unsafe_offset=right]
+            p[unsafe_offset=right] = sw3
+        if j <= k:
+            left = j + 1
+        if k <= j:
+            right = j - 1
 
 
 def _blend[
