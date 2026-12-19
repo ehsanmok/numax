@@ -284,7 +284,7 @@ def bench_solve[n: Int, block: Int = 16](ctx: DeviceContext) raises:
 
 
 def bench_qr[
-    m: Int, n: Int, block: Int = 16
+    m: Int, n: Int, block: Int = 32
 ](ctx: DeviceContext) raises where m >= n:
     var a = _general_rect[m, n](ctx)
 

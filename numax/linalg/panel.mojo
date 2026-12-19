@@ -416,20 +416,44 @@ def getrf_panel[
         if pivot == 0:
             pivot = Scalar[dtype](1e-30)
 
-        # Scale and rank-1 update in one pass over the rows below, taking
-        # the update only as far as the panel's own right edge: the columns
-        # past it are the trailing block's, and the GEMM will do those.
-        i = col + 1 + t
-        while i < rows:
-            var multiplier = a[Coord(i, col)] / pivot
-            a.store[1](Coord(i, col), multiplier)
-            for c in range(j + 1, n_b):
-                a.store[1](
-                    Coord(i, k0 + c),
-                    a[Coord(i, k0 + c)] - multiplier * a[Coord(col, k0 + c)],
-                )
-            i += nt
-        _sync[gpu]()
+        # Scale and rank-1 update over the remaining panel columns.
+        comptime if gpu:
+            # Stage pivot row across the remaining panel columns in shared memory
+            # so every thread reads U[col, k0+c] at shared-memory latency while
+            # keeping `multiplier` in a register across all 256 threads.
+            var piv_u = stack_allocation[
+                _PANEL_THREADS, Scalar[dtype], address_space=AddressSpace.shared
+            ]()
+            var c_load = j + 1 + t
+            while c_load < n_b:
+                piv_u[unsafe_offset=c_load] = a[Coord(col, k0 + c_load)]
+                c_load += nt
+            _sync[gpu]()
+            i = col + 1 + t
+            while i < rows:
+                var multiplier = a[Coord(i, col)] / pivot
+                a.store[1](Coord(i, col), multiplier)
+                for c in range(j + 1, n_b):
+                    a.store[1](
+                        Coord(i, k0 + c),
+                        a[Coord(i, k0 + c)]
+                        - multiplier * piv_u[unsafe_offset=c],
+                    )
+                i += nt
+            _sync[gpu]()
+        else:
+            i = col + 1 + t
+            while i < rows:
+                var multiplier = a[Coord(i, col)] / pivot
+                a.store[1](Coord(i, col), multiplier)
+                for c in range(j + 1, n_b):
+                    a.store[1](
+                        Coord(i, k0 + c),
+                        a[Coord(i, k0 + c)]
+                        - multiplier * a[Coord(col, k0 + c)],
+                    )
+                i += nt
+            _sync[gpu]()
 
 
 comptime _MIN_SPLIT = 4
@@ -2052,24 +2076,61 @@ def geqr2_panel[
             tau.store[1](Coord(col), this_tau)
         _sync[gpu]()
 
-        # `H = I - tau v v^T` on the panel's remaining columns, one column
-        # per thread. `v`'s leading entry is the implicit `1`, so the dot
-        # picks up `c`'s own diagonal row separately.
-        var c = j + 1 + t
-        while c < n_b:
-            var other = k0 + c
-            var dot = a[Coord(col, other)]
-            for r in range(col + 1, rows):
-                dot += a[Coord(r, col)] * a[Coord(r, other)]
-            var factor = this_tau * dot
-            a.store[1](Coord(col, other), a[Coord(col, other)] - factor)
-            for r in range(col + 1, rows):
-                a.store[1](
-                    Coord(r, other),
-                    a[Coord(r, other)] - factor * a[Coord(r, col)],
-                )
-            c += nt
-        _sync[gpu]()
+        # `H = I - tau v v^T` on the panel's remaining columns.
+        comptime if gpu:
+            # 2D warp-coalesced dot + update: 8 warps x 32 consecutive columns.
+            var smem = stack_allocation[
+                _PANEL_THREADS, Scalar[dtype], address_space=AddressSpace.shared
+            ]()
+            var tx = t & 31
+            var ty = t >> 5
+            var c_base = j + 1
+            while c_base < n_b:
+                var c = c_base + tx
+                var other = k0 + c
+                var partial_dot = Scalar[dtype](0)
+                if c < n_b:
+                    var r = col + 1 + ty
+                    while r < rows:
+                        partial_dot += a[Coord(r, col)] * a[Coord(r, other)]
+                        r += 8
+                smem[unsafe_offset=ty * 32 + tx] = partial_dot
+                _sync[gpu]()
+                if ty == 0 and c < n_b:
+                    var dot = a[Coord(col, other)]
+                    for wy in range(8):
+                        dot += smem[unsafe_offset=wy * 32 + tx]
+                    var factor = this_tau * dot
+                    smem[unsafe_offset=tx] = factor
+                    a.store[1](Coord(col, other), a[Coord(col, other)] - factor)
+                _sync[gpu]()
+                if c < n_b:
+                    var factor = smem[unsafe_offset=tx]
+                    var r = col + 1 + ty
+                    while r < rows:
+                        a.store[1](
+                            Coord(r, other),
+                            a[Coord(r, other)] - factor * a[Coord(r, col)],
+                        )
+                        r += 8
+                _sync[gpu]()
+                c_base += 32
+        else:
+            var c = j + 1 + t
+            while c < n_b:
+                var other = k0 + c
+                var dot = a[Coord(col, other)]
+                for r in range(col + 1, rows):
+                    dot += a[Coord(r, col)] * a[Coord(r, other)]
+                var factor = this_tau * dot
+                a.store[1](Coord(col, other), a[Coord(col, other)] - factor)
+                for r in range(col + 1, rows):
+                    a.store[1](
+                        Coord(r, other),
+                        a[Coord(r, other)] - factor * a[Coord(r, col)],
+                    )
+                c += nt
+            _sync[gpu]()
 
 
 def larft_panel[
@@ -2147,14 +2208,40 @@ def larft_panel[
 
         # `w[p] = -tau_i * (V[:, p] . V[:, i])`, parked in `T`'s own column
         # `i` because the triangular multiply below consumes it in place.
-        var p = lane
-        while p < i:
-            var total = a[Coord(k0 + i, k0 + p)]
-            for r in range(k0 + i + 1, rows):
-                total += a[Coord(r, k0 + p)] * a[Coord(r, k0 + i)]
-            t_block.store[1](at(p, i), -this_tau * total)
-            p += nt
-        _sync[gpu]()
+        comptime if gpu:
+            # 2D warp-coalesced dot products: 8 warps x 32 columns.
+            var smem = stack_allocation[
+                _PANEL_THREADS, Scalar[dtype], address_space=AddressSpace.shared
+            ]()
+            var tx = lane & 31
+            var ty = lane >> 5
+            var p_base = 0
+            while p_base < i:
+                var p = p_base + tx
+                var partial = Scalar[dtype](0)
+                if p < i:
+                    var r = k0 + i + 1 + ty
+                    while r < rows:
+                        partial += a[Coord(r, k0 + p)] * a[Coord(r, k0 + i)]
+                        r += 8
+                smem[unsafe_offset=ty * 32 + tx] = partial
+                _sync[gpu]()
+                if ty == 0 and p < i:
+                    var total = a[Coord(k0 + i, k0 + p)]
+                    for wy in range(8):
+                        total += smem[unsafe_offset=wy * 32 + tx]
+                    t_block.store[1](at(p, i), -this_tau * total)
+                _sync[gpu]()
+                p_base += 32
+        else:
+            var p = lane
+            while p < i:
+                var total = a[Coord(k0 + i, k0 + p)]
+                for r in range(k0 + i + 1, rows):
+                    total += a[Coord(r, k0 + p)] * a[Coord(r, k0 + i)]
+                t_block.store[1](at(p, i), -this_tau * total)
+                p += nt
+            _sync[gpu]()
 
         if lane == 0:
             # `T[0:i, i] = T[0:i, 0:i] @ w`, ascending in `p` so the only

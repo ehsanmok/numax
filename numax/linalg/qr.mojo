@@ -626,7 +626,7 @@ struct QR[dtype: DType, m: Int, n: Int, gpu: Bool = False](
 def qr_factor[
     T: TensorLike,
     gpu: Bool = False,
-    block: Int = 16,
+    block: Int = 32 if gpu else 16,
 ](a: T) raises -> QR[T.dtype, dim[T, 0], dim[T, 1], gpu] where (
     (T.dtype.is_floating_point() and dim[T, 0] >= dim[T, 1])
     and T.LayoutType.rank == 2
@@ -1226,7 +1226,7 @@ struct DynamicQR[dtype: DType, gpu: Bool = False](
 def qr_factor[
     T: TensorLike,
     gpu: Bool = False,
-    block: Int = 16,
+    block: Int = 32 if gpu else 16,
 ](a: T) raises -> DynamicQR[T.dtype, gpu] where (
     T.dtype.is_floating_point()
     and T.LayoutType.rank == 2

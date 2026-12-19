@@ -125,9 +125,13 @@ footprint, which is the one resource that tier is built around.
 """
 
 from std.math import cos as _cos, sin as _sin, sqrt as _sqrt
+from std.memory import stack_allocation
+from std.sys.info import simd_width_of, size_of
 
 from layout import Coord, TileTensor, coord_to_index_list
 from layout.layout import TensorLayout, row_major
+from max.algorithm.functional import parallelize
+from max.gpu import AddressSpace, barrier, block_dim, block_idx, thread_idx
 from numax.core._drive import _can_auto_gpu, elementwise
 from max.gpu.host import DeviceContext
 from std.collections import Array
@@ -271,6 +275,331 @@ def _as_matrix[
     return v
 
 
+def _build_twiddles_octant[
+    dtype: DType, n: Int
+]() -> Tuple[List[Scalar[dtype]], List[Scalar[dtype]]]:
+    """Build `W[q] = exp(-2*pi*i*q/n)` for `q in 0..n/2` using exact octant
+    symmetry (4x fewer `cos`/`sin` evaluations than a linear scan)."""
+    comptime half_n = n // 2
+    comptime table = half_n if half_n > 0 else 1
+    var tw_re = List[Scalar[dtype]](length=table, fill=Scalar[dtype](0))
+    var tw_im = List[Scalar[dtype]](length=table, fill=Scalar[dtype](0))
+    tw_re[0] = Scalar[dtype](1)
+    tw_im[0] = Scalar[dtype](0)
+    comptime if n >= 8:
+        comptime qtr = n // 4
+        comptime oct = n // 8
+        tw_re[qtr] = Scalar[dtype](0)
+        tw_im[qtr] = Scalar[dtype](-1)
+        for q in range(1, oct + 1):
+            var angle = -_TWO_PI * Float64(q) / Float64(n)
+            var c = Scalar[dtype](_cos(angle))
+            var s = Scalar[dtype](_sin(angle))
+            tw_re[q] = c
+            tw_im[q] = s
+            tw_re[qtr - q] = -s
+            tw_im[qtr - q] = -c
+            tw_re[qtr + q] = s
+            tw_im[qtr + q] = -c
+            tw_re[half_n - q] = -c
+            tw_im[half_n - q] = s
+    elif n >= 4:
+        tw_re[1] = Scalar[dtype](0)
+        tw_im[1] = Scalar[dtype](-1)
+    return (tw_re^, tw_im^)
+
+
+def _fft_shared_gpu[
+    dtype: DType,
+    n: Int,
+    bits: Int,
+    inverse: Bool,
+    SrcLayout: TensorLayout,
+    DstLayout: TensorLayout,
+](
+    src_re: _Lanes[dtype, SrcLayout],
+    src_im: _Lanes[dtype, SrcLayout],
+    dst_re: _Lanes[dtype, DstLayout],
+    dst_im: _Lanes[dtype, DstLayout],
+):
+    """Single-CTA shared-memory FFT for one lane per block (`2 * n * sizeof <= 32 KB`).
+
+    Eliminates intermediate global-memory stage launches and host-to-device
+    twiddle transfers: every butterfly stage executes in on-chip shared memory.
+    """
+    var b = Int(block_idx.x)
+    var tid = Int(thread_idx.x)
+    var bdim = Int(block_dim.x)
+    var s_re = stack_allocation[
+        n, Scalar[dtype], address_space=AddressSpace.shared
+    ]()
+    var s_im = stack_allocation[
+        n, Scalar[dtype], address_space=AddressSpace.shared
+    ]()
+
+    # Cooperative bit-reversed load from global memory into shared memory.
+    var i = tid
+    while i < n:
+        var j = _reverse_bits(i, bits)
+        s_re[unsafe_offset=i] = src_re[Coord(b, j)]
+        s_im[unsafe_offset=i] = src_im[Coord(b, j)]
+        i += bdim
+    barrier()
+
+    # All `bits` butterfly stages in shared memory.
+    comptime sign = Float64(1.0) if inverse else Float64(-1.0)
+    comptime for stage in range(bits):
+        comptime half = 1 << stage
+        comptime span = half << 1
+        comptime dtheta = Scalar[dtype](sign * _TWO_PI / Float64(span))
+        var t = tid
+        while t < (n >> 1):
+            var pos = t & (half - 1)
+            var idx0 = ((t >> stage) << (stage + 1)) + pos
+            var idx1 = idx0 + half
+            var wr = Scalar[dtype](1)
+            var wi = Scalar[dtype](0)
+            comptime if half > 1:
+                comptime if dtype == DType.float32:
+                    var a32 = Float32(dtheta) * Float32(pos)
+                    wr = Scalar[dtype](_cos(a32))
+                    wi = Scalar[dtype](_sin(a32))
+                else:
+                    var a64 = Float64(dtheta) * Float64(pos)
+                    wr = Scalar[dtype](_cos(a64))
+                    wi = Scalar[dtype](_sin(a64))
+            var ur = s_re[unsafe_offset=idx0]
+            var ui = s_im[unsafe_offset=idx0]
+            var vr = s_re[unsafe_offset=idx1]
+            var vi = s_im[unsafe_offset=idx1]
+            var tr = vr * wr - vi * wi
+            var ti = vr * wi + vi * wr
+            s_re[unsafe_offset=idx0] = ur + tr
+            s_im[unsafe_offset=idx0] = ui + ti
+            s_re[unsafe_offset=idx1] = ur - tr
+            s_im[unsafe_offset=idx1] = ui - ti
+            t += bdim
+        barrier()
+
+    # Cooperative store back to global memory (fusing `1/n` on inverse).
+    comptime inv_scale = Scalar[dtype](1.0 / Float64(n))
+    i = tid
+    while i < n:
+        comptime if inverse:
+            dst_re.store[1](Coord(b, i), s_re[unsafe_offset=i] * inv_scale)
+            dst_im.store[1](Coord(b, i), s_im[unsafe_offset=i] * inv_scale)
+        else:
+            dst_re.store[1](Coord(b, i), s_re[unsafe_offset=i])
+            dst_im.store[1](Coord(b, i), s_im[unsafe_offset=i])
+        i += bdim
+
+
+def _radix2_cpu_lane[
+    dtype: DType,
+    n: Int,
+    bits: Int,
+    inverse: Bool,
+    SrcLayout: TensorLayout,
+](
+    src_re: _Lanes[dtype, SrcLayout],
+    src_im: _Lanes[dtype, SrcLayout],
+    b: Int,
+    out_re: Pointer[Scalar[dtype], MutAnyOrigin],
+    out_im: Pointer[Scalar[dtype], MutAnyOrigin],
+    tw_re: Pointer[Scalar[dtype], MutAnyOrigin],
+    tw_im: Pointer[Scalar[dtype], MutAnyOrigin],
+):
+    """SIMD-vectorized Stockham/Cooley-Tukey radix-4 + radix-2 FFT for one
+    contiguous CPU lane `b`, operating directly on `out_re`/`out_im`."""
+    comptime fused = bits if bits < _FUSED_STAGES else _FUSED_STAGES
+    comptime blk = 1 << fused
+    comptime blocks = n // blk
+    comptime rest = bits - fused
+    comptime pairs = rest // 2
+    comptime tail = rest % 2
+    comptime scale = Scalar[dtype](1.0 / Float64(n))
+    comptime W = simd_width_of[dtype]()
+
+    # Phase 1: Fused bit-reversal gather + first `fused` stages in registers.
+    for t in range(blocks):
+        var high = _reverse_bits(t, bits - fused)
+        var ar = Array[Scalar[dtype], blk](uninitialized=True)
+        var ai = Array[Scalar[dtype], blk](uninitialized=True)
+        comptime for l in range(blk):
+            comptime low = _reverse_bits(l, fused)
+            var j = low * blocks + high
+            ar[l] = src_re[Coord(b, j)]
+            ai[l] = src_im[Coord(b, j)]
+
+        comptime for stage in range(fused):
+            comptime half = 1 << stage
+            comptime span = half << 1
+            comptime stride = n // span
+            comptime for pos in range(half):
+                comptime q = pos * stride
+                var wr = tw_re[unsafe_offset=q]
+                var wi = tw_im[unsafe_offset=q]
+                comptime if inverse:
+                    wi = -wi
+                comptime for group in range(blk // span):
+                    comptime i = group * span + pos
+                    comptime j = i + half
+                    var vr = ar[j]
+                    var vi = ai[j]
+                    var tr = vr * wr - vi * wi
+                    var ti = vr * wi + vi * wr
+                    var ur = ar[i]
+                    var ui = ai[i]
+                    ar[i] = ur + tr
+                    ai[i] = ui + ti
+                    ar[j] = ur - tr
+                    ai[j] = ui - ti
+
+        var dst_off = t * blk
+        comptime for l in range(blk):
+            comptime if inverse and rest == 0:
+                out_re[unsafe_offset=dst_off + l] = ar[l] * scale
+                out_im[unsafe_offset=dst_off + l] = ai[l] * scale
+            else:
+                out_re[unsafe_offset=dst_off + l] = ar[l]
+                out_im[unsafe_offset=dst_off + l] = ai[l]
+
+    # Phase 2: SIMD-vectorized radix-4 stages (`h >= 64`, always divisible by W).
+    comptime for p in range(pairs):
+        comptime s = fused + 2 * p
+        comptime h = 1 << s
+        comptime quad = h << 2
+        comptime stride4 = n // quad
+        comptime groups = n // quad
+        comptime scale_here = inverse and tail == 0 and p == pairs - 1
+        comptime vw = W if h >= W else 1
+
+        # Pre-stride twiddles for this stage into contiguous L1 arrays.
+        var s_br = List[Scalar[dtype]](capacity=h)
+        var s_bi = List[Scalar[dtype]](capacity=h)
+        var s_ar = List[Scalar[dtype]](capacity=h)
+        var s_ai = List[Scalar[dtype]](capacity=h)
+        for pos in range(h):
+            var qb = pos * stride4
+            var br = tw_re[unsafe_offset=qb]
+            var bi = tw_im[unsafe_offset=qb]
+            var arw = tw_re[unsafe_offset=qb + qb]
+            var aiw = tw_im[unsafe_offset=qb + qb]
+            comptime if inverse:
+                bi = -bi
+                aiw = -aiw
+            s_br.append(br)
+            s_bi.append(bi)
+            s_ar.append(arw)
+            s_ai.append(aiw)
+        var p_br = s_br.unsafe_ptr()
+        var p_bi = s_bi.unsafe_ptr()
+        var p_ar = s_ar.unsafe_ptr()
+        var p_ai = s_ai.unsafe_ptr()
+
+        for g in range(groups):
+            var base0 = g * quad
+            var base1 = base0 + h
+            var base2 = base1 + h
+            var base3 = base2 + h
+            var pos = 0
+            while pos < h:
+                var br = p_br.unsafe_load[width=vw](pos)
+                var bi = p_bi.unsafe_load[width=vw](pos)
+                var arw = p_ar.unsafe_load[width=vw](pos)
+                var aiw = p_ai.unsafe_load[width=vw](pos)
+
+                var a0r = out_re.unsafe_load[width=vw](base0 + pos)
+                var a0i = out_im.unsafe_load[width=vw](base0 + pos)
+                var a1r = out_re.unsafe_load[width=vw](base1 + pos)
+                var a1i = out_im.unsafe_load[width=vw](base1 + pos)
+                var a2r = out_re.unsafe_load[width=vw](base2 + pos)
+                var a2i = out_im.unsafe_load[width=vw](base2 + pos)
+                var a3r = out_re.unsafe_load[width=vw](base3 + pos)
+                var a3i = out_im.unsafe_load[width=vw](base3 + pos)
+
+                var z1r = a1r * arw - a1i * aiw
+                var z1i = a1r * aiw + a1i * arw
+                var z3r = a3r * arw - a3i * aiw
+                var z3i = a3r * aiw + a3i * arw
+
+                var b0r = a0r + z1r
+                var b0i = a0i + z1i
+                var b1r = a0r - z1r
+                var b1i = a0i - z1i
+                var b2r = a2r + z3r
+                var b2i = a2i + z3i
+                var b3r = a2r - z3r
+                var b3i = a2i - z3i
+
+                var c2r = b2r * br - b2i * bi
+                var c2i = b2r * bi + b2i * br
+                var e3r = b3r * br - b3i * bi
+                var e3i = b3r * bi + b3i * br
+                comptime if inverse:
+                    var swap = e3r
+                    e3r = -e3i
+                    e3i = swap
+                else:
+                    var swap = e3r
+                    e3r = e3i
+                    e3i = -swap
+
+                comptime if scale_here:
+                    var k = SIMD[dtype, vw](scale)
+                    out_re.unsafe_store[width=vw](base0 + pos, (b0r + c2r) * k)
+                    out_im.unsafe_store[width=vw](base0 + pos, (b0i + c2i) * k)
+                    out_re.unsafe_store[width=vw](base1 + pos, (b1r + e3r) * k)
+                    out_im.unsafe_store[width=vw](base1 + pos, (b1i + e3i) * k)
+                    out_re.unsafe_store[width=vw](base2 + pos, (b0r - c2r) * k)
+                    out_im.unsafe_store[width=vw](base2 + pos, (b0i - c2i) * k)
+                    out_re.unsafe_store[width=vw](base3 + pos, (b1r - e3r) * k)
+                    out_im.unsafe_store[width=vw](base3 + pos, (b1i - e3i) * k)
+                else:
+                    out_re.unsafe_store[width=vw](base0 + pos, b0r + c2r)
+                    out_im.unsafe_store[width=vw](base0 + pos, b0i + c2i)
+                    out_re.unsafe_store[width=vw](base1 + pos, b1r + e3r)
+                    out_im.unsafe_store[width=vw](base1 + pos, b1i + e3i)
+                    out_re.unsafe_store[width=vw](base2 + pos, b0r - c2r)
+                    out_im.unsafe_store[width=vw](base2 + pos, b0i - c2i)
+                    out_re.unsafe_store[width=vw](base3 + pos, b1r - e3r)
+                    out_im.unsafe_store[width=vw](base3 + pos, b1i - e3i)
+                pos += vw
+        _ = s_br^
+        _ = s_bi^
+        _ = s_ar^
+        _ = s_ai^
+
+    # Phase 3: Optional trailing SIMD radix-2 stage (`stride == 1`, twiddles unit-stride).
+    comptime if tail == 1:
+        comptime half = 1 << (bits - 1)
+        comptime vw = W if half >= W else 1
+        var pos = 0
+        while pos < half:
+            var wr = tw_re.unsafe_load[width=vw](pos)
+            var wi = tw_im.unsafe_load[width=vw](pos)
+            comptime if inverse:
+                wi = -wi
+            var ur = out_re.unsafe_load[width=vw](pos)
+            var ui = out_im.unsafe_load[width=vw](pos)
+            var vr = out_re.unsafe_load[width=vw](pos + half)
+            var vi = out_im.unsafe_load[width=vw](pos + half)
+            var tr = vr * wr - vi * wi
+            var ti = vr * wi + vi * wr
+            comptime if inverse:
+                var k = SIMD[dtype, vw](scale)
+                out_re.unsafe_store[width=vw](pos, (ur + tr) * k)
+                out_im.unsafe_store[width=vw](pos, (ui + ti) * k)
+                out_re.unsafe_store[width=vw](pos + half, (ur - tr) * k)
+                out_im.unsafe_store[width=vw](pos + half, (ui - ti) * k)
+            else:
+                out_re.unsafe_store[width=vw](pos, ur + tr)
+                out_im.unsafe_store[width=vw](pos, ui + ti)
+                out_re.unsafe_store[width=vw](pos + half, ur - tr)
+                out_im.unsafe_store[width=vw](pos + half, ui - ti)
+            pos += vw
+
+
 def _radix2[
     dtype: DType,
     batch: Int,
@@ -289,25 +618,104 @@ def _radix2[
     """The engine: `batch` transforms of length `n`, lane `b` of `src` into
     lane `b` of `dst`.
 
-    One fused launch (bit reversal plus the first `_FUSED_STAGES` stages in
-    registers), then one radix-4 launch per remaining pair of stages, then a
-    radix-2 launch if an odd stage is left -- the module docstring has the
-    accounting. `inverse` flips the sign of every twiddle angle and divides
-    the result by `n`, which is the only difference between the two
-    directions and the reason `ifft` is not a second implementation; the
-    division rides on the last launch's stores. `n` must be a power of two;
-    the public entry points' `where` clauses guarantee it, so nothing here
-    checks.
+    On CPU: SIMD-vectorized radix-4/radix-2 engine with octant-symmetric
+    twiddles and L1-resident contiguous lane execution.
+    On GPU: single-CTA shared-memory FFT for `2 * n * sizeof(dtype) <= 32 KB`
+    (`n <= 4096` at `float32`, `n <= 2048` at `float64`), falling back to the
+    fused register block + radix-4/radix-2 multi-launch engine for larger `n`.
     """
     comptime bits = _log2_exact(n)
     comptime half_n = n // 2
-    # A length-1 transform has no stages and no twiddles; the table still
-    # has to exist, since a zero-length buffer cannot be allocated.
     comptime table = half_n if half_n > 0 else 1
 
-    # The fused block: `2^fused` consecutive destination indices per thread,
-    # capped by `n` itself, so a transform smaller than a block is one
-    # thread per lane and one launch in total.
+    # Fast path 1: GPU single-CTA shared-memory FFT (1 launch, zero H2D twiddles).
+    comptime if gpu and n >= 2 and (2 * n * size_of[Scalar[dtype]]()) <= 32768:
+        comptime bdim = 256 if half_n >= 256 else (half_n if half_n >= 1 else 1)
+        rebind_var[DeviceContext[]](ctx).enqueue_function[
+            _fft_shared_gpu[
+                dtype,
+                n,
+                bits,
+                inverse,
+                SrcLayout,
+                DstLayout,
+            ]
+        ](
+            src_re,
+            src_im,
+            dst_re,
+            dst_im,
+            grid_dim=batch,
+            block_dim=bdim,
+        )
+        ctx.synchronize()
+        return
+
+    # Fast path 2: CPU SIMD-vectorized direct host-pointer engine.
+    comptime if not gpu:
+        var tw = _build_twiddles_octant[dtype, n]()
+        var tw_re_ptr = tw[0].unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+        var tw_im_ptr = tw[1].unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+        var dst_s0 = Int(dst_re.layout.stride[0]().value())
+        var dst_s1 = Int(dst_re.layout.stride[1]().value())
+        var dst_re_base = dst_re.unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+        var dst_im_base = dst_im.unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+
+        @always_inline
+        def run_lane(
+            b: Int,
+        ) {
+            var src_re,
+            var src_im,
+            var dst_re,
+            var dst_im,
+            var dst_re_base,
+            var dst_im_base,
+            var dst_s0,
+            var dst_s1,
+            var tw_re_ptr,
+            var tw_im_ptr,
+        }:
+            if dst_s1 == 1:
+                _radix2_cpu_lane[dtype, n, bits, inverse, SrcLayout](
+                    src_re,
+                    src_im,
+                    b,
+                    dst_re_base.unsafe_offset(b * dst_s0),
+                    dst_im_base.unsafe_offset(b * dst_s0),
+                    tw_re_ptr,
+                    tw_im_ptr,
+                )
+            else:
+                var tmp_re = List[Scalar[dtype]](
+                    length=n, fill=Scalar[dtype](0)
+                )
+                var tmp_im = List[Scalar[dtype]](
+                    length=n, fill=Scalar[dtype](0)
+                )
+                _radix2_cpu_lane[dtype, n, bits, inverse, SrcLayout](
+                    src_re,
+                    src_im,
+                    b,
+                    tmp_re.unsafe_ptr().unsafe_origin_cast[MutAnyOrigin](),
+                    tmp_im.unsafe_ptr().unsafe_origin_cast[MutAnyOrigin](),
+                    tw_re_ptr,
+                    tw_im_ptr,
+                )
+                for i in range(n):
+                    dst_re.store[1](Coord(b, i), tmp_re[i])
+                    dst_im.store[1](Coord(b, i), tmp_im[i])
+
+        comptime if batch > 1 and (batch * n) >= 16384:
+            parallelize(run_lane, batch)
+        else:
+            for b in range(batch):
+                run_lane(b)
+        _ = tw^
+        return
+
+    # Large-N GPU path (n > 4096 at float32 / n > 2048 at float64):
+    # fused 6-stage block + radix-4 launches + optional radix-2 tail.
     comptime fused = bits if bits < _FUSED_STAGES else _FUSED_STAGES
     comptime blk = 1 << fused
     comptime blocks = n // blk
@@ -317,17 +725,9 @@ def _radix2[
 
     comptime scale = 1.0 / Float64(n)
 
-    # `W[q] = exp(-2*pi*i*q/n)`, in Float64 and rounded once. A stage of
-    # span `s` reads `W[pos * (n // s)]` and a radix-4 launch reads two
-    # entries of the same table, so one table serves every launch.
-    var twiddle_re = List[Scalar[dtype]](capacity=table)
-    var twiddle_im = List[Scalar[dtype]](capacity=table)
-    for q in range(table):
-        var angle = -_TWO_PI * Float64(q) / Float64(n)
-        twiddle_re.append(Scalar[dtype](_cos(angle)))
-        twiddle_im.append(Scalar[dtype](_sin(angle)))
-    var wr_all = Static[dtype, table](twiddle_re^, ctx)
-    var wi_all = Static[dtype, table](twiddle_im^, ctx)
+    var tw_re, tw_im = _build_twiddles_octant[dtype, n]()
+    var wr_all = Static[dtype, table](tw_re^, ctx)
+    var wi_all = Static[dtype, table](tw_im^, ctx)
 
     var sre = src_re
     var sim = src_im
