@@ -14,4 +14,22 @@ from .formats import (
     random_sparse,
     spdiags,
 )
+from .linalg import (
+    LinearOperator,
+    SparseEigResult,
+    SparseEighResult,
+    SparseLU,
+    SparseSVDResult,
+    SparseSolveResult,
+    bicgstab,
+    cg,
+    eigs,
+    eigsh,
+    gmres,
+    lsqr,
+    minres,
+    splu,
+    spsolve,
+    svds,
+)
 from .ops import spmm, spmv, spmv_into, spsolve_triangular
