@@ -291,6 +291,7 @@ from .special_matrices import (
     pascal,
     toeplitz,
 )
+from .einsum import EinsumPath, einsum, einsum_path
 from .triangular import solve_triangular
 from ._array import (
     PivotedLU,

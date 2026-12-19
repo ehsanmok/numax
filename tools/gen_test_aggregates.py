@@ -97,6 +97,7 @@ SPLIT: dict[str, list[list[str]]] = {
             "test_twostage_gpu.mojo",
             "test_banded_gpu.mojo",
             "test_dynamic_eigen_gpu.mojo",
+            "test_einsum_gpu.mojo",
         ],
     ],
 }
