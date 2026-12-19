@@ -959,13 +959,10 @@ def rfft[
     The second half is the conjugate mirror of the first for real input, so
     returning it would be returning known information.
 
-    This embeds the input as complex with a zero imaginary part and
-    truncates the result, which does about twice the arithmetic the
-    half-length-plus-post-pass trick would. That is the same choice
-    `numax.fft`'s `Array` tier documents, and for the same reason: it is one code
-    path rather than two, and the transform is memory-bound at the sizes
-    this tier is for. Specializing it is a later commit, not a missing
-    feature.
+    For even `n >= 2` this packs `x[2k] + i * x[2k + 1]` into a half-length
+    (`n // 2`) complex FFT and unpacks the `n // 2 + 1` Hermitian bins in one
+    `elementwise` pass (halving the transform work on both CPU and GPU); odd
+    lengths embed `x` as complex with zero imaginary part and truncate.
 
     Parameters:
         dtype: The floating-point element type of `x`.
@@ -992,12 +989,84 @@ def rfft[
 
 def _rfft[
     dtype: DType, n: Int, gpu: Bool
-](var x: Static[dtype, n]) raises -> Spectrum[dtype, n // 2 + 1]:
+](var x: Static[dtype, n]) raises -> Spectrum[
+    dtype, n // 2 + 1
+] where dtype.is_floating_point():
     """`rfft` without its `where` clause, for callers inside numax whose
     `n` is a compile-time expression the prover cannot evaluate --
     `next_fast_len(m + k - 1)` in `numax.signal.fftconvolve`."""
     comptime keep = n // 2 + 1
     var ctx = x.context()
+
+    # Half-length complex FFT for even n >= 2: pack x[2k] + i*x[2k+1] into
+    # length m = n // 2, run one length-m complex FFT, and unpack X[0..m].
+    comptime if n >= 2 and n % 2 == 0:
+        comptime m = n // 2
+        var z_re = Static[dtype, m]._uninitialized(ctx)
+        var z_im = Static[dtype, m]._uninitialized(ctx)
+        var xv = x.tile().as_unsafe_any_origin()
+        var zrv = z_re.tile().as_unsafe_any_origin()
+        var ziv = z_im.tile().as_unsafe_any_origin()
+
+        @always_inline
+        def pack[
+            w: Int, alignment: Int = 1
+        ](coord: Coord) {var xv, var zrv, var ziv}:
+            var k = coord_to_index_list(coord)[0]
+            zrv.store[1](Coord(k), xv[Coord(2 * k)])
+            ziv.store[1](Coord(k), xv[Coord(2 * k + 1)])
+
+        elementwise[simd_width=1, target="gpu" if gpu else "cpu"](
+            pack, Coord(m), ctx
+        )
+        _ = x^
+
+        var Z = _dft1[gpu=gpu, inverse=False]((z_re^, z_im^))
+        var re = Static[dtype, keep]._uninitialized(ctx)
+        var im = Static[dtype, keep]._uninitialized(ctx)
+        var zr = Z[0].tile().as_unsafe_any_origin()
+        var zi = Z[1].tile().as_unsafe_any_origin()
+        var hre = re.tile()
+        var him = im.tile()
+        comptime two_pi_over_n = Scalar[dtype](
+            -6.283185307179586476925286766559 / Float64(n)
+        )
+
+        @always_inline
+        def unpack[
+            w: Int, alignment: Int = 1
+        ](coord: Coord) {var zr, var zi, var hre, var him}:
+            var k = coord_to_index_list(coord)[0]
+            if k == 0:
+                hre.store[1](Coord(0), zr[Coord(0)] + zi[Coord(0)])
+                him.store[1](Coord(0), Scalar[dtype](0))
+            elif k == m:
+                hre.store[1](Coord(m), zr[Coord(0)] - zi[Coord(0)])
+                him.store[1](Coord(m), Scalar[dtype](0))
+            else:
+                var mk = m - k
+                var half = Scalar[dtype](0.5)
+                var zrk = zr[Coord(k)]
+                var zik = zi[Coord(k)]
+                var zrm = zr[Coord(mk)]
+                var zim = zi[Coord(mk)]
+                var er = half * (zrk + zrm)
+                var ei = half * (zik - zim)
+                var or_ = half * (zik + zim)
+                var oi = -half * (zrk - zrm)
+                var ang = two_pi_over_n * Scalar[dtype](k)
+                var wr = _cos(ang)
+                var wi = _sin(ang)
+                hre.store[1](Coord(k), er + wr * or_ - wi * oi)
+                him.store[1](Coord(k), ei + wr * oi + wi * or_)
+
+        elementwise[simd_width=1, target="gpu" if gpu else "cpu"](
+            unpack, Coord(keep), ctx
+        )
+        ctx.synchronize()
+        _ = Z^
+        return (re^, im^)
+
     var imag = zeros[dtype, n](ctx)
     var full = _dft1[gpu=gpu, inverse=False]((x^, imag^))
 
@@ -1087,6 +1156,86 @@ def irfft[
         " 2 * keep - 2 or 2 * keep - 1"
     )
     var ctx = x[0].context()
+
+    # Half-length inverse complex FFT for even n = 2 * (keep - 1) >= 2.
+    comptime if n >= 2 and n % 2 == 0:
+        comptime m = n // 2
+        var Z_re = Static[dtype, m]._uninitialized(ctx)
+        var Z_im = Static[dtype, m]._uninitialized(ctx)
+        var hre = x[0].tile().as_unsafe_any_origin()
+        var him = x[1].tile().as_unsafe_any_origin()
+        var zrv = Z_re.tile()
+        var ziv = Z_im.tile()
+        comptime two_pi_over_n = Scalar[dtype](
+            6.283185307179586476925286766559 / Float64(n)
+        )
+
+        @always_inline
+        def pack_inv[
+            w: Int, alignment: Int = 1
+        ](coord: Coord) {var hre, var him, var zrv, var ziv}:
+            var k = coord_to_index_list(coord)[0]
+            var half = Scalar[dtype](0.5)
+            if k == 0:
+                var a = hre[Coord(0)]
+                var b = hre[Coord(m)]
+                zrv.store[1](Coord(0), half * (a + b))
+                ziv.store[1](Coord(0), half * (a - b))
+            else:
+                var mk = m - k
+                var xrk = hre[Coord(k)]
+                var xik = him[Coord(k)]
+                var xrm = hre[Coord(mk)]
+                var xim = him[Coord(mk)]
+                var er = half * (xrk + xrm)
+                var ei = half * (xik - xim)
+                var dr = half * (xrk - xrm)
+                var di = half * (xik + xim)
+                var ang = two_pi_over_n * Scalar[dtype](k)
+                var wr = _cos(ang)
+                var wi = _sin(ang)
+                var or_ = dr * wr - di * wi
+                var oi = dr * wi + di * wr
+                zrv.store[1](Coord(k), er - oi)
+                ziv.store[1](Coord(k), ei + or_)
+
+        elementwise[simd_width=1, target="gpu" if gpu else "cpu"](
+            pack_inv, Coord(m), ctx
+        )
+        _ = x^
+
+        var z_re = Static[dtype, m]._uninitialized(ctx)
+        var z_im = Static[dtype, m]._uninitialized(ctx)
+        _dft[dtype=dtype, batch=1, n=m, gpu=gpu, inverse=True](
+            _as_matrix[rows=1, cols=m](Z_re),
+            _as_matrix[rows=1, cols=m](Z_im),
+            _as_matrix[rows=1, cols=m](z_re),
+            _as_matrix[rows=1, cols=m](z_im),
+            ctx,
+        )
+        _ = Z_re^
+        _ = Z_im^
+
+        var out = Static[dtype, n]._uninitialized(ctx)
+        var zr2 = z_re.tile().as_unsafe_any_origin()
+        var zi2 = z_im.tile().as_unsafe_any_origin()
+        var ov = out.tile()
+
+        @always_inline
+        def unpack_inv[
+            w: Int, alignment: Int = 1
+        ](coord: Coord) {var zr2, var zi2, var ov}:
+            var k = coord_to_index_list(coord)[0]
+            ov.store[1](Coord(2 * k), zr2[Coord(k)])
+            ov.store[1](Coord(2 * k + 1), zi2[Coord(k)])
+
+        elementwise[simd_width=1, target="gpu" if gpu else "cpu"](
+            unpack_inv, Coord(m), ctx
+        )
+        ctx.synchronize()
+        _ = z_re^
+        _ = z_im^
+        return _normed[norm, True, gpu](out^, n)
 
     var full_re = Static[dtype, n]._uninitialized(ctx)
     var full_im = Static[dtype, n]._uninitialized(ctx)
