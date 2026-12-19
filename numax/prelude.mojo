@@ -630,4 +630,6 @@ from .signal.design import (
 
 # I/O.
 from .io.io import nmx
+from .io.npz import NpzArchive, NpzFile, loadz, savez
+from .io.text import loadtxt, loadtxt_1d, savetxt
 from .io.npy import numpy

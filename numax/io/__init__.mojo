@@ -21,3 +21,5 @@ precision and truncation under the caller's control. Tier 2, `Plain`-only, host-
 
 from .io import nmx
 from .npy import numpy
+from .npz import NpzArchive, NpzFile, loadz, savez
+from .text import loadtxt, loadtxt_1d, savetxt

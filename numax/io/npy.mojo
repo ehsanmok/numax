@@ -154,7 +154,13 @@ def _read_npy[
     var f = open(path, "r")
     var data = f.read_bytes()
     f^.close()
+    return _decode_npy_bytes[dtype=dtype](data, dims)
 
+
+def _decode_npy_bytes[
+    dtype: DType
+](data: List[UInt8], mut dims: List[Int]) raises -> List[Scalar[dtype]]:
+    """Decode raw `.npy` bytes into a host `List` and populate `dims`."""
     var magic = _magic_bytes()
     if len(data) < 10:
         raise Error("numax.io.numpy.load: file too short to be a .npy file")
@@ -257,6 +263,52 @@ def _read_npy[
     for i in range(nbytes):
         dst_ptr[unsafe_offset=i] = data[offset + i]
     return values^
+
+
+def _encode_npy_bytes[T: TensorLike](a: T) raises -> List[UInt8]:
+    """Encode `a` as NumPy `.npy` v1.0 bytes (identical to `numpy.save`)."""
+    comptime descr = _descr[T.dtype]()
+    var shape = _shape_literal(a)
+    if descr == "":
+        raise Error(
+            String(
+                "numax.io.numpy.save: ",
+                T.dtype,
+                " has no NumPy T.dtype, so it has no .npy representation",
+            )
+        )
+
+    var dict_text = String(
+        "{'descr': '",
+        descr,
+        "', 'fortran_order': False, 'shape': ",
+        shape,
+        ", }",
+    )
+    var pad = _ALIGN - ((10 + dict_text.byte_length() + 1) % _ALIGN)
+    var header = String(dict_text)
+    for _ in range(pad):
+        header += " "
+    header += "\n"
+
+    var nbytes = a.size() * size_of[Scalar[T.dtype]]()
+    var out = List[UInt8](capacity=10 + header.byte_length() + nbytes)
+    var magic = _magic_bytes()
+    for i in range(len(magic)):
+        out.append(magic[i])
+    out.append(UInt8(1))
+    out.append(UInt8(0))
+    var header_len = header.byte_length()
+    out.append(UInt8(header_len & 0xFF))
+    out.append(UInt8((header_len >> 8) & 0xFF))
+    for c in header.as_bytes():
+        out.append(c)
+
+    var values = a.to_host()
+    var byte_ptr = values.unsafe_ptr().unsafe_bitcast[UInt8]()
+    for i in range(nbytes):
+        out.append(byte_ptr[unsafe_offset=i])
+    return out^
 
 
 struct numpy:
