@@ -279,6 +279,219 @@ def reduce_all[
     var src = xs
     var out = dst
 
+    comptime if gpu:
+        comptime _GPU_CHUNKS = 512
+        comptime _MIN_TWO_PASS = 65536
+        if n >= _MIN_TWO_PASS:
+            var dev = rebind_var[DeviceContext[]](ctx.value())
+            var chunk_len = (n // (_GPU_CHUNKS * simd_width)) * simd_width
+            var covered = _GPU_CHUNKS * chunk_len
+            var has_tail = covered < n
+            var partials_n = _GPU_CHUNKS + (1 if has_tail else 0)
+            var scratch_buf = dev.enqueue_create_buffer[dtype](partials_n)
+            var scratch = TileTensor(
+                scratch_buf.unsafe_ptr().unsafe_origin_cast[MutAnyOrigin](),
+                row_major(Coord(partials_n)),
+            )
+
+            @always_inline
+            def pass1[
+                params: rowwise.ContextParams
+            ](row_coords: Coord, mut c: rowwise.Context[params]) {
+                var src, var scratch, var contribute, var chunk_len
+            }:
+                var base = Int(row_coords[0].value()) * chunk_len
+
+                @always_inline
+                def load1[
+                    width: Int, alignment: Int
+                ](idx: RowCoord[2]) {var src, var base} -> SIMD[dtype, width]:
+                    return src.load[width](Coord(base + Int(idx[1].value())))
+
+                @always_inline
+                def contrib1[
+                    width: Int
+                ](v: SIMD[dtype, width], idx: RowCoord[2]) {
+                    var contribute, var base
+                } -> SIMD[dtype, width]:
+                    return contribute[width](
+                        v, Coord(base + Int(idx[1].value()))
+                    )
+
+                var row = rowwise.Row[
+                    params, dtype, dtype, 1, 2, keep_tile=False
+                ](row_coords, chunk_len, c, load1)
+
+                var acc: SIMD[dtype, params.simd_width]
+                comptime if monoid == "sum":
+                    acc = row.reduce[ReduceSum[dtype, params.simd_width]](
+                        contrib1, load1
+                    ).acc
+                elif monoid == "prod":
+                    acc = row.reduce[ReduceProduct[dtype, params.simd_width]](
+                        contrib1, load1
+                    ).acc
+                elif monoid == "max":
+                    acc = row.reduce[ReduceMax[dtype, params.simd_width]](
+                        contrib1, load1
+                    ).acc
+                elif monoid == "min":
+                    acc = row.reduce[ReduceMin[dtype, params.simd_width]](
+                        contrib1, load1
+                    ).acc
+                else:
+                    comptime assert False, (
+                        "numax.core.rowwise: unknown monoid; expected sum,"
+                        " prod, max or min"
+                    )
+
+                @always_inline
+                def write1(oc: RowCoord[2]) {var acc, var scratch}:
+                    scratch.store[params.emit_tile_width](
+                        Coord(Int(oc[0].value())),
+                        acc.slice[params.emit_tile_width](),
+                    )
+
+                row.emit(write1)
+
+            _rowwise_launch[axis=1, simd_width=simd_width, gpu=True](
+                pass1, Coord(IndexList[2](_GPU_CHUNKS, chunk_len)), ctx
+            )
+
+            if has_tail:
+                var tail_len = n - covered
+
+                @always_inline
+                def pass_tail[
+                    params: rowwise.ContextParams
+                ](row_coords: Coord, mut c: rowwise.Context[params]) {
+                    var src,
+                    var scratch,
+                    var contribute,
+                    var covered,
+                    var tail_len,
+                }:
+                    @always_inline
+                    def load_t[
+                        width: Int, alignment: Int
+                    ](idx: RowCoord[1]) {var src, var covered} -> SIMD[
+                        dtype, width
+                    ]:
+                        return src.load[width](
+                            Coord(covered + Int(idx[0].value()))
+                        )
+
+                    @always_inline
+                    def contrib_t[
+                        width: Int
+                    ](v: SIMD[dtype, width], idx: RowCoord[1]) {
+                        var contribute, var covered
+                    } -> SIMD[dtype, width]:
+                        return contribute[width](
+                            v, Coord(covered + Int(idx[0].value()))
+                        )
+
+                    var row = rowwise.Row[
+                        params, dtype, dtype, 0, 1, keep_tile=False
+                    ](row_coords, tail_len, c, load_t)
+
+                    var acc: SIMD[dtype, params.simd_width]
+                    comptime if monoid == "sum":
+                        acc = row.reduce[ReduceSum[dtype, params.simd_width]](
+                            contrib_t, load_t
+                        ).acc
+                    elif monoid == "prod":
+                        acc = row.reduce[
+                            ReduceProduct[dtype, params.simd_width]
+                        ](contrib_t, load_t).acc
+                    elif monoid == "max":
+                        acc = row.reduce[ReduceMax[dtype, params.simd_width]](
+                            contrib_t, load_t
+                        ).acc
+                    elif monoid == "min":
+                        acc = row.reduce[ReduceMin[dtype, params.simd_width]](
+                            contrib_t, load_t
+                        ).acc
+                    else:
+                        comptime assert False, (
+                            "numax.core.rowwise: unknown monoid; expected sum,"
+                            " prod, max or min"
+                        )
+
+                    @always_inline
+                    def write_t(oc: RowCoord[1]) {var acc, var scratch}:
+                        scratch.store[params.emit_tile_width](
+                            Coord(_GPU_CHUNKS),
+                            acc.slice[params.emit_tile_width](),
+                        )
+
+                    row.emit(write_t)
+
+                _rowwise_launch[axis=0, simd_width=simd_width, gpu=True](
+                    pass_tail, Coord(IndexList[1](tail_len)), ctx
+                )
+
+            @always_inline
+            def pass2[
+                params: rowwise.ContextParams
+            ](row_coords: Coord, mut c: rowwise.Context[params]) {
+                var scratch, var out, var partials_n
+            }:
+                @always_inline
+                def load2[
+                    width: Int, alignment: Int
+                ](idx: RowCoord[1]) {var scratch} -> SIMD[dtype, width]:
+                    return scratch.load[width](idx)
+
+                @always_inline
+                def id2[
+                    width: Int
+                ](v: SIMD[dtype, width], idx: RowCoord[1]) -> SIMD[
+                    dtype, width
+                ]:
+                    return v
+
+                var row = rowwise.Row[
+                    params, dtype, dtype, 0, 1, keep_tile=False
+                ](row_coords, partials_n, c, load2)
+
+                var acc: SIMD[dtype, params.simd_width]
+                comptime if monoid == "sum":
+                    acc = row.reduce[ReduceSum[dtype, params.simd_width]](
+                        id2, load2
+                    ).acc
+                elif monoid == "prod":
+                    acc = row.reduce[ReduceProduct[dtype, params.simd_width]](
+                        id2, load2
+                    ).acc
+                elif monoid == "max":
+                    acc = row.reduce[ReduceMax[dtype, params.simd_width]](
+                        id2, load2
+                    ).acc
+                elif monoid == "min":
+                    acc = row.reduce[ReduceMin[dtype, params.simd_width]](
+                        id2, load2
+                    ).acc
+                else:
+                    comptime assert False, (
+                        "numax.core.rowwise: unknown monoid; expected sum,"
+                        " prod, max or min"
+                    )
+
+                @always_inline
+                def write2(oc: RowCoord[1]) {var acc, var out}:
+                    out.store[params.emit_tile_width](
+                        Coord(0), acc.slice[params.emit_tile_width]()
+                    )
+
+                row.emit(write2)
+
+            _rowwise_launch[axis=0, simd_width=simd_width, gpu=True](
+                pass2, Coord(IndexList[1](partials_n)), ctx
+            )
+            _ = scratch_buf^
+            return
+
     @always_inline
     def body[
         params: rowwise.ContextParams
