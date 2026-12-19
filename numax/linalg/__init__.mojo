@@ -267,7 +267,7 @@ from .matfuncs import (
     tanm,
 )
 from .misc import cond, NORM_FRO, NORM_INF, NORM_NEG_INF, norm, trace
-from .qr import QR, RQ, DynamicQR, lstsq, qr_factor, rq
+from .qr import QR, RQ, DynamicQR, lstsq, qr, qr_factor, rq
 from .solvers import (
     solve_continuous_are,
     solve_continuous_lyapunov,
@@ -296,7 +296,6 @@ from ._array import (
     PivotedLU,
     back_substitution,
     forward_substitution,
-    qr,
     slogdet_cholesky,
     tridiagonal_solve,
 )

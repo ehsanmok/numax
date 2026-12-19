@@ -1243,6 +1243,13 @@ struct Eigh[dtype: DType, n: Int](
         self.values = values^
         self.vectors = vectors^
 
+    def unpack(
+        deinit self,
+    ) -> Tuple[Static[Self.dtype, Self.n], Static[Self.dtype, Self.n, Self.n],]:
+        """Unpack into a move-only `(values, vectors)` tuple (`var w, v = eigh(a).unpack()`).
+        """
+        return (self.values^, self.vectors^)
+
 
 struct DynamicEigh[dtype: DType](Movable where dtype.is_floating_point()):
     """`eigh`'s result at a run-time order: `Eigh` with the order in the
@@ -1262,6 +1269,12 @@ struct DynamicEigh[dtype: DType](Movable where dtype.is_floating_point()):
     ):
         self.values = values^
         self.vectors = vectors^
+
+    def unpack(
+        deinit self,
+    ) -> Tuple[Dynamic[Self.dtype, 1], Dynamic[Self.dtype, 2]]:
+        """Unpack into a move-only `(values, vectors)` tuple."""
+        return (self.values^, self.vectors^)
 
 
 def eigh[
@@ -3938,6 +3951,17 @@ struct SVD[dtype: DType, m: Int, n: Int](
         self.s = s^
         self.v = v^
 
+    def unpack(
+        deinit self,
+    ) -> Tuple[
+        Static[Self.dtype, Self.m, Self.n],
+        Static[Self.dtype, Self.n],
+        Static[Self.dtype, Self.n, Self.n],
+    ]:
+        """Unpack into a move-only `(u, s, v)` tuple (`var u, s, v = svd(a).unpack()`).
+        """
+        return (self.u^, self.s^, self.v^)
+
 
 struct DynamicSVD[dtype: DType](Movable where dtype.is_floating_point()):
     """`svd`'s result at run-time extents: `SVD` with `m` and `n` in the
@@ -3961,6 +3985,14 @@ struct DynamicSVD[dtype: DType](Movable where dtype.is_floating_point()):
         self.u = u^
         self.s = s^
         self.v = v^
+
+    def unpack(
+        deinit self,
+    ) -> Tuple[
+        Dynamic[Self.dtype, 2], Dynamic[Self.dtype, 1], Dynamic[Self.dtype, 2]
+    ]:
+        """Unpack into a move-only `(u, s, v)` tuple."""
+        return (self.u^, self.s^, self.v^)
 
 
 def svd[

@@ -874,6 +874,17 @@ struct PLU[dtype: DType, n: Int](Movable where dtype.is_floating_point()):
         self.l = l^
         self.u = u^
 
+    def unpack(
+        deinit self,
+    ) -> Tuple[
+        Static[Self.dtype, Self.n, Self.n],
+        Static[Self.dtype, Self.n, Self.n],
+        Static[Self.dtype, Self.n, Self.n],
+    ]:
+        """Unpack into a move-only `(P, L, U)` tuple (`var p, l, u = lu(a).unpack()`).
+        """
+        return (self.p^, self.l^, self.u^)
+
 
 def lu[
     T: TensorLike,

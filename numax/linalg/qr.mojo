@@ -60,6 +60,7 @@ from .triangular import _solve_triangular_vector, _trsv, solve_triangular
 from std.collections import Array
 from ..core.numeric import FloatLike
 from ._array.qr import lstsq as _array_lstsq
+from ._array.qr import qr as _array_qr
 
 
 comptime _MIN_GEMM_COLS = 2
@@ -365,6 +366,18 @@ struct QR[dtype: DType, m: Int, n: Int, gpu: Bool = False](
         self.factored = factored^
         self.taus = taus^
         self.block = block
+
+    def unpack(
+        mut self,
+    ) raises -> Tuple[
+        Static[Self.dtype, Self.m, Self.n],
+        Static[Self.dtype, Self.n, Self.n],
+    ] where Self.dtype.is_floating_point():
+        """Materialize `(Q, R)` as a move-only tuple (`var q, r = f.unpack()`).
+        """
+        var q_mat = self.q()
+        var r_mat = self.r()
+        return (q_mat^, r_mat^)
 
     def r(
         mut self,
@@ -1336,3 +1349,56 @@ def lstsq[
     )
     var factored = qr_factor[gpu=gpu, block=block](shaped)
     return factored.solve(b, block)
+
+
+def qr[
+    T: TensorLike,
+    gpu: Bool = False,
+    block: Int = 16 if gpu else 32,
+](a: T) raises -> Tuple[
+    Static[T.dtype, dim[T, 0], dim[T, 1]],
+    Static[T.dtype, dim[T, 1], dim[T, 1]],
+] where (
+    T.dtype.is_floating_point()
+    and T.LayoutType.rank == 2
+    and T.LayoutType.all_dims_known
+    and dim[T, 0] >= dim[T, 1]
+):
+    """**Tier 2.** Thin QR factorization returning `(Q, R)` as a move-only
+    tuple (`var q, r = qr(a)`). `numpy.linalg.qr(a, mode="reduced")`.
+
+    Wraps `qr_factor` and materializes both thin `Q` (`m x n`) and upper
+    triangular `R` (`n x n`) on `a`'s device. Use `qr_factor` directly when
+    only `R` or `Q^T b` is needed.
+    """
+    var f = qr_factor[gpu=gpu, block=block](a)
+    return f.unpack()
+
+
+def qr[
+    T: TensorLike,
+    gpu: Bool = False,
+    block: Int = 16 if gpu else 32,
+](a: T) raises -> Tuple[
+    Dynamic[T.dtype, 2],
+    Dynamic[T.dtype, 2],
+] where (
+    T.dtype.is_floating_point()
+    and T.LayoutType.rank == 2
+    and not T.LayoutType.all_dims_known
+):
+    """**Tier 2.** Thin QR factorization for run-time-shaped `Dynamic`
+    matrices, returning `(Q, R)` as a move-only tuple (`var q, r = qr(a)`).
+    """
+    var f = qr_factor[gpu=gpu, block=block](a)
+    var q_mat = f.q()
+    var r_mat = f.r()
+    return (q_mat^, r_mat^)
+
+
+def qr[
+    T: FloatLike, n: Int
+](a: Array[T, n * n]) -> Tuple[Array[T, n * n], Array[T, n * n]]:
+    """**Tier 1.** Householder QR on a register-resident `Array[T, n*n]`.
+    Forwards to `numax.linalg._array.qr.qr`."""
+    return _array_qr[T, n](a)

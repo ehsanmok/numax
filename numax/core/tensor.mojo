@@ -187,12 +187,14 @@ from nn.pad_gpu import (
     pad_reflect as _max_pad_reflect_gpu,
     pad_repeat as _max_pad_repeat_gpu,
 )
+from std.math import sqrt as _sqrt
 from std.utils import IndexList
 
 from .dual import Dual
 from .gradient import Gradient
 from .numeric import FloatLike
 from .plain import Plain
+from .rowwise import RowCoord, reduce_all
 from .tensorlike import (
     TensorLike,
     TensorView,
@@ -2448,6 +2450,418 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
         with self._buffer.map_to_host() as host:
             for i in range(n):
                 host[i] = values[i]
+
+    def to(self, ctx: DeviceContext) raises -> Self:
+        """Return a copy of this tensor resident on `ctx` (host or GPU).
+
+        When `ctx` has the same residency as `self` on the host, this copies
+        directly in host memory; across host/device boundaries it transfers
+        through `to_host` and `copy_from_host`.
+        """
+        var out = Self._uninitialized(ctx, self._layout)
+        var target = rebind_var[DeviceContext.Unknown](ctx)
+        if not self.on_host() and not out.on_host() and self._ctx == target:
+            target.enqueue_copy(out._buffer, self._buffer)
+            target.synchronize()
+            return out^
+        out.copy_from_host(self.to_host())
+        return out^
+
+    def cpu(self) raises -> Self:
+        """Return a host-resident copy of this tensor."""
+        return self.to(DeviceContext.cpu())
+
+    def gpu(self, ctx: DeviceContext) raises -> Self:
+        """Return a copy of this tensor resident on the accelerator `ctx`."""
+        return self.to(ctx)
+
+    def copy(self) raises -> Self:
+        """Return an owned copy of this tensor on its own device."""
+        return copy(self)
+
+    def fill(mut self, value: Scalar[Self.dtype]) raises:
+        """Fill every element of this tensor in-place with `value` on its own
+        device."""
+        var n = self.size()
+        if n == 0:
+            return
+        comptime if _DEVICE_FILL[Self.dtype]:
+            if not self.on_host():
+                var dst = self._buffer.unsafe_ptr()
+                var ctx = self._ctx
+
+                @always_inline
+                def fill_kernel[
+                    width: Int, alignment: Int = 1
+                ](coord: Coord) {var dst, var value}:
+                    var idx = coord_to_index_list(coord)[0]
+                    dst[unsafe_offset=idx] = value
+
+                elementwise[simd_width=1, target="gpu"](
+                    fill_kernel, Coord(n), ctx
+                )
+                return
+        with self._buffer.map_to_host() as host:
+            for i in range(n):
+                host[i] = value
+
+    def astype[target: DType](self) raises -> Tensor[target, Self.LayoutType]:
+        """Cast every element of this tensor to `target`, preserving layout and
+        device."""
+        var n = self.size()
+        var out = Tensor[target, Self.LayoutType]._uninitialized(
+            self._ctx, self._layout
+        )
+        if n == 0:
+            return out^
+        comptime if (
+            _HAS_AUTO_GPU
+            and Self.dtype != DType.float64
+            and target != DType.float64
+            and Self.dtype != DType.bool
+            and target != DType.bool
+        ):
+            if not self.on_host():
+                var src = self._buffer.unsafe_ptr()
+                var dst = out._buffer.unsafe_ptr()
+
+                @always_inline
+                def cast_kernel[
+                    width: Int, alignment: Int = 1
+                ](coord: Coord) {var src, var dst}:
+                    var idx = coord_to_index_list(coord)[0]
+                    dst[unsafe_offset=idx] = src[unsafe_offset=idx].cast[
+                        target
+                    ]()
+
+                elementwise[simd_width=1, target="gpu"](
+                    cast_kernel, Coord(n), self._ctx
+                )
+                return out^
+        var src_vals = self.to_host()
+        var dst_vals = List[Scalar[target]](capacity=n)
+        for i in range(n):
+            dst_vals.append(src_vals[i].cast[target]())
+        out.copy_from_host(dst_vals)
+        return out^
+
+    def flatten(self) raises -> Dynamic[Self.dtype, 1]:
+        """Return a contiguous 1-D copy of this tensor on its own device."""
+        var n = self.size()
+        var out = Dynamic[Self.dtype, 1]._uninitialized(
+            self._ctx, row_major(_dyn_shape[1](n))
+        )
+        if n == 0:
+            return out^
+        if not self.on_host():
+            self._ctx.enqueue_copy(out._buffer, self._buffer)
+            self._ctx.synchronize()
+            return out^
+        out.copy_from_host(self.to_host())
+        return out^
+
+    def T(
+        self,
+    ) raises -> Static[Self.dtype, dim[Self, 1], dim[Self, 0]] where (
+        Self.rank == 2 and Self.LayoutType.all_dims_known
+    ):
+        """Matrix transpose of a static rank-2 tensor on its own device."""
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
+            if not self.on_host():
+                return transpose[gpu=True](self)
+        return transpose(self)
+
+    def T(
+        self,
+    ) raises -> Dynamic[Self.dtype, 2] where (
+        Self.rank == 2 and not Self.LayoutType.all_dims_known
+    ):
+        """Matrix transpose of a dynamic rank-2 tensor on its own device."""
+        var rows = self.dim_at(0)
+        var cols = self.dim_at(1)
+        var out = Dynamic[Self.dtype, 2]._uninitialized(
+            self._ctx, row_major(_dyn_shape[2](cols, rows))
+        )
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
+            if not self.on_host():
+                var src = self._buffer.unsafe_ptr()
+                var dst = out._buffer.unsafe_ptr()
+
+                @always_inline
+                def t_kernel[
+                    width: Int, alignment: Int = 1
+                ](coord: Coord) {var src, var dst, var rows, var cols}:
+                    var at = coord_to_index_list(coord)
+                    var c = at[0]
+                    var r = at[1]
+                    dst[unsafe_offset=c * rows + r] = src[
+                        unsafe_offset=r * cols + c
+                    ]
+
+                elementwise[simd_width=1, target="gpu"](
+                    t_kernel, Coord(cols, rows), self._ctx
+                )
+                return out^
+        var vals = self.to_host()
+        var res = List[Scalar[Self.dtype]](capacity=rows * cols)
+        for c in range(cols):
+            for r in range(rows):
+                res.append(vals[r * cols + c])
+        out.copy_from_host(res)
+        return out^
+
+    def transpose(
+        self,
+    ) raises -> Static[Self.dtype, dim[Self, 1], dim[Self, 0]] where (
+        Self.rank == 2 and Self.LayoutType.all_dims_known
+    ):
+        """Matrix transpose of a static rank-2 tensor (`self.T()`)."""
+        return self.T()
+
+    def transpose(
+        self,
+    ) raises -> Dynamic[Self.dtype, 2] where (
+        Self.rank == 2 and not Self.LayoutType.all_dims_known
+    ):
+        """Matrix transpose of a dynamic rank-2 tensor (`self.T()`)."""
+        return self.T()
+
+    def row(
+        mut self, i: Int
+    ) raises -> TensorViewOver[
+        Self.dtype, _DynLayoutOf[1], origin_of(self)
+    ] where (Self.rank == 2):
+        """Zero-copy 1-D row view `self[i, :]` of a rank-2 tensor."""
+        var r = i if i >= 0 else self.dim_at(0) + i
+        self._check_axis(0, r)
+        var cols = self.dim_at(1)
+        var layout = rebind[_DynLayoutOf[1]](row_major(_dyn_shape[1](cols)))
+        var t = self.tile()
+        var sub = TileTensor[Self.dtype, _DynLayoutOf[1], origin_of(self)](
+            ptr=t.ptr.unsafe_offset(r * cols), layout=layout
+        )
+        return TensorView(sub, self.context())
+
+    def col(self, j: Int) raises -> Dynamic[Self.dtype, 1] where Self.rank == 2:
+        """Contiguous 1-D copy of column `j` (`self[:, j]`) on `self`'s device.
+        """
+        var c = j if j >= 0 else self.dim_at(1) + j
+        self._check_axis(1, c)
+        var rows = self.dim_at(0)
+        var cols = self.dim_at(1)
+        var out = Dynamic[Self.dtype, 1]._uninitialized(
+            self._ctx, row_major(_dyn_shape[1](rows))
+        )
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
+            if not self.on_host():
+                var src = self._buffer.unsafe_ptr()
+                var dst = out._buffer.unsafe_ptr()
+
+                @always_inline
+                def gather_col[
+                    width: Int, alignment: Int = 1
+                ](coord: Coord) {var src, var dst, var cols, var c}:
+                    var r = coord_to_index_list(coord)[0]
+                    dst[unsafe_offset=r] = src[unsafe_offset=r * cols + c]
+
+                elementwise[simd_width=1, target="gpu"](
+                    gather_col, Coord(rows), self._ctx
+                )
+                return out^
+        var vals = self.to_host()
+        var res = List[Scalar[Self.dtype]](capacity=rows)
+        for r in range(rows):
+            res.append(vals[r * cols + c])
+        out.copy_from_host(res)
+        return out^
+
+    def __getitem__(
+        mut self, row: Int, cols: Slice
+    ) raises -> TensorViewOver[
+        Self.dtype, _DynLayoutOf[1], origin_of(self)
+    ] where (Self.rank == 2):
+        """`a[i, start:stop]`: zero-copy 1-D view of row `i` sliced along columns.
+        """
+        var r = row if row >= 0 else self.dim_at(0) + row
+        self._check_axis(0, r)
+        var n_cols = self.dim_at(1)
+        var b = Self._bounds(cols, n_cols)
+        var length = b[1] - b[0]
+        var layout = rebind[_DynLayoutOf[1]](row_major(_dyn_shape[1](length)))
+        var t = self.tile()
+        var sub = TileTensor[Self.dtype, _DynLayoutOf[1], origin_of(self)](
+            ptr=t.ptr.unsafe_offset(r * n_cols + b[0]), layout=layout
+        )
+        return TensorView(sub, self.context())
+
+    def __getitem__(
+        self, rows: Slice, col: Int
+    ) raises -> Dynamic[Self.dtype, 1] where Self.rank == 2:
+        """`a[start:stop:step, j]`: 1-D column slice (supports positive or
+        negative step)."""
+        var c = col if col >= 0 else self.dim_at(1) + col
+        self._check_axis(1, c)
+        var n_rows = self.dim_at(0)
+        var n_cols = self.dim_at(1)
+        var resolved = rows.indices(n_rows)
+        var start = resolved[0]
+        var stop = resolved[1]
+        var step = resolved[2]
+        var count = 0
+        if step > 0 and stop > start:
+            count = (stop - start + step - 1) // step
+        elif step < 0 and start > stop:
+            count = (start - stop - step - 1) // (-step)
+        var out = Dynamic[Self.dtype, 1]._uninitialized(
+            self._ctx, row_major(_dyn_shape[1](count))
+        )
+        if count == 0:
+            return out^
+        var vals = self.to_host()
+        var res = List[Scalar[Self.dtype]](capacity=count)
+        for k in range(count):
+            var r = start + k * step
+            res.append(vals[r * n_cols + c])
+        out.copy_from_host(res)
+        return out^
+
+    def step_slice(self, s: Slice) raises -> Dynamic[Self.dtype, Self.rank]:
+        """Slice along axis 0 with arbitrary nonzero step (including negative
+        steps like `Slice(None, None, -1)` to reverse), returning an owned
+        `Dynamic` tensor on `self`'s device."""
+        return slice(self, s)
+
+    def _reduce_scalar[
+        monoid: StaticString
+    ](self) raises -> Scalar[Self.dtype] where is_row_major[Self]:
+        var n = self.size()
+        if n == 0:
+            raise Error("Tensor.", monoid, ": cannot reduce an empty tensor")
+        var out = Static[Self.dtype, 1](self._ctx)
+        var view = TileTensor(
+            self._buffer.unsafe_ptr().unsafe_origin_cast[MutAnyOrigin](),
+            row_major(_dyn_shape[1](n)),
+        )
+
+        @always_inline
+        def identity[
+            w: Int
+        ](tile: SIMD[Self.dtype, w], idx: RowCoord[1]) {} -> SIMD[
+            Self.dtype, w
+        ]:
+            return tile
+
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64 and Self.dtype != DType.bool:
+            if not self.on_host():
+                reduce_all[monoid=monoid, gpu=True](
+                    view, out.tile(), identity, n, Optional(self._ctx)
+                )
+                return out.to_host()[0]
+        reduce_all[monoid=monoid, gpu=False](
+            view, out.tile(), identity, n, Optional(self._ctx)
+        )
+        return out.to_host()[0]
+
+    def sum(self) raises -> Scalar[Self.dtype] where is_row_major[Self]:
+        """Sum of all elements, running on `self`'s device."""
+        return self._reduce_scalar["sum"]()
+
+    def mean(
+        self,
+    ) raises -> Scalar[Self.dtype] where (
+        is_row_major[Self] and Self.dtype.is_floating_point()
+    ):
+        """Arithmetic mean of all elements, running on `self`'s device."""
+        var n = self.size()
+        if n == 0:
+            raise Error("Tensor.mean: cannot take mean of an empty tensor")
+        return self.sum() / Scalar[Self.dtype](n)
+
+    def min(self) raises -> Scalar[Self.dtype] where is_row_major[Self]:
+        """Minimum element, running on `self`'s device."""
+        return self._reduce_scalar["min"]()
+
+    def max(self) raises -> Scalar[Self.dtype] where is_row_major[Self]:
+        """Maximum element, running on `self`'s device."""
+        return self._reduce_scalar["max"]()
+
+    def norm(
+        self,
+    ) raises -> Scalar[Self.dtype] where (
+        is_row_major[Self] and Self.dtype.is_floating_point()
+    ):
+        """Euclidean 2-norm `sqrt(sum(x^2))`, running on `self`'s device."""
+        var n = self.size()
+        if n == 0:
+            return Scalar[Self.dtype](0)
+        var out = Static[Self.dtype, 1](self._ctx)
+        var view = TileTensor(
+            self._buffer.unsafe_ptr().unsafe_origin_cast[MutAnyOrigin](),
+            row_major(_dyn_shape[1](n)),
+        )
+
+        @always_inline
+        def sq[
+            w: Int
+        ](tile: SIMD[Self.dtype, w], idx: RowCoord[1]) {} -> SIMD[
+            Self.dtype, w
+        ]:
+            return tile * tile
+
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
+            if not self.on_host():
+                reduce_all[monoid="sum", gpu=True](
+                    view, out.tile(), sq, n, Optional(self._ctx)
+                )
+                return _sqrt(out.to_host()[0])
+        reduce_all[monoid="sum", gpu=False](
+            view, out.tile(), sq, n, Optional(self._ctx)
+        )
+        return _sqrt(out.to_host()[0])
+
+    def argmin(self) raises -> Int:
+        """Flat index of the first minimum element."""
+        var vals = self.to_host()
+        if len(vals) == 0:
+            raise Error("Tensor.argmin: empty tensor")
+        var best_idx = 0
+        var best_val = vals[0]
+        for i in range(1, len(vals)):
+            if vals[i] < best_val:
+                best_val = vals[i]
+                best_idx = i
+        return best_idx
+
+    def argmax(self) raises -> Int:
+        """Flat index of the first maximum element."""
+        var vals = self.to_host()
+        if len(vals) == 0:
+            raise Error("Tensor.argmax: empty tensor")
+        var best_idx = 0
+        var best_val = vals[0]
+        for i in range(1, len(vals)):
+            if vals[i] > best_val:
+                best_val = vals[i]
+                best_idx = i
+        return best_idx
+
+    def all(self) raises -> Bool:
+        """`True` iff every element is nonzero."""
+        var vals = self.to_host()
+        var zero = Scalar[Self.dtype](0)
+        for i in range(len(vals)):
+            if vals[i] == zero:
+                return False
+        return True
+
+    def any(self) raises -> Bool:
+        """`True` iff at least one element is nonzero."""
+        var vals = self.to_host()
+        var zero = Scalar[Self.dtype](0)
+        for i in range(len(vals)):
+            if vals[i] != zero:
+                return True
+        return False
 
 
 comptime Static[dtype: DType, *dims: Int] = Tensor[dtype, _LayoutOf[*dims]]
@@ -7128,3 +7542,158 @@ def to_tensor[
         Static[dtype, *dims](values^, context),
         Static[dtype, n_vars * n](partials^, context),
     )
+
+
+def slice[
+    T: TensorLike,
+](a: T, s: Slice) raises -> Dynamic[T.dtype, T.LayoutType.rank]:
+    """Slice `a` along axis 0 with an arbitrary nonzero step, including
+    negative steps (`Slice(None, None, -1)` reverses axis 0).
+
+    Returns an owned `Dynamic` tensor on `a`'s device.
+    """
+    comptime dtype = T.dtype
+    comptime rank = T.LayoutType.rank
+    var n0 = a.dim_at(0)
+    var resolved = s.indices(n0)
+    var start = resolved[0]
+    var stop = resolved[1]
+    var step = resolved[2]
+    var count0 = 0
+    if step > 0 and stop > start:
+        count0 = (stop - start + step - 1) // step
+    elif step < 0 and start > stop:
+        count0 = (start - stop - step - 1) // (-step)
+
+    var extents = List[Int](capacity=rank)
+    extents.append(count0)
+    var inner = 1
+    for d in range(1, rank):
+        var e = a.dim_at(d)
+        extents.append(e)
+        inner *= e
+
+    var total = count0 * inner
+    var out = Dynamic[dtype, rank]._uninitialized(
+        a.context(), row_major(_dyn_shape_from[rank](extents))
+    )
+    if total == 0:
+        return out^
+
+    var vals = a.to_host()
+    var res = List[Scalar[dtype]](capacity=total)
+    for k in range(count0):
+        var src_row = (start + k * step) * inner
+        for j in range(inner):
+            res.append(vals[src_row + j])
+    out.copy_from_host(res)
+    return out^
+
+
+def _broadcast_to_shape[
+    T: TensorLike, rank: Int
+](a: T, target: List[Int]) raises -> Dynamic[T.dtype, rank]:
+    comptime dtype = T.dtype
+    var src_extents = _extents_of(a)
+    var src_strides = _stretch_strides(src_extents, _strides_of(a), rank)
+    comptime if _HAS_AUTO_GPU and dtype != DType.float64:
+        if not a.on_host():
+            return _broadcast_gather[rank](a, target, src_strides)
+    var count = 1
+    for d in range(rank):
+        count *= target[d]
+    var values = a.to_host()
+    var out = List[Scalar[dtype]](capacity=count)
+    for flat in range(count):
+        var rem = flat
+        var src = 0
+        for d in range(rank - 1, -1, -1):
+            var idx = rem % target[d]
+            rem //= target[d]
+            src += idx * src_strides[d]
+        out.append(values[src])
+    return Dynamic[dtype, rank](
+        row_major(_dyn_shape_from[rank](target)), out^, a.context()
+    )
+
+
+def broadcast_arrays[
+    A: TensorLike,
+    B: TensorLike,
+](a: A, b: B) raises -> Tuple[
+    Dynamic[A.dtype, _BroadcastRank[A.LayoutType, B.LayoutType]],
+    Dynamic[B.dtype, _BroadcastRank[A.LayoutType, B.LayoutType]],
+]:
+    """Broadcast two tensors against each other, returning the pair as a
+    move-only tuple (`var ba, bb = broadcast_arrays(a, b)`).
+    `numpy.broadcast_arrays`.
+    """
+    comptime out_rank = _BroadcastRank[A.LayoutType, B.LayoutType]
+    var agreed = broadcast_shapes(_extents_of(a), _extents_of(b))
+    var ba = _broadcast_to_shape[A, out_rank](a, agreed)
+    var bb = _broadcast_to_shape[B, out_rank](b, agreed)
+    return (ba^, bb^)
+
+
+def put_mask[
+    dtype: DType,
+    L: TensorLayout,
+    M: TensorLike,
+](mut a: Tensor[dtype, L], mask: M, value: Scalar[dtype]) raises:
+    """In-place conditional assignment: set `a[i] = value` wherever `mask[i]`
+    is nonzero. `numpy.putmask` (scalar value form).
+    """
+    var n = a.size()
+    if mask.size() != n:
+        raise Error(
+            "put_mask: mask has ",
+            mask.size(),
+            " elements for tensor of ",
+            n,
+            " elements",
+        )
+    if n == 0:
+        return
+    var vals = a.to_host()
+    var mvals = mask.to_host()
+    var zero = Scalar[M.dtype](0)
+    for i in range(n):
+        if mvals[i] != zero:
+            vals[i] = value
+    a.copy_from_host(vals)
+
+
+def set_at[
+    dtype: DType,
+    L: TensorLayout,
+    I: TensorLike,
+    V: TensorLike,
+](mut a: Tensor[dtype, L], indices: I, values: V) raises where (
+    I.dtype.is_integral() and V.dtype == dtype
+):
+    """In-place scatter-update: set flat element `a[indices[k]] = values[k]`
+    for each `k`. Negative indices count from the end of `a`.
+    """
+    var k_len = indices.size()
+    if values.size() != k_len:
+        raise Error(
+            "set_at: ",
+            k_len,
+            " indices for ",
+            values.size(),
+            " values",
+        )
+    var n = a.size()
+    var dst = a.to_host()
+    var idx = indices.to_host()
+    var src = values.to_host()
+    for k in range(k_len):
+        var pos = Int(idx[k])
+        if pos < 0:
+            pos += n
+        if pos < 0 or pos >= n:
+            raise Error(
+                "set_at: index ", pos, " is out of range for ", n, " elements"
+            )
+        dst[pos] = src[k].cast[dtype]()
+    a.copy_from_host(dst)
