@@ -132,6 +132,7 @@ from ..core.tensor import (
     _strides_of,
 )
 from ..core._drive import (
+    _can_auto_gpu,
     _check_device,
     _dense,
     _flat,
@@ -660,20 +661,11 @@ def _reduce_whole[
     return out.to_host()[0]
 
 
-def sum[
-    T: TensorLike, gpu: Bool = False
+def _sum_whole_impl[
+    T: TensorLike, gpu: Bool
 ](xs: T) raises -> SIMD[T.dtype, 1] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
-    """The sum of every element of `xs`. `numpy.sum(a)`.
-
-    MAX's `ReduceSum` monoid over its `rowwise` scaffolder, so this is
-    threaded on CPU, tiered on GPU under `gpu=True`, and never downloads
-    `xs`. The sum is reassociated -- MAX folds SIMD tiles and joins
-    partials -- so it differs in the last bits from the strict
-    left-to-right host loop this replaced, and from
-    `numax.core.functional.reduce[add_combine]`.
-    """
     comptime dtype = T.dtype
     if not _check_device[gpu=gpu](xs):
         _notice[gpu]("sum")
@@ -686,13 +678,31 @@ def sum[
     return _reduce_whole[monoid="sum", gpu=gpu](xs)
 
 
-def prod[
-    T: TensorLike, gpu: Bool = False
+def sum[
+    T: TensorLike, gpu: Optional[Bool] = None
 ](xs: T) raises -> SIMD[T.dtype, 1] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
-    """The product of every element of `xs`. `numpy.prod(a)`. MAX's
-    `ReduceProduct` monoid, `sum`'s sibling and reassociated with it."""
+    """The sum of every element of `xs`. `numpy.sum(a)`.
+
+    MAX's `ReduceSum` monoid over its `rowwise` scaffolder, threaded on CPU
+    and tiered on GPU. When `gpu` is omitted (`None`), runs on `xs`'s own
+    device automatically.
+    """
+    comptime if gpu:
+        return _sum_whole_impl[T, gpu.value()](xs)
+    else:
+        comptime if _can_auto_gpu[T.dtype]():
+            if not xs.on_host():
+                return _sum_whole_impl[T, True](xs)
+        return _sum_whole_impl[T, False](xs)
+
+
+def _prod_whole_impl[
+    T: TensorLike, gpu: Bool
+](xs: T) raises -> SIMD[T.dtype, 1] where (
+    is_row_major[T] and T.dtype.is_floating_point()
+):
     comptime dtype = T.dtype
     if not _check_device[gpu=gpu](xs):
         _notice[gpu]("prod")
@@ -705,16 +715,27 @@ def prod[
     return _reduce_whole[monoid="prod", gpu=gpu](xs)
 
 
-def min[
-    T: TensorLike, gpu: Bool = False
+def prod[
+    T: TensorLike, gpu: Optional[Bool] = None
 ](xs: T) raises -> SIMD[T.dtype, 1] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
-    """The smallest element of `xs`. `numpy.min(a)`, through MAX's
-    `ReduceMin` monoid; exact whatever order it folds in. `xs` must have at
-    least one element. The monoid starts from the largest finite value, so
-    an answer at that edge costs one count to tell it from an all-`+inf`
-    input (`_restore_infinity`)."""
+    """The product of every element of `xs`. `numpy.prod(a)`. MAX's
+    `ReduceProduct` monoid, `sum`'s sibling and reassociated with it."""
+    comptime if gpu:
+        return _prod_whole_impl[T, gpu.value()](xs)
+    else:
+        comptime if _can_auto_gpu[T.dtype]():
+            if not xs.on_host():
+                return _prod_whole_impl[T, True](xs)
+        return _prod_whole_impl[T, False](xs)
+
+
+def _min_whole_impl[
+    T: TensorLike, gpu: Bool
+](xs: T) raises -> SIMD[T.dtype, 1] where (
+    is_row_major[T] and T.dtype.is_floating_point()
+):
     if not _check_device[gpu=gpu](xs):
         _notice[gpu]("min")
         var n = xs.size()
@@ -729,14 +750,27 @@ def min[
     )
 
 
-def max[
-    T: TensorLike, gpu: Bool = False
+def min[
+    T: TensorLike, gpu: Optional[Bool] = None
 ](xs: T) raises -> SIMD[T.dtype, 1] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
-    """The largest element of `xs`. `numpy.max(a)`, `min`'s mirror through
-    `ReduceMax`, with the same repair for an all-`-inf` input. `xs` must
-    have at least one element."""
+    """The smallest element of `xs`. `numpy.min(a)`, through MAX's
+    `ReduceMin` monoid."""
+    comptime if gpu:
+        return _min_whole_impl[T, gpu.value()](xs)
+    else:
+        comptime if _can_auto_gpu[T.dtype]():
+            if not xs.on_host():
+                return _min_whole_impl[T, True](xs)
+        return _min_whole_impl[T, False](xs)
+
+
+def _max_whole_impl[
+    T: TensorLike, gpu: Bool
+](xs: T) raises -> SIMD[T.dtype, 1] where (
+    is_row_major[T] and T.dtype.is_floating_point()
+):
     if not _check_device[gpu=gpu](xs):
         _notice[gpu]("max")
         var n = xs.size()
@@ -751,17 +785,28 @@ def max[
     )
 
 
+def max[
+    T: TensorLike, gpu: Optional[Bool] = None
+](xs: T) raises -> SIMD[T.dtype, 1] where (
+    is_row_major[T] and T.dtype.is_floating_point()
+):
+    """The largest element of `xs`. `numpy.max(a)`, `min`'s mirror through
+    `ReduceMax`."""
+    comptime if gpu:
+        return _max_whole_impl[T, gpu.value()](xs)
+    else:
+        comptime if _can_auto_gpu[T.dtype]():
+            if not xs.on_host():
+                return _max_whole_impl[T, True](xs)
+        return _max_whole_impl[T, False](xs)
+
+
 def _welford[
     T: TensorLike, gpu: Bool
 ](xs: T, ddof: Int) raises -> Tuple[
     Scalar[T.dtype], Scalar[T.dtype]
 ] where T.dtype.is_floating_point():
-    """`(mean, variance)` of every element of `xs`, in one traversal.
-
-    The whole tensor is one row: a rank-1 view over its buffer reduced
-    along axis 0. Only the two resulting scalars come back to the host, so
-    a device-resident `xs` stays where it is instead of being downloaded.
-    """
+    """`(mean, variance)` of every element of `xs`, in one traversal."""
     comptime dtype = T.dtype
     var ctx = xs.context()
     var n = xs.size()
@@ -776,35 +821,29 @@ def _welford[
     return (mean_out.to_host()[0], var_out.to_host()[0])
 
 
+def _welford_auto[
+    T: TensorLike, gpu: Optional[Bool]
+](xs: T, ddof: Int) raises -> Tuple[
+    Scalar[T.dtype], Scalar[T.dtype]
+] where T.dtype.is_floating_point():
+    comptime if gpu:
+        return _welford[T, gpu.value()](xs, ddof)
+    else:
+        comptime if _can_auto_gpu[T.dtype]():
+            if not xs.on_host():
+                return _welford[T, True](xs, ddof)
+        return _welford[T, False](xs, ddof)
+
+
 def mean[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](xs: T) raises -> SIMD[T.dtype, 1] where T.dtype.is_floating_point():
     """The arithmetic mean of `xs`.
 
-    MAX's `Welford` monoid over its `rowwise` scaffolder, so this is
-    threaded on CPU, tiered on GPU, and never downloads `xs` -- only the
-    resulting scalar crosses back. `gpu=True` requires `xs` to have been
-    allocated on an accelerator context.
-
-    `Plain`-only: a mean is a single scalar with no derivative to
-    propagate through the division by a plain `Int` count, so there is no
-    axis-1 win here the way there is for `variance`/`stddev`/`cumsum`.
-
-    Parameters:
-        T: The tensor type of `xs`; its `dtype` must be floating point.
-        gpu: Whether to fold on `xs`'s device; the Welford reduction
-            runs wherever `xs` lives, so `gpu=True` needs a device `xs`.
-
-    Args:
-        xs: The input tensor.
-
-    Returns:
-        The mean of every element of `xs`.
-
-    Raises:
-        If a device allocation, launch or copy fails.
+    MAX's `Welford` monoid over its `rowwise` scaffolder. When `gpu` is
+    omitted (`None`), runs on `xs`'s own device automatically.
     """
-    var pair = _welford[gpu=gpu](xs, 0)
+    var pair = _welford_auto[T, gpu](xs, 0)
     return pair[0]
 
 
@@ -1688,74 +1727,27 @@ def cumprod[
 
 
 def variance[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](xs: T, ddof: Int = 0) raises -> SIMD[
     T.dtype, 1
 ] where T.dtype.is_floating_point():
     """The variance of every element of `xs`, `ddof` subtracted from the
-    divisor (`ddof=1` for the sample variance).
-
-    One traversal through MAX's `Welford` monoid, which carries
-    `{count, mean, M2}` and combines partials by Chan's formula, rather
-    than the two host passes this used to make. Both the threading and the
-    accuracy come from that: Welford never forms `E[x^2]`, so a variance
-    small relative to the mean survives, where the one-pass
-    subtract-of-squares shortcut cancels away to noise.
-
-    The `List[T]` form below is the `FloatLike`-generic one -- call that at
-    `Compensated` when the summation length is what threatens the result.
-
-    Parameters:
-        T: The tensor type of `xs`; its `dtype` must be floating point.
-        gpu: Whether to fold on `xs`'s device; the Welford reduction
-            runs wherever `xs` lives, so `gpu=True` needs a device `xs`.
-
-    Args:
-        xs: The input tensor.
-        ddof: Delta degrees of freedom; the divisor is `xs.size() - ddof`.
-
-    Returns:
-        The variance of every element of `xs`.
-
-    Raises:
-        If a device allocation, launch or copy fails.
-    """
-    var pair = _welford[gpu=gpu](xs, ddof)
+    divisor (`ddof=1` for the sample variance)."""
+    var pair = _welford_auto[T, gpu](xs, ddof)
     return pair[1]
 
 
 def stddev[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](xs: T, ddof: Int = 0) raises -> SIMD[T.dtype, 1] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
-    """The standard deviation of `xs`: `variance(xs, ddof)` square-rooted.
-
-    Named `stddev`, not NumPy's `std`, for the reason the `List[T]` form
-    below documents: `std` is Mojo's standard library package and cannot be
-    defined as a function name at all.
-
-    Parameters:
-        T: The row-major tensor type of `xs`; its `dtype` must be floating
-            point.
-        gpu: Whether to fold on `xs`'s device; the Welford reduction
-            runs wherever `xs` lives, so `gpu=True` needs a device `xs`.
-
-    Args:
-        xs: The input tensor.
-        ddof: Delta degrees of freedom; the divisor is `xs.size() - ddof`.
-
-    Returns:
-        The square root of `variance(xs, ddof)`.
-
-    Raises:
-        If a device allocation, launch or copy fails.
-    """
+    """The standard deviation of `xs`: `variance(xs, ddof)` square-rooted."""
     return _sqrt(variance[gpu=gpu](xs, ddof))
 
 
 def ptp[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](xs: T) raises -> SIMD[T.dtype, 1] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):

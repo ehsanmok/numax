@@ -76,8 +76,10 @@ build_one() {
   # shellcheck disable=SC2086
   local debug="-debug-level=line-tables"
   [ "$BUILD_ONLY" -eq 1 ] && debug=""
+  local cpu_only=""
+  [ "$ROOT" = "tests" ] && cpu_only="-D NUMAX_CPU_ONLY"
   # shellcheck disable=SC2086
-  mojo build $AGG_BUILD_FLAGS $debug -I . -I "$inc" "$src" -o "$out" 2>"$out.log"
+  mojo build $AGG_BUILD_FLAGS $cpu_only $debug -I . -I "$inc" "$src" -o "$out" 2>"$out.log"
   local status=$?
   if [ "$status" -ne 0 ]; then
     # The log opens with the other modules' warnings, so its head says

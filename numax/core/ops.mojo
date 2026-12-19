@@ -9,7 +9,7 @@ on the device, the same threaded walk on a large host tensor, a serial SIMD
 loop on a small one. `numax.core.functional.map` with `add_step`/`mul_step` is
 the tier-1 form, generic over every `FloatLike` conformer.
 
-`gpu: Bool = False` is the last compile-time parameter of every routine, so
+`gpu: Optional[Bool] = None` is the last compile-time parameter of every routine, so
 `add(a, b)` is the host spelling and `add[gpu=True](a, b)` the device one.
 Asking for a target the tensor's memory does not live on is not an error:
 the call falls back to a host walk over `to_host()` and prints one line on
@@ -127,7 +127,7 @@ def _pow_op[
 
 
 def add[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: T) raises -> Tensor[T.dtype, T.LayoutType] where is_row_major[T]:
     """`a + b`, elementwise. `numpy.add`.
 
@@ -155,7 +155,7 @@ def add[
 
 
 def add[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: Scalar[T.dtype]) raises -> Tensor[
     T.dtype, T.LayoutType
 ] where is_row_major[T]:
@@ -185,7 +185,7 @@ def add[
 
 
 def subtract[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: T) raises -> Tensor[T.dtype, T.LayoutType] where is_row_major[T]:
     """`a - b`, elementwise. `numpy.subtract`.
 
@@ -213,7 +213,7 @@ def subtract[
 
 
 def subtract[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: Scalar[T.dtype]) raises -> Tensor[
     T.dtype, T.LayoutType
 ] where is_row_major[T]:
@@ -245,7 +245,7 @@ def subtract[
 
 
 def multiply[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: T) raises -> Tensor[T.dtype, T.LayoutType] where is_row_major[T]:
     """`a * b`, elementwise. `numpy.multiply`.
 
@@ -273,7 +273,7 @@ def multiply[
 
 
 def multiply[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: Scalar[T.dtype]) raises -> Tensor[
     T.dtype, T.LayoutType
 ] where is_row_major[T]:
@@ -305,7 +305,7 @@ def multiply[
 
 
 def divide[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: T) raises -> Tensor[T.dtype, T.LayoutType] where is_row_major[T]:
     """`a / b`, elementwise. `numpy.divide`.
 
@@ -333,7 +333,7 @@ def divide[
 
 
 def divide[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: Scalar[T.dtype]) raises -> Tensor[
     T.dtype, T.LayoutType
 ] where is_row_major[T]:
@@ -363,7 +363,7 @@ def divide[
 
 
 def floor_divide[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: T) raises -> Tensor[T.dtype, T.LayoutType] where is_row_major[T]:
     """`a // b`, elementwise. `numpy.floor_divide`.
 
@@ -396,7 +396,7 @@ def floor_divide[
 
 
 def mod[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: T) raises -> Tensor[T.dtype, T.LayoutType] where is_row_major[T]:
     """`a % b`, elementwise. `numpy.mod`.
 
@@ -424,7 +424,7 @@ def mod[
 
 
 def power[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -454,7 +454,7 @@ def power[
 
 
 def power[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: Scalar[T.dtype]) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -491,7 +491,7 @@ def power[
 def add[
     A: TensorLike,
     B: TensorLike,
-    gpu: Bool = False,
+    gpu: Optional[Bool] = None,
 ](a: A, b: B) raises -> Dynamic[
     A.dtype, _BroadcastRank[A.LayoutType, B.LayoutType]
 ] where (A.dtype == B.dtype and is_row_major[A] and is_row_major[B]):
@@ -528,7 +528,7 @@ def add[
 def subtract[
     A: TensorLike,
     B: TensorLike,
-    gpu: Bool = False,
+    gpu: Optional[Bool] = None,
 ](a: A, b: B) raises -> Dynamic[
     A.dtype, _BroadcastRank[A.LayoutType, B.LayoutType]
 ] where (A.dtype == B.dtype and is_row_major[A] and is_row_major[B]):
@@ -564,7 +564,7 @@ def subtract[
 def multiply[
     A: TensorLike,
     B: TensorLike,
-    gpu: Bool = False,
+    gpu: Optional[Bool] = None,
 ](a: A, b: B) raises -> Dynamic[
     A.dtype, _BroadcastRank[A.LayoutType, B.LayoutType]
 ] where (A.dtype == B.dtype and is_row_major[A] and is_row_major[B]):
@@ -601,7 +601,7 @@ def multiply[
 def divide[
     A: TensorLike,
     B: TensorLike,
-    gpu: Bool = False,
+    gpu: Optional[Bool] = None,
 ](a: A, b: B) raises -> Dynamic[
     A.dtype, _BroadcastRank[A.LayoutType, B.LayoutType]
 ] where (A.dtype == B.dtype and is_row_major[A] and is_row_major[B]):
@@ -637,7 +637,7 @@ def divide[
 def floor_divide[
     A: TensorLike,
     B: TensorLike,
-    gpu: Bool = False,
+    gpu: Optional[Bool] = None,
 ](a: A, b: B) raises -> Dynamic[
     A.dtype, _BroadcastRank[A.LayoutType, B.LayoutType]
 ] where (A.dtype == B.dtype and is_row_major[A] and is_row_major[B]):
@@ -677,7 +677,7 @@ def floor_divide[
 def mod[
     A: TensorLike,
     B: TensorLike,
-    gpu: Bool = False,
+    gpu: Optional[Bool] = None,
 ](a: A, b: B) raises -> Dynamic[
     A.dtype, _BroadcastRank[A.LayoutType, B.LayoutType]
 ] where (A.dtype == B.dtype and is_row_major[A] and is_row_major[B]):
@@ -713,7 +713,7 @@ def mod[
 def power[
     A: TensorLike,
     B: TensorLike,
-    gpu: Bool = False,
+    gpu: Optional[Bool] = None,
 ](a: A, b: B) raises -> Dynamic[
     A.dtype, _BroadcastRank[A.LayoutType, B.LayoutType]
 ] where (
@@ -756,7 +756,7 @@ def _negative_op[dtype: DType, w: Int](x: SIMD[dtype, w]) -> SIMD[dtype, w]:
 
 
 def _reflected[
-    T: TensorLike, kind: StaticString, gpu: Bool = False
+    T: TensorLike, kind: StaticString, gpu: Optional[Bool] = None
 ](a: T, s: Scalar[T.dtype]) raises -> Tensor[
     T.dtype, T.LayoutType
 ] where is_row_major[T]:
@@ -776,7 +776,7 @@ def _reflected[
 
 
 def _rpower[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, s: Scalar[T.dtype]) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -786,7 +786,7 @@ def _rpower[
 
 
 def negative[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Tensor[T.dtype, T.LayoutType] where is_row_major[T]:
     """`-a`, elementwise. `numpy.negative`.
 
@@ -819,7 +819,7 @@ def _cast_op[
 
 
 def astype[
-    target: DType, T: TensorLike, gpu: Bool = False
+    target: DType, T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Tensor[target, T.LayoutType] where is_row_major[T]:
     """`a` converted to `target`, elementwise. `numpy.astype`.
 
@@ -867,7 +867,7 @@ def _invert_op[
 
 
 def invert[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_integral()
 ):
@@ -947,7 +947,7 @@ def _bitwise_and_op[
 
 
 def bitwise_and[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: T) raises -> Tensor[T.dtype, T.LayoutType] where is_row_major[
     T
 ] and (T.dtype.is_integral() or T.dtype == DType.bool):
@@ -982,7 +982,7 @@ def bitwise_and[
 
 
 def bitwise_and[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: Scalar[T.dtype]) raises -> Tensor[
     T.dtype, T.LayoutType
 ] where is_row_major[T] and (T.dtype.is_integral() or T.dtype == DType.bool):
@@ -1016,7 +1016,7 @@ def bitwise_and[
 def bitwise_and[
     A: TensorLike,
     B: TensorLike,
-    gpu: Bool = False,
+    gpu: Optional[Bool] = None,
 ](a: A, b: B) raises -> Dynamic[
     A.dtype, _BroadcastRank[A.LayoutType, B.LayoutType]
 ] where (
@@ -1063,7 +1063,7 @@ def _bitwise_or_op[
 
 
 def bitwise_or[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: T) raises -> Tensor[T.dtype, T.LayoutType] where is_row_major[
     T
 ] and (T.dtype.is_integral() or T.dtype == DType.bool):
@@ -1097,7 +1097,7 @@ def bitwise_or[
 
 
 def bitwise_or[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: Scalar[T.dtype]) raises -> Tensor[
     T.dtype, T.LayoutType
 ] where is_row_major[T] and (T.dtype.is_integral() or T.dtype == DType.bool):
@@ -1131,7 +1131,7 @@ def bitwise_or[
 def bitwise_or[
     A: TensorLike,
     B: TensorLike,
-    gpu: Bool = False,
+    gpu: Optional[Bool] = None,
 ](a: A, b: B) raises -> Dynamic[
     A.dtype, _BroadcastRank[A.LayoutType, B.LayoutType]
 ] where (
@@ -1178,7 +1178,7 @@ def _bitwise_xor_op[
 
 
 def bitwise_xor[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: T) raises -> Tensor[T.dtype, T.LayoutType] where is_row_major[
     T
 ] and (T.dtype.is_integral() or T.dtype == DType.bool):
@@ -1212,7 +1212,7 @@ def bitwise_xor[
 
 
 def bitwise_xor[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: Scalar[T.dtype]) raises -> Tensor[
     T.dtype, T.LayoutType
 ] where is_row_major[T] and (T.dtype.is_integral() or T.dtype == DType.bool):
@@ -1246,7 +1246,7 @@ def bitwise_xor[
 def bitwise_xor[
     A: TensorLike,
     B: TensorLike,
-    gpu: Bool = False,
+    gpu: Optional[Bool] = None,
 ](a: A, b: B) raises -> Dynamic[
     A.dtype, _BroadcastRank[A.LayoutType, B.LayoutType]
 ] where (
@@ -1293,7 +1293,7 @@ def _left_shift_op[
 
 
 def left_shift[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_integral()
 ):
@@ -1328,7 +1328,7 @@ def left_shift[
 
 
 def left_shift[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: Scalar[T.dtype]) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_integral()
 ):
@@ -1362,7 +1362,7 @@ def left_shift[
 def left_shift[
     A: TensorLike,
     B: TensorLike,
-    gpu: Bool = False,
+    gpu: Optional[Bool] = None,
 ](a: A, b: B) raises -> Dynamic[
     A.dtype, _BroadcastRank[A.LayoutType, B.LayoutType]
 ] where (
@@ -1409,7 +1409,7 @@ def _right_shift_op[
 
 
 def right_shift[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_integral()
 ):
@@ -1445,7 +1445,7 @@ def right_shift[
 
 
 def right_shift[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: Scalar[T.dtype]) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_integral()
 ):
@@ -1479,7 +1479,7 @@ def right_shift[
 def right_shift[
     A: TensorLike,
     B: TensorLike,
-    gpu: Bool = False,
+    gpu: Optional[Bool] = None,
 ](a: A, b: B) raises -> Dynamic[
     A.dtype, _BroadcastRank[A.LayoutType, B.LayoutType]
 ] where (
@@ -1518,7 +1518,7 @@ def right_shift[
 
 
 def gcd[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_integral()
 ):
@@ -1554,7 +1554,7 @@ def gcd[
 
 
 def gcd[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: Scalar[T.dtype]) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_integral()
 ):
@@ -1586,7 +1586,7 @@ def gcd[
 def gcd[
     A: TensorLike,
     B: TensorLike,
-    gpu: Bool = False,
+    gpu: Optional[Bool] = None,
 ](a: A, b: B) raises -> Dynamic[
     A.dtype, _BroadcastRank[A.LayoutType, B.LayoutType]
 ] where (
@@ -1625,7 +1625,7 @@ def gcd[
 
 
 def lcm[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_integral()
 ):
@@ -1660,7 +1660,7 @@ def lcm[
 
 
 def lcm[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: Scalar[T.dtype]) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_integral()
 ):
@@ -1692,7 +1692,7 @@ def lcm[
 def lcm[
     A: TensorLike,
     B: TensorLike,
-    gpu: Bool = False,
+    gpu: Optional[Bool] = None,
 ](a: A, b: B) raises -> Dynamic[
     A.dtype, _BroadcastRank[A.LayoutType, B.LayoutType]
 ] where (

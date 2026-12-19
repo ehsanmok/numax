@@ -73,6 +73,11 @@ from numax.core._drive import elementwise
 from numax.core.rowwise import RowCoord
 from max.gpu.host import DeviceContext
 from std.sys import has_accelerator
+from std.sys.defines import is_defined
+
+comptime _HAS_AUTO_GPU = has_accelerator() and not is_defined[
+    "NUMAX_CPU_ONLY"
+]()
 from std.utils.numerics import nan as _nan
 
 from ..core.rowwise import reduce_all
@@ -139,7 +144,7 @@ struct CubicHermiteSpline[dtype: DType, n: Int](Movable):
         Raises:
             If a host-device copy or a device launch fails.
         """
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not x.on_host():
                 self = Self._from_device(copy(x), y, dydx, extrapolate)
                 return
@@ -481,7 +486,7 @@ struct CubicSpline[dtype: DType, n: Int](Movable):
                 bc_type,
                 "'; expected 'not-a-knot', 'natural' or 'clamped'",
             )
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not x.on_host() and not (
                 bc_type == "not-a-knot" and Self.n <= 3
             ):
@@ -796,7 +801,7 @@ struct PchipInterpolator[dtype: DType, n: Int](Movable):
         Raises:
             If a host-device copy or a device launch fails.
         """
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not x.on_host():
                 var d = _pchip_slopes_device(x, y)
                 self.spline = CubicHermiteSpline[
@@ -1092,7 +1097,7 @@ struct Akima1DInterpolator[dtype: DType, n: Int](Movable):
             If a host-device copy, the `reduce_all` or a device launch
             fails.
         """
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not x.on_host():
                 var d = _akima_slopes_device(x, y)
                 self.spline = CubicHermiteSpline[

@@ -128,7 +128,7 @@ from std.math import cos as _cos, sin as _sin, sqrt as _sqrt
 
 from layout import Coord, TileTensor, coord_to_index_list
 from layout.layout import TensorLayout, row_major
-from numax.core._drive import elementwise
+from numax.core._drive import _can_auto_gpu, elementwise
 from max.gpu.host import DeviceContext
 from std.collections import Array
 
@@ -875,116 +875,79 @@ def _dft2[
 
 
 def fft[
-    dtype: DType, n: Int, gpu: Bool = False, norm: StaticString = "backward"
+    dtype: DType,
+    n: Int,
+    gpu: Optional[Bool] = None,
+    norm: StaticString = "backward",
 ](var x: Spectrum[dtype, n]) raises -> Spectrum[dtype, n] where (
     dtype.is_floating_point() and n > 0
 ):
     """The forward transform of the complex sequence `x`,
     unnormalized. `numpy.fft.fft`, returned as a real/imaginary pair.
 
-    `X[k] = sum_j x[j] * exp(-2*pi*i*j*k/n)` -- NumPy's and SciPy's sign
-    convention. Any `n > 0`: a power of two runs the radix-2 engine
-    directly and every other length goes through Bluestein, at roughly the
-    cost of three power-of-two transforms of length `next_fast_len(2n - 1)`
-    -- the module docstring has the accounting, and `next_fast_len` is the
-    length to pad to when padding is an option.
-
-    `numax.fft.fft` is the sibling that differentiates and runs inside
-    a kernel body, at register-resident sizes.
-
-    Parameters:
-        dtype: The floating-point element type of `x`.
-        n: The transform length, any `n > 0`.
-        gpu: When `True`, every kernel launches with `target="gpu"` on the
-            input's device; otherwise they run on the CPU.
-        norm: The scaling, NumPy's `"backward"` (the default: none on the
-            forward transform, `1/n` on the inverse), `"ortho"` (`1/sqrt(n)`
-            both ways) or `"forward"` (`1/n` on the forward transform).
-
-    Args:
-        x: The input sequence as a `(real, imaginary)` pair of length `n`.
-
-    Returns:
-        The length-`n` spectrum `X` as a `(real, imaginary)` pair.
-
-    Raises:
-        If allocating a buffer or launching a kernel on the input's device
-        fails.
+    When `gpu` is omitted (`None`), runs on `x`'s own device automatically.
     """
-    return _normed[norm, False, gpu](_dft1[gpu=gpu, inverse=False](x^), n)
+    comptime if gpu:
+        return _normed[norm, False, gpu.value()](
+            _dft1[gpu=gpu.value(), inverse=False](x^), n
+        )
+    else:
+        comptime if _can_auto_gpu[dtype]():
+            if not x[0].on_host():
+                return _normed[norm, False, True](
+                    _dft1[gpu=True, inverse=False](x^), n
+                )
+        return _normed[norm, False, False](
+            _dft1[gpu=False, inverse=False](x^), n
+        )
 
 
 def ifft[
-    dtype: DType, n: Int, gpu: Bool = False, norm: StaticString = "backward"
+    dtype: DType,
+    n: Int,
+    gpu: Optional[Bool] = None,
+    norm: StaticString = "backward",
 ](var x: Spectrum[dtype, n]) raises -> Spectrum[dtype, n] where (
     dtype.is_floating_point() and n > 0
 ):
     """The inverse transform of `x`, normalized by `1/n`.
     `numpy.fft.ifft`.
 
-    The forward engine with the twiddle angles negated and a scaling pass,
-    so `ifft(fft(x))` returns `x` to rounding.
-
-    Parameters:
-        dtype: The floating-point element type of `x`.
-        n: The transform length, any `n > 0`.
-        gpu: When `True`, every kernel launches with `target="gpu"` on the
-            input's device; otherwise they run on the CPU.
-        norm: The scaling, NumPy's `"backward"` (the default: none on the
-            forward transform, `1/n` on the inverse), `"ortho"` (`1/sqrt(n)`
-            both ways) or `"forward"` (`1/n` on the forward transform).
-
-    Args:
-        x: The spectrum as a `(real, imaginary)` pair of length `n`.
-
-    Returns:
-        The length-`n` sequence, scaled by `1/n`, as a `(real, imaginary)`
-        pair.
-
-    Raises:
-        If allocating a buffer or launching a kernel on the input's device
-        fails.
+    When `gpu` is omitted (`None`), runs on `x`'s own device automatically.
     """
-    return _normed[norm, True, gpu](_dft1[gpu=gpu, inverse=True](x^), n)
+    comptime if gpu:
+        return _normed[norm, True, gpu.value()](
+            _dft1[gpu=gpu.value(), inverse=True](x^), n
+        )
+    else:
+        comptime if _can_auto_gpu[dtype]():
+            if not x[0].on_host():
+                return _normed[norm, True, True](
+                    _dft1[gpu=True, inverse=True](x^), n
+                )
+        return _normed[norm, True, False](_dft1[gpu=False, inverse=True](x^), n)
 
 
 def rfft[
-    dtype: DType, n: Int, gpu: Bool = False, norm: StaticString = "backward"
+    dtype: DType,
+    n: Int,
+    gpu: Optional[Bool] = None,
+    norm: StaticString = "backward",
 ](var x: Static[dtype, n]) raises -> Spectrum[dtype, n // 2 + 1] where (
     dtype.is_floating_point() and n > 0
 ):
     """The forward transform of a **real** sequence, returning the half
     spectrum `X[0..n/2]`. `numpy.fft.rfft`.
 
-    The second half is the conjugate mirror of the first for real input, so
-    returning it would be returning known information.
-
-    For even `n >= 2` this packs `x[2k] + i * x[2k + 1]` into a half-length
-    (`n // 2`) complex FFT and unpacks the `n // 2 + 1` Hermitian bins in one
-    `elementwise` pass (halving the transform work on both CPU and GPU); odd
-    lengths embed `x` as complex with zero imaginary part and truncate.
-
-    Parameters:
-        dtype: The floating-point element type of `x`.
-        n: The length of the real input, any `n > 0`.
-        gpu: When `True`, every kernel launches with `target="gpu"` on the
-            input's device; otherwise they run on the CPU.
-        norm: The scaling, NumPy's `"backward"` (the default: none on the
-            forward transform, `1/n` on the inverse), `"ortho"` (`1/sqrt(n)`
-            both ways) or `"forward"` (`1/n` on the forward transform).
-
-    Args:
-        x: The real input sequence of length `n`.
-
-    Returns:
-        The half spectrum `X[0..n/2]` as a `(real, imaginary)` pair of length
-        `n // 2 + 1`.
-
-    Raises:
-        If allocating a buffer or launching a kernel on the input's device
-        fails.
+    When `gpu` is omitted (`None`), runs on `x`'s own device automatically.
     """
-    return _normed[norm, False, gpu](_rfft[gpu=gpu](x^), n)
+    comptime if gpu:
+        return _normed[norm, False, gpu.value()](_rfft[gpu=gpu.value()](x^), n)
+    else:
+        comptime if _can_auto_gpu[dtype]():
+            if not x.on_host():
+                return _normed[norm, False, True](_rfft[gpu=True](x^), n)
+        return _normed[norm, False, False](_rfft[gpu=False](x^), n)
 
 
 def _rfft[
@@ -1101,7 +1064,7 @@ def _rfft[
     return (re^, im^)
 
 
-def irfft[
+def _irfft_impl[
     dtype: DType,
     keep: Int,
     gpu: Bool = False,
@@ -1279,6 +1242,29 @@ def irfft[
     _ = full_im^
     _ = im^
     return _normed[norm, True, gpu](re^, n)
+
+
+def irfft[
+    dtype: DType,
+    keep: Int,
+    gpu: Optional[Bool] = None,
+    n: Int = 2 * (keep - 1),
+    norm: StaticString = "backward",
+](var x: Spectrum[dtype, keep]) raises -> Static[
+    dtype, n
+] where dtype.is_floating_point():
+    """The inverse of `rfft`: the real sequence of length `n` whose half
+    spectrum is `x`. `numpy.fft.irfft(x, n)`.
+
+    When `gpu` is omitted (`None`), runs on `x`'s own device automatically.
+    """
+    comptime if gpu:
+        return _irfft_impl[dtype, keep, gpu.value(), n, norm](x^)
+    else:
+        comptime if _can_auto_gpu[dtype]():
+            if not x[0].on_host():
+                return _irfft_impl[dtype, keep, True, n, norm](x^)
+        return _irfft_impl[dtype, keep, False, n, norm](x^)
 
 
 comptime _MIRRORED_NORM[norm: StaticString]: StaticString = (

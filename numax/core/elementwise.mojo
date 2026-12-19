@@ -10,7 +10,7 @@ one. The mathematics is tier 1 -- fixed work per element, no branching --
 and `numax.core.functional.map`/`map_to` remain the primitives a caller holding
 a concrete shape and a hot loop can reach for directly.
 
-`gpu: Bool = False` is the last compile-time parameter of every routine, so
+`gpu: Optional[Bool] = None` is the last compile-time parameter of every routine, so
 `exp(a)` is the host spelling and `exp[gpu=True](a)` the device one. Asking
 for a target the tensor's memory does not live on is not an error: the call
 falls back to a host walk over `to_host()` and prints one line on `stderr`
@@ -96,6 +96,7 @@ from .tensorlike import TensorLike, dim, is_row_major
 from .tensor import Dynamic, Static, Tensor, _dyn_shape, _scan_device
 from ._drive import (
     _BroadcastRank,
+    _can_auto_gpu,
     _check_device,
     _flat,
     _flat_out,
@@ -116,7 +117,7 @@ def _exp_op[
 
 
 def exp[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -151,7 +152,7 @@ def _exp2_op[
 
 
 def exp2[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -186,7 +187,7 @@ def _expm1_op[
 
 
 def expm1[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -221,7 +222,7 @@ def _log_op[
 
 
 def log[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -256,7 +257,7 @@ def _log2_op[
 
 
 def log2[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -291,7 +292,7 @@ def _log10_op[
 
 
 def log10[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -326,7 +327,7 @@ def _log1p_op[
 
 
 def log1p[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -361,7 +362,7 @@ def _sqrt_op[
 
 
 def sqrt[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -396,7 +397,7 @@ def _rsqrt_op[
 
 
 def rsqrt[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -431,7 +432,7 @@ def _cbrt_op[
 
 
 def cbrt[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -466,7 +467,7 @@ def _sin_op[
 
 
 def sin[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -501,7 +502,7 @@ def _cos_op[
 
 
 def cos[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -536,7 +537,7 @@ def _tan_op[
 
 
 def tan[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -571,7 +572,7 @@ def _arcsin_op[
 
 
 def arcsin[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -606,7 +607,7 @@ def _arccos_op[
 
 
 def arccos[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -641,7 +642,7 @@ def _arctan_op[
 
 
 def arctan[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -676,7 +677,7 @@ def _sinh_op[
 
 
 def sinh[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -711,7 +712,7 @@ def _cosh_op[
 
 
 def cosh[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -746,7 +747,7 @@ def _tanh_op[
 
 
 def tanh[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -781,7 +782,7 @@ def _arcsinh_op[
 
 
 def arcsinh[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -816,7 +817,7 @@ def _arccosh_op[
 
 
 def arccosh[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -851,7 +852,7 @@ def _arctanh_op[
 
 
 def arctanh[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -886,7 +887,7 @@ def _floor_op[
 
 
 def floor[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -921,7 +922,7 @@ def _ceil_op[
 
 
 def ceil[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -956,7 +957,7 @@ def _trunc_op[
 
 
 def trunc[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -989,7 +990,7 @@ def _round_op[dtype: DType, w: Int](x: SIMD[dtype, w]) -> SIMD[dtype, w]:
 
 
 def round[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -1018,7 +1019,7 @@ def round[
 
 
 def rint[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -1070,7 +1071,7 @@ comptime _LOG2E = 1.4426950408889634
 
 
 def sign[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -1106,7 +1107,7 @@ def _square_op[dtype: DType, w: Int](x: SIMD[dtype, w]) -> SIMD[dtype, w]:
 
 
 def square[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Tensor[T.dtype, T.LayoutType] where is_row_major[T]:
     """Elementwise `x * x`. `numpy.square`.
 
@@ -1142,7 +1143,7 @@ def _reciprocal_op[
 
 
 def reciprocal[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -1185,7 +1186,7 @@ def _degrees_op[
 
 
 def degrees[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -1220,7 +1221,7 @@ def _radians_op[
 
 
 def radians[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -1257,7 +1258,7 @@ def _arctan2_op[
 
 
 def arctan2[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -1295,7 +1296,7 @@ def _hypot_op[
 
 
 def hypot[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -1333,7 +1334,7 @@ def _copysign_op[
 
 
 def copysign[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -1371,7 +1372,7 @@ def _remainder_op[
 
 
 def remainder[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -1409,7 +1410,7 @@ def _abs_op[dtype: DType, w: Int](x: SIMD[dtype, w]) -> SIMD[dtype, w]:
 
 
 def abs[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Tensor[T.dtype, T.LayoutType] where is_row_major[T]:
     """Elementwise magnitude. `numpy.abs`.
 
@@ -1453,7 +1454,7 @@ def _maximum_op[
 
 
 def maximum[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: T) raises -> Tensor[T.dtype, T.LayoutType] where is_row_major[T]:
     """Elementwise larger of the two, NaN-propagating. `numpy.maximum`.
 
@@ -1494,7 +1495,7 @@ def _minimum_op[
 
 
 def minimum[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: T) raises -> Tensor[T.dtype, T.LayoutType] where is_row_major[T]:
     """Elementwise smaller of the two, NaN-propagating. `numpy.minimum`.
 
@@ -1531,7 +1532,7 @@ def _fmax_op[
 
 
 def fmax[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: T) raises -> Tensor[T.dtype, T.LayoutType] where is_row_major[T]:
     """Elementwise larger of the two, ignoring NaN. `numpy.fmax`.
 
@@ -1569,7 +1570,7 @@ def _fmin_op[
 
 
 def fmin[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: T) raises -> Tensor[T.dtype, T.LayoutType] where is_row_major[T]:
     """Elementwise smaller of the two, ignoring NaN. `numpy.fmin`.
 
@@ -1596,36 +1597,11 @@ def fmin[
     return binary[T, op=_fmin_op[dtype, _], gpu=gpu, name="fmin"](a, b)
 
 
-def clip[
-    T: TensorLike, gpu: Bool = False
+def _clip_impl[
+    T: TensorLike, gpu: Bool
 ](a: T, lo: Scalar[T.dtype], hi: Scalar[T.dtype]) raises -> Tensor[
     T.dtype, T.LayoutType
 ] where is_row_major[T]:
-    """Every element confined to `[lo, hi]`. `numpy.clip`.
-
-    Two run-time bounds rather than one, so this carries its own body
-    instead of going through `_drive.binary_scalar`; both are captured by
-    value and splatted to the launch width.
-
-    Parameters:
-        T: The `TensorLike` type of `a`; it fixes the dtype and the row-major
-            layout.
-        gpu: `True` runs on the tensor's device, `False` on the host; a
-            residency mismatch falls back to the host with a `stderr` notice.
-
-    Args:
-        a: Tensor whose elements are clipped.
-        lo: Lower bound, applied first.
-        hi: Upper bound, applied after `lo`, so it wins when `lo > hi`.
-
-    Returns:
-        A new `Tensor` at `a`'s layout and `T.dtype` holding `min(max(x, lo),
-        hi)` for every element.
-
-    Raises:
-        If allocating the result or launching the walk fails, or on a residency
-        mismatch under the `"raise"` fallback policy.
-    """
     comptime dtype = T.dtype
     comptime LayoutType = T.LayoutType
     if not _check_device[gpu=gpu](a):
@@ -1658,39 +1634,50 @@ def clip[
     return out^
 
 
-def diff[
+def clip[
+    T: TensorLike, gpu: Optional[Bool] = None
+](a: T, lo: Scalar[T.dtype], hi: Scalar[T.dtype]) raises -> Tensor[
+    T.dtype, T.LayoutType
+] where is_row_major[T]:
+    """Every element confined to `[lo, hi]`. `numpy.clip`.
+
+    Parameters:
+        T: The `TensorLike` type of `a`; it fixes the dtype and the row-major
+            layout.
+        gpu: `None` (default) follows `a`'s residency; `True` forces GPU,
+            `False` forces host.
+
+    Args:
+        a: Tensor whose elements are clipped.
+        lo: Lower bound, applied first.
+        hi: Upper bound, applied after `lo`, so it wins when `lo > hi`.
+
+    Returns:
+        A new `Tensor` at `a`'s layout and `T.dtype` holding `min(max(x, lo),
+        hi)` for every element.
+
+    Raises:
+        If allocating the result or launching the walk fails, or on a residency
+        mismatch under the `"raise"` fallback policy.
+    """
+    comptime if gpu:
+        return _clip_impl[T, gpu.value()](a, lo, hi)
+    else:
+        comptime if _can_auto_gpu[T.dtype]():
+            if not a.on_host():
+                return _clip_impl[T, True](a, lo, hi)
+        return _clip_impl[T, False](a, lo, hi)
+
+
+def _diff_impl[
     T: TensorLike,
-    gpu: Bool = False,
+    gpu: Bool,
 ](a: T) raises -> Static[T.dtype, dim[T, 0] - 1] where (
     dim[T, 0] >= 1
     and T.LayoutType.rank == 1
     and T.LayoutType.all_dims_known
     and is_row_major[T]
 ):
-    """First differences, `out[i] = a[i+1] - a[i]`. `numpy.diff`.
-
-    Rank-1, and one element shorter than its input -- which is why the
-    output length is a compile-time function of `n` rather than a runtime
-    value. One launch: the shifted read is `Coord(i + 1)` against the same
-    flat view, which stays in bounds because the domain is `n - 1` wide.
-
-    Parameters:
-        T: The `TensorLike` type of `a`: rank 1, a compile-time length of at
-            least 1, row-major.
-        gpu: `True` runs on the tensor's device, `False` on the host; a
-            residency mismatch falls back to the host with a `stderr` notice.
-
-    Args:
-        a: Rank-1 tensor of `n` samples.
-
-    Returns:
-        A new `Static` rank-1 tensor of `T.dtype` and length `n - 1` holding
-        `a[i+1] - a[i]`.
-
-    Raises:
-        If allocating the result or launching the walk fails, or on a residency
-        mismatch under the `"raise"` fallback policy.
-    """
     comptime dtype = T.dtype
     comptime n = dim[T, 0]
     if not _check_device[gpu=gpu](a):
@@ -1717,48 +1704,52 @@ def diff[
     return out^
 
 
-def gradient[
+def diff[
     T: TensorLike,
-    gpu: Bool = False,
-](a: T, spacing: Scalar[T.dtype] = 1) raises -> Static[
-    T.dtype, dim[T, 0]
-] where (
-    dim[T, 0] >= 2
+    gpu: Optional[Bool] = None,
+](a: T) raises -> Static[T.dtype, dim[T, 0] - 1] where (
+    dim[T, 0] >= 1
     and T.LayoutType.rank == 1
     and T.LayoutType.all_dims_known
     and is_row_major[T]
 ):
-    """Central differences interior, one-sided at the ends. `numpy.gradient`.
-
-    Second-order accurate in the interior and first-order at the two
-    endpoints, matching NumPy's default for a uniform grid.
-
-    One launch at one element per thread. The endpoints are not a special
-    case in the body: element `i` reads `a[min(i+1, n-1)] - a[max(i-1, 0)]`
-    and divides by the spacing times the number of steps that span covers,
-    which is NumPy's definition written so the two ends fall out of it. The
-    divisor is selected between two captured scalars rather than built from
-    the index, since a run-time `Int` widened to a float is not a Metal
-    instruction.
+    """First differences, `out[i] = a[i+1] - a[i]`. `numpy.diff`.
 
     Parameters:
         T: The `TensorLike` type of `a`: rank 1, a compile-time length of at
-            least 2, row-major.
-        gpu: `True` runs on the tensor's device, `False` on the host; a
-            residency mismatch falls back to the host with a `stderr` notice.
+            least 1, row-major.
+        gpu: `None` (default) follows `a`'s residency; `True` forces GPU,
+            `False` forces host.
 
     Args:
-        a: Rank-1 tensor of `n` samples on a uniform grid.
-        spacing: Distance between neighboring samples; defaults to 1.
+        a: Rank-1 tensor of `n` samples.
 
     Returns:
-        A new `Static` rank-1 tensor of `T.dtype` and length `n` holding the
-        estimated derivative at every sample.
+        A new `Static` rank-1 tensor of `T.dtype` and length `n - 1` holding
+        `a[i+1] - a[i]`.
 
     Raises:
         If allocating the result or launching the walk fails, or on a residency
         mismatch under the `"raise"` fallback policy.
     """
+    comptime if gpu:
+        return _diff_impl[T, gpu.value()](a)
+    else:
+        comptime if _can_auto_gpu[T.dtype]():
+            if not a.on_host():
+                return _diff_impl[T, True](a)
+        return _diff_impl[T, False](a)
+
+
+def _gradient_impl[
+    T: TensorLike,
+    gpu: Bool,
+](a: T, spacing: Scalar[T.dtype]) raises -> Static[T.dtype, dim[T, 0]] where (
+    dim[T, 0] >= 2
+    and T.LayoutType.rank == 1
+    and T.LayoutType.all_dims_known
+    and is_row_major[T]
+):
     comptime dtype = T.dtype
     comptime n = dim[T, 0]
     if not _check_device[gpu=gpu](a):
@@ -1795,41 +1786,53 @@ def gradient[
     return out^
 
 
-def ediff1d[
-    T: TensorLike, gpu: Bool = False
-](
-    ary: T,
-    to_end: Optional[Scalar[T.dtype]] = None,
-    to_begin: Optional[Scalar[T.dtype]] = None,
-) raises -> Dynamic[T.dtype, 1] where is_row_major[T]:
-    """First differences of `ary` read flat, with optional values before
-    and after. `numpy.ediff1d`.
-
-    `diff` at any rank and any shape: the input is flattened row-major, so
-    the result has `ary.size() - 1` differences (none for one element or
-    fewer), preceded by `to_begin` and followed by `to_end` when they are
-    given. NumPy also accepts arrays there; this takes one value each,
-    which is the common case, and `concatenate_dyn` joins anything longer.
-    One launch either way.
+def gradient[
+    T: TensorLike,
+    gpu: Optional[Bool] = None,
+](a: T, spacing: Scalar[T.dtype] = 1) raises -> Static[
+    T.dtype, dim[T, 0]
+] where (
+    dim[T, 0] >= 2
+    and T.LayoutType.rank == 1
+    and T.LayoutType.all_dims_known
+    and is_row_major[T]
+):
+    """Central differences interior, one-sided at the ends. `numpy.gradient`.
 
     Parameters:
-        T: The `TensorLike` type of `ary`, row-major, at any rank.
-        gpu: `True` runs on the tensor's device, `False` on the host; a
-            residency mismatch falls back to the host with a `stderr` notice.
+        T: The `TensorLike` type of `a`: rank 1, a compile-time length of at
+            least 2, row-major.
+        gpu: `None` (default) follows `a`'s residency; `True` forces GPU,
+            `False` forces host.
 
     Args:
-        ary: Tensor whose flat neighbors are differenced.
-        to_end: A value appended after the differences, if given.
-        to_begin: A value prepended before the differences, if given.
+        a: Rank-1 tensor of `n` samples on a uniform grid.
+        spacing: Distance between neighboring samples; defaults to 1.
 
     Returns:
-        A new `Dynamic` rank-1 tensor of `T.dtype` holding `to_begin`, then
-        `flat[i+1] - flat[i]`, then `to_end`.
+        A new `Static` rank-1 tensor of `T.dtype` and length `n` holding the
+        estimated derivative at every sample.
 
     Raises:
         If allocating the result or launching the walk fails, or on a residency
         mismatch under the `"raise"` fallback policy.
     """
+    comptime if gpu:
+        return _gradient_impl[T, gpu.value()](a, spacing)
+    else:
+        comptime if _can_auto_gpu[T.dtype]():
+            if not a.on_host():
+                return _gradient_impl[T, True](a, spacing)
+        return _gradient_impl[T, False](a, spacing)
+
+
+def _ediff1d_impl[
+    T: TensorLike, gpu: Bool
+](
+    ary: T,
+    to_end: Optional[Scalar[T.dtype]],
+    to_begin: Optional[Scalar[T.dtype]],
+) raises -> Dynamic[T.dtype, 1] where is_row_major[T]:
     comptime dtype = T.dtype
     var n = ary.size()
     var inner = n - 1 if n > 1 else 0
@@ -1876,6 +1879,43 @@ def ediff1d[
     return out^
 
 
+def ediff1d[
+    T: TensorLike, gpu: Optional[Bool] = None
+](
+    ary: T,
+    to_end: Optional[Scalar[T.dtype]] = None,
+    to_begin: Optional[Scalar[T.dtype]] = None,
+) raises -> Dynamic[T.dtype, 1] where is_row_major[T]:
+    """First differences of `ary` read flat, with optional values before
+    and after. `numpy.ediff1d`.
+
+    Parameters:
+        T: The `TensorLike` type of `ary`, row-major, at any rank.
+        gpu: `None` (default) follows `ary`'s residency; `True` forces GPU,
+            `False` forces host.
+
+    Args:
+        ary: Tensor whose flat neighbors are differenced.
+        to_end: A value appended after the differences, if given.
+        to_begin: A value prepended before the differences, if given.
+
+    Returns:
+        A new `Dynamic` rank-1 tensor of `T.dtype` holding `to_begin`, then
+        `flat[i+1] - flat[i]`, then `to_end`.
+
+    Raises:
+        If allocating the result or launching the walk fails, or on a residency
+        mismatch under the `"raise"` fallback policy.
+    """
+    comptime if gpu:
+        return _ediff1d_impl[T, gpu.value()](ary, to_end, to_begin)
+    else:
+        comptime if _can_auto_gpu[T.dtype]():
+            if not ary.on_host():
+                return _ediff1d_impl[T, True](ary, to_end, to_begin)
+        return _ediff1d_impl[T, False](ary, to_end, to_begin)
+
+
 def _unwrap_step[
     dtype: DType
 ](
@@ -1897,45 +1937,15 @@ def _unwrap_step[
     return wrapped - dd
 
 
-def unwrap[
-    T: TensorLike, gpu: Bool = False
+def _unwrap_impl[
+    T: TensorLike, gpu: Bool
 ](
     p: T,
-    discont: Optional[Scalar[T.dtype]] = None,
-    period: Scalar[T.dtype] = Scalar[T.dtype](6.283185307179586),
+    discont: Optional[Scalar[T.dtype]],
+    period: Scalar[T.dtype],
 ) raises -> Tensor[T.dtype, T.LayoutType] where (
     T.LayoutType.rank == 1 and is_row_major[T] and T.dtype.is_floating_point()
 ):
-    """Phase unwrapping: remove jumps larger than `discont` by adding whole
-    periods. `numpy.unwrap`.
-
-    Each neighbor difference is moved into `[-period/2, period/2)` by a
-    whole number of periods unless it is already smaller than `discont`
-    (default and floor `period / 2`, as in NumPy), and the running sum of
-    those corrections is added back. Rank-1, which is NumPy's `axis=-1` on a
-    vector. At `gpu=True` it is one launch for the corrections, the device
-    scan, and one launch adding them.
-
-    Parameters:
-        T: The `TensorLike` type of `p`: rank 1, row-major, floating-point.
-        gpu: `True` runs on the tensor's device, `False` on the host; a
-            residency mismatch falls back to the host with a `stderr` notice.
-
-    Args:
-        p: The wrapped phase samples.
-        discont: The smallest jump that is unwrapped; `period / 2` if unset,
-            and raised to it if smaller.
-        period: The size of the range the input wraps over, `2 pi` for
-            radians.
-
-    Returns:
-        A new tensor at `p`'s layout holding the unwrapped phase; the first
-        element is unchanged.
-
-    Raises:
-        If allocating the result or launching the walk fails, or on a residency
-        mismatch under the `"raise"` fallback policy.
-    """
     comptime dtype = T.dtype
     comptime LayoutType = T.LayoutType
     var n = p.size()
@@ -2000,6 +2010,47 @@ def unwrap[
     return Tensor[dtype, LayoutType](p.tile().layout, out^, p.context())
 
 
+def unwrap[
+    T: TensorLike, gpu: Optional[Bool] = None
+](
+    p: T,
+    discont: Optional[Scalar[T.dtype]] = None,
+    period: Scalar[T.dtype] = Scalar[T.dtype](6.283185307179586),
+) raises -> Tensor[T.dtype, T.LayoutType] where (
+    T.LayoutType.rank == 1 and is_row_major[T] and T.dtype.is_floating_point()
+):
+    """Phase unwrapping: remove jumps larger than `discont` by adding whole
+    periods. `numpy.unwrap`.
+
+    Parameters:
+        T: The `TensorLike` type of `p`: rank 1, row-major, floating-point.
+        gpu: `None` (default) follows `p`'s residency; `True` forces GPU,
+            `False` forces host.
+
+    Args:
+        p: The wrapped phase samples.
+        discont: The smallest jump that is unwrapped; `period / 2` if unset,
+            and raised to it if smaller.
+        period: The size of the range the input wraps over, `2 pi` for
+            radians.
+
+    Returns:
+        A new tensor at `p`'s layout holding the unwrapped phase; the first
+        element is unchanged.
+
+    Raises:
+        If allocating the result or launching the walk fails, or on a residency
+        mismatch under the `"raise"` fallback policy.
+    """
+    comptime if gpu:
+        return _unwrap_impl[T, gpu.value()](p, discont, period)
+    else:
+        comptime if _can_auto_gpu[T.dtype]():
+            if not p.on_host():
+                return _unwrap_impl[T, True](p, discont, period)
+        return _unwrap_impl[T, False](p, discont, period)
+
+
 def _logaddexp_op[
     dtype: DType, w: Int
 ](a: SIMD[dtype, w], b: SIMD[dtype, w]) -> SIMD[
@@ -2016,7 +2067,7 @@ def _logaddexp_op[
 
 
 def logaddexp[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -2069,7 +2120,7 @@ def _logaddexp2_op[
 
 
 def logaddexp2[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -2115,7 +2166,7 @@ def _heaviside_op[
 
 
 def heaviside[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](x: T, h0: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -2164,7 +2215,7 @@ def _sinc_op[
 
 
 def sinc[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -2196,44 +2247,16 @@ def sinc[
     return unary[T, op=_sinc_op[dtype, _], gpu=gpu, name="sinc"](a)
 
 
-def nan_to_num[
-    T: TensorLike, gpu: Bool = False
+def _nan_to_num_impl[
+    T: TensorLike, gpu: Bool
 ](
     a: T,
-    nan: Scalar[T.dtype] = 0,
-    posinf: Optional[Scalar[T.dtype]] = None,
-    neginf: Optional[Scalar[T.dtype]] = None,
+    nan: Scalar[T.dtype],
+    posinf: Optional[Scalar[T.dtype]],
+    neginf: Optional[Scalar[T.dtype]],
 ) raises -> Tensor[T.dtype, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
-    """NaN and the infinities replaced by finite values. `numpy.nan_to_num`.
-
-    NaN becomes `nan`, `+inf` becomes `posinf` and `-inf` becomes `neginf`;
-    an unset infinity takes the largest finite value of its sign, as NumPy
-    does. Every other element is copied. A new tensor, never in place --
-    NumPy's `copy=False` has no counterpart here.
-
-    Parameters:
-        T: The `TensorLike` type of `a`, a row-major layout over a
-            floating-point dtype.
-        gpu: `True` runs on the tensor's device, `False` on the host; a
-            residency mismatch falls back to the host with a `stderr` notice.
-
-    Args:
-        a: Tensor to clean.
-        nan: Value written for a NaN.
-        posinf: Value written for `+inf`; the largest finite value if unset.
-        neginf: Value written for `-inf`; the most negative finite value if
-            unset.
-
-    Returns:
-        A new `Tensor` at `a`'s layout and `T.dtype` with every NaN and
-        infinity replaced.
-
-    Raises:
-        If allocating the result or launching the walk fails, or on a residency
-        mismatch under the `"raise"` fallback policy.
-    """
     comptime dtype = T.dtype
     comptime LayoutType = T.LayoutType
     var nan_value = nan
@@ -2278,6 +2301,48 @@ def nan_to_num[
     return out^
 
 
+def nan_to_num[
+    T: TensorLike, gpu: Optional[Bool] = None
+](
+    a: T,
+    nan: Scalar[T.dtype] = 0,
+    posinf: Optional[Scalar[T.dtype]] = None,
+    neginf: Optional[Scalar[T.dtype]] = None,
+) raises -> Tensor[T.dtype, T.LayoutType] where (
+    is_row_major[T] and T.dtype.is_floating_point()
+):
+    """NaN and the infinities replaced by finite values. `numpy.nan_to_num`.
+
+    Parameters:
+        T: The `TensorLike` type of `a`, a row-major layout over a
+            floating-point dtype.
+        gpu: `None` (default) follows `a`'s residency; `True` forces GPU,
+            `False` forces host.
+
+    Args:
+        a: Tensor to clean.
+        nan: Value written for a NaN.
+        posinf: Value written for `+inf`; the largest finite value if unset.
+        neginf: Value written for `-inf`; the most negative finite value if
+            unset.
+
+    Returns:
+        A new `Tensor` at `a`'s layout and `T.dtype` with every NaN and
+        infinity replaced.
+
+    Raises:
+        If allocating the result or launching the walk fails, or on a residency
+        mismatch under the `"raise"` fallback policy.
+    """
+    comptime if gpu:
+        return _nan_to_num_impl[T, gpu.value()](a, nan, posinf, neginf)
+    else:
+        comptime if _can_auto_gpu[T.dtype]():
+            if not a.on_host():
+                return _nan_to_num_impl[T, True](a, nan, posinf, neginf)
+        return _nan_to_num_impl[T, False](a, nan, posinf, neginf)
+
+
 # The broadcasting forms, matching `numax.core.ops`: same operation, two
 # shapes NumPy would broadcast rather than one shape twice, and a `Dynamic`
 # result because the broadcast extents are run-time values.
@@ -2286,7 +2351,7 @@ def nan_to_num[
 def arctan2[
     A: TensorLike,
     B: TensorLike,
-    gpu: Bool = False,
+    gpu: Optional[Bool] = None,
 ](a: A, b: B) raises -> Dynamic[
     A.dtype, _BroadcastRank[A.LayoutType, B.LayoutType]
 ] where (
@@ -2332,7 +2397,7 @@ def arctan2[
 def hypot[
     A: TensorLike,
     B: TensorLike,
-    gpu: Bool = False,
+    gpu: Optional[Bool] = None,
 ](a: A, b: B) raises -> Dynamic[
     A.dtype, _BroadcastRank[A.LayoutType, B.LayoutType]
 ] where (
@@ -2377,7 +2442,7 @@ def hypot[
 def copysign[
     A: TensorLike,
     B: TensorLike,
-    gpu: Bool = False,
+    gpu: Optional[Bool] = None,
 ](a: A, b: B) raises -> Dynamic[
     A.dtype, _BroadcastRank[A.LayoutType, B.LayoutType]
 ] where (
@@ -2423,7 +2488,7 @@ def copysign[
 def remainder[
     A: TensorLike,
     B: TensorLike,
-    gpu: Bool = False,
+    gpu: Optional[Bool] = None,
 ](a: A, b: B) raises -> Dynamic[
     A.dtype, _BroadcastRank[A.LayoutType, B.LayoutType]
 ] where (
@@ -2468,7 +2533,7 @@ def remainder[
 def maximum[
     A: TensorLike,
     B: TensorLike,
-    gpu: Bool = False,
+    gpu: Optional[Bool] = None,
 ](a: A, b: B) raises -> Dynamic[
     A.dtype, _BroadcastRank[A.LayoutType, B.LayoutType]
 ] where (A.dtype == B.dtype and is_row_major[A] and is_row_major[B]):
@@ -2512,7 +2577,7 @@ def maximum[
 def minimum[
     A: TensorLike,
     B: TensorLike,
-    gpu: Bool = False,
+    gpu: Optional[Bool] = None,
 ](a: A, b: B) raises -> Dynamic[
     A.dtype, _BroadcastRank[A.LayoutType, B.LayoutType]
 ] where (A.dtype == B.dtype and is_row_major[A] and is_row_major[B]):
@@ -2556,7 +2621,7 @@ def minimum[
 def fmax[
     A: TensorLike,
     B: TensorLike,
-    gpu: Bool = False,
+    gpu: Optional[Bool] = None,
 ](a: A, b: B) raises -> Dynamic[
     A.dtype, _BroadcastRank[A.LayoutType, B.LayoutType]
 ] where (A.dtype == B.dtype and is_row_major[A] and is_row_major[B]):
@@ -2599,7 +2664,7 @@ def fmax[
 def fmin[
     A: TensorLike,
     B: TensorLike,
-    gpu: Bool = False,
+    gpu: Optional[Bool] = None,
 ](a: A, b: B) raises -> Dynamic[
     A.dtype, _BroadcastRank[A.LayoutType, B.LayoutType]
 ] where (A.dtype == B.dtype and is_row_major[A] and is_row_major[B]):
@@ -2642,7 +2707,7 @@ def fmin[
 def logaddexp[
     A: TensorLike,
     B: TensorLike,
-    gpu: Bool = False,
+    gpu: Optional[Bool] = None,
 ](a: A, b: B) raises -> Dynamic[
     A.dtype, _BroadcastRank[A.LayoutType, B.LayoutType]
 ] where (
@@ -2687,7 +2752,7 @@ def logaddexp[
 def logaddexp2[
     A: TensorLike,
     B: TensorLike,
-    gpu: Bool = False,
+    gpu: Optional[Bool] = None,
 ](a: A, b: B) raises -> Dynamic[
     A.dtype, _BroadcastRank[A.LayoutType, B.LayoutType]
 ] where (
@@ -2732,7 +2797,7 @@ def logaddexp2[
 def heaviside[
     A: TensorLike,
     B: TensorLike,
-    gpu: Bool = False,
+    gpu: Optional[Bool] = None,
 ](a: A, b: B) raises -> Dynamic[
     A.dtype, _BroadcastRank[A.LayoutType, B.LayoutType]
 ] where (

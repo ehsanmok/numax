@@ -53,6 +53,7 @@ No driver calls `ctx.synchronize()`. The launches are stream-ordered and
 """
 
 from std.os import getenv, setenv
+from std.sys.defines import is_defined
 from layout import Coord, TileTensor, coord_to_index_list
 from layout.layout import row_major, TensorLayout
 from layout.tile_tensor import DefaultEngine
@@ -60,7 +61,7 @@ from max.algorithm.functional import elementwise as _max_elementwise
 from linalg.matmul import matmul as _raw_max_matmul
 from linalg.utils import ElementwiseEpilogueFn
 from max.gpu.host import DeviceContext
-from std.sys import stderr
+from std.sys import has_accelerator, stderr
 from std.sys.info import simd_width_of
 from std.utils import IndexList
 
@@ -737,13 +738,25 @@ def _host_walk_broadcast_to[
 # The drivers.
 
 
-def unary[
+@always_inline
+def _can_auto_gpu[dtype: DType]() -> Bool:
+    """Whether auto-device dispatch may compile and launch a GPU kernel for
+    `dtype`: requires an accelerator in the build target, respects
+    `-D NUMAX_CPU_ONLY`, and excludes `float64` so Metal builds remain portable
+    with zero per-architecture branches."""
+    return (
+        has_accelerator()
+        and not is_defined["NUMAX_CPU_ONLY"]()
+        and dtype != DType.float64
+    )
+
+
+def _unary_impl[
     T: TensorLike,
     op: def[w: Int](SIMD[T.dtype, w]) thin -> SIMD[T.dtype, w],
     gpu: Bool,
     name: StaticString,
 ](a: T) raises -> Tensor[T.dtype, T.LayoutType] where is_row_major[T]:
-    """`op` over every element of `a`, into a tensor of the same shape."""
     comptime dtype = T.dtype
     comptime LayoutType = T.LayoutType
     if not _check_device[gpu=gpu](a):
@@ -763,15 +776,29 @@ def unary[
     return out^
 
 
-def unary_to[
+def unary[
+    T: TensorLike,
+    op: def[w: Int](SIMD[T.dtype, w]) thin -> SIMD[T.dtype, w],
+    gpu: Optional[Bool],
+    name: StaticString,
+](a: T) raises -> Tensor[T.dtype, T.LayoutType] where is_row_major[T]:
+    """`op` over every element of `a`, into a tensor of the same shape."""
+    comptime if gpu:
+        return _unary_impl[T, op, gpu.value(), name](a)
+    else:
+        comptime if _can_auto_gpu[T.dtype]():
+            if not a.on_host():
+                return _unary_impl[T, op, True, name](a)
+        return _unary_impl[T, op, False, name](a)
+
+
+def _unary_to_impl[
     T: TensorLike,
     out_dtype: DType,
     op: def[w: Int](SIMD[T.dtype, w]) thin -> SIMD[out_dtype, w],
     gpu: Bool,
     name: StaticString,
 ](a: T) raises -> Tensor[out_dtype, T.LayoutType] where is_row_major[T]:
-    """`unary` where `op` changes dtype -- `astype`, and the predicates."""
-    comptime dtype = T.dtype
     comptime LayoutType = T.LayoutType
     comptime in_dtype = T.dtype
     if not _check_device[gpu=gpu](a):
@@ -791,7 +818,24 @@ def unary_to[
     return out^
 
 
-def binary[
+def unary_to[
+    T: TensorLike,
+    out_dtype: DType,
+    op: def[w: Int](SIMD[T.dtype, w]) thin -> SIMD[out_dtype, w],
+    gpu: Optional[Bool],
+    name: StaticString,
+](a: T) raises -> Tensor[out_dtype, T.LayoutType] where is_row_major[T]:
+    """`unary` where `op` changes dtype -- `astype`, and the predicates."""
+    comptime if gpu:
+        return _unary_to_impl[T, out_dtype, op, gpu.value(), name](a)
+    else:
+        comptime if _can_auto_gpu[T.dtype]() and _can_auto_gpu[out_dtype]():
+            if not a.on_host():
+                return _unary_to_impl[T, out_dtype, op, True, name](a)
+        return _unary_to_impl[T, out_dtype, op, False, name](a)
+
+
+def _binary_impl[
     T: TensorLike,
     op: def[w: Int](SIMD[T.dtype, w], SIMD[T.dtype, w]) thin -> SIMD[
         T.dtype, w
@@ -799,7 +843,6 @@ def binary[
     gpu: Bool,
     name: StaticString,
 ](a: T, b: T) raises -> Tensor[T.dtype, T.LayoutType] where is_row_major[T]:
-    """`op` over `a` and `b` at one shape."""
     comptime dtype = T.dtype
     comptime LayoutType = T.LayoutType
     if not _check_device[gpu=gpu](a) or not _check_device[gpu=gpu](b):
@@ -824,7 +867,25 @@ def binary[
     return out^
 
 
-def binary_to[
+def binary[
+    T: TensorLike,
+    op: def[w: Int](SIMD[T.dtype, w], SIMD[T.dtype, w]) thin -> SIMD[
+        T.dtype, w
+    ],
+    gpu: Optional[Bool],
+    name: StaticString,
+](a: T, b: T) raises -> Tensor[T.dtype, T.LayoutType] where is_row_major[T]:
+    """`op` over `a` and `b` at one shape."""
+    comptime if gpu:
+        return _binary_impl[T, op, gpu.value(), name](a, b)
+    else:
+        comptime if _can_auto_gpu[T.dtype]():
+            if not a.on_host() and not b.on_host():
+                return _binary_impl[T, op, True, name](a, b)
+        return _binary_impl[T, op, False, name](a, b)
+
+
+def _binary_to_impl[
     T: TensorLike,
     out_dtype: DType,
     op: def[w: Int](SIMD[T.dtype, w], SIMD[T.dtype, w]) thin -> SIMD[
@@ -833,8 +894,6 @@ def binary_to[
     gpu: Bool,
     name: StaticString,
 ](a: T, b: T) raises -> Tensor[out_dtype, T.LayoutType] where is_row_major[T]:
-    """`binary` where `op` changes dtype -- the comparisons."""
-    comptime dtype = T.dtype
     comptime LayoutType = T.LayoutType
     comptime in_dtype = T.dtype
     if not _check_device[gpu=gpu](a) or not _check_device[gpu=gpu](b):
@@ -859,7 +918,26 @@ def binary_to[
     return out^
 
 
-def binary_scalar[
+def binary_to[
+    T: TensorLike,
+    out_dtype: DType,
+    op: def[w: Int](SIMD[T.dtype, w], SIMD[T.dtype, w]) thin -> SIMD[
+        out_dtype, w
+    ],
+    gpu: Optional[Bool],
+    name: StaticString,
+](a: T, b: T) raises -> Tensor[out_dtype, T.LayoutType] where is_row_major[T]:
+    """`binary` where `op` changes dtype -- the comparisons."""
+    comptime if gpu:
+        return _binary_to_impl[T, out_dtype, op, gpu.value(), name](a, b)
+    else:
+        comptime if _can_auto_gpu[T.dtype]() and _can_auto_gpu[out_dtype]():
+            if not a.on_host() and not b.on_host():
+                return _binary_to_impl[T, out_dtype, op, True, name](a, b)
+        return _binary_to_impl[T, out_dtype, op, False, name](a, b)
+
+
+def _binary_scalar_impl[
     T: TensorLike,
     op: def[w: Int](SIMD[T.dtype, w], SIMD[T.dtype, w]) thin -> SIMD[
         T.dtype, w
@@ -869,7 +947,6 @@ def binary_scalar[
 ](a: T, s: Scalar[T.dtype]) raises -> Tensor[
     T.dtype, T.LayoutType
 ] where is_row_major[T]:
-    """`op` over `a` against one scalar, captured by the body."""
     comptime dtype = T.dtype
     comptime LayoutType = T.LayoutType
     if not _check_device[gpu=gpu](a):
@@ -893,7 +970,27 @@ def binary_scalar[
     return out^
 
 
-def binary_scalar_to[
+def binary_scalar[
+    T: TensorLike,
+    op: def[w: Int](SIMD[T.dtype, w], SIMD[T.dtype, w]) thin -> SIMD[
+        T.dtype, w
+    ],
+    gpu: Optional[Bool],
+    name: StaticString,
+](a: T, s: Scalar[T.dtype]) raises -> Tensor[
+    T.dtype, T.LayoutType
+] where is_row_major[T]:
+    """`op` over `a` against one scalar, captured by the body."""
+    comptime if gpu:
+        return _binary_scalar_impl[T, op, gpu.value(), name](a, s)
+    else:
+        comptime if _can_auto_gpu[T.dtype]():
+            if not a.on_host():
+                return _binary_scalar_impl[T, op, True, name](a, s)
+        return _binary_scalar_impl[T, op, False, name](a, s)
+
+
+def _binary_scalar_to_impl[
     T: TensorLike,
     out_dtype: DType,
     op: def[w: Int](SIMD[T.dtype, w], SIMD[T.dtype, w]) thin -> SIMD[
@@ -904,8 +1001,6 @@ def binary_scalar_to[
 ](a: T, s: Scalar[T.dtype]) raises -> Tensor[
     out_dtype, T.LayoutType
 ] where is_row_major[T]:
-    """`binary_scalar` where `op` changes dtype -- a comparison against one
-    scalar."""
     comptime dtype = T.dtype
     comptime LayoutType = T.LayoutType
     if not _check_device[gpu=gpu](a):
@@ -929,7 +1024,31 @@ def binary_scalar_to[
     return out^
 
 
-def broadcast_binary[
+def binary_scalar_to[
+    T: TensorLike,
+    out_dtype: DType,
+    op: def[w: Int](SIMD[T.dtype, w], SIMD[T.dtype, w]) thin -> SIMD[
+        out_dtype, w
+    ],
+    gpu: Optional[Bool],
+    name: StaticString,
+](a: T, s: Scalar[T.dtype]) raises -> Tensor[
+    out_dtype, T.LayoutType
+] where is_row_major[T]:
+    """`binary_scalar` where `op` changes dtype -- a comparison against one
+    scalar."""
+    comptime if gpu:
+        return _binary_scalar_to_impl[T, out_dtype, op, gpu.value(), name](a, s)
+    else:
+        comptime if _can_auto_gpu[T.dtype]() and _can_auto_gpu[out_dtype]():
+            if not a.on_host():
+                return _binary_scalar_to_impl[T, out_dtype, op, True, name](
+                    a, s
+                )
+        return _binary_scalar_to_impl[T, out_dtype, op, False, name](a, s)
+
+
+def _broadcast_binary_impl[
     A: TensorLike,
     B: TensorLike,
     op: def[w: Int](SIMD[A.dtype, w], SIMD[A.dtype, w]) thin -> SIMD[
@@ -940,16 +1059,6 @@ def broadcast_binary[
 ](a: A, b: B) raises -> Dynamic[
     A.dtype, _BroadcastRank[A.LayoutType, B.LayoutType]
 ] where (A.dtype == B.dtype and is_row_major[A] and is_row_major[B]):
-    """`op` over two shapes NumPy would broadcast.
-
-    One element per thread (`simd_width=1`): a stretched axis has stride 0,
-    so neighboring result elements are not neighboring operand elements
-    and a vector load would read the wrong thing. The body rebuilds each
-    operand's flat offset from the result's extents and the stretched
-    strides, in `Int` arithmetic only -- Metal has no `double`, and a
-    run-time `Int` widened to `Float64` is the recorded way to compile a
-    kernel that only runs on the host.
-    """
     comptime dtype = A.dtype
     comptime ALayout = A.LayoutType
     comptime BLayout = B.LayoutType
@@ -998,7 +1107,28 @@ def broadcast_binary[
     return out^
 
 
-def broadcast_binary_to[
+def broadcast_binary[
+    A: TensorLike,
+    B: TensorLike,
+    op: def[w: Int](SIMD[A.dtype, w], SIMD[A.dtype, w]) thin -> SIMD[
+        A.dtype, w
+    ],
+    gpu: Optional[Bool],
+    name: StaticString,
+](a: A, b: B) raises -> Dynamic[
+    A.dtype, _BroadcastRank[A.LayoutType, B.LayoutType]
+] where (A.dtype == B.dtype and is_row_major[A] and is_row_major[B]):
+    """`op` over two shapes NumPy would broadcast."""
+    comptime if gpu:
+        return _broadcast_binary_impl[A, B, op, gpu.value(), name](a, b)
+    else:
+        comptime if _can_auto_gpu[A.dtype]():
+            if not a.on_host() and not b.on_host():
+                return _broadcast_binary_impl[A, B, op, True, name](a, b)
+        return _broadcast_binary_impl[A, B, op, False, name](a, b)
+
+
+def _broadcast_binary_to_impl[
     A: TensorLike,
     B: TensorLike,
     out_dtype: DType,
@@ -1010,8 +1140,6 @@ def broadcast_binary_to[
 ](a: A, b: B) raises -> Dynamic[
     out_dtype, _BroadcastRank[A.LayoutType, B.LayoutType]
 ] where (A.dtype == B.dtype and is_row_major[A] and is_row_major[B]):
-    """`broadcast_binary` where `op` changes dtype -- the comparisons."""
-    comptime dtype = A.dtype
     comptime in_dtype = A.dtype
     comptime ALayout = A.LayoutType
     comptime BLayout = B.LayoutType
@@ -1060,3 +1188,29 @@ def broadcast_binary_to[
 
     _launch[gpu=gpu, lanes=1](body, count, ctx)
     return out^
+
+
+def broadcast_binary_to[
+    A: TensorLike,
+    B: TensorLike,
+    out_dtype: DType,
+    op: def[w: Int](SIMD[A.dtype, w], SIMD[A.dtype, w]) thin -> SIMD[
+        out_dtype, w
+    ],
+    gpu: Optional[Bool],
+    name: StaticString,
+](a: A, b: B) raises -> Dynamic[
+    out_dtype, _BroadcastRank[A.LayoutType, B.LayoutType]
+] where (A.dtype == B.dtype and is_row_major[A] and is_row_major[B]):
+    """`broadcast_binary` where `op` changes dtype -- the comparisons."""
+    comptime if gpu:
+        return _broadcast_binary_to_impl[
+            A, B, out_dtype, op, gpu.value(), name
+        ](a, b)
+    else:
+        comptime if _can_auto_gpu[A.dtype]() and _can_auto_gpu[out_dtype]():
+            if not a.on_host() and not b.on_host():
+                return _broadcast_binary_to_impl[
+                    A, B, out_dtype, op, True, name
+                ](a, b)
+        return _broadcast_binary_to_impl[A, B, out_dtype, op, False, name](a, b)

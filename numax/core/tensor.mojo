@@ -161,6 +161,11 @@ from std.collections import Array
 
 from max.gpu.host import DeviceBuffer, DeviceContext
 from std.sys import has_accelerator
+from std.sys.defines import is_defined
+
+comptime _HAS_AUTO_GPU = has_accelerator() and not is_defined[
+    "NUMAX_CPU_ONLY"
+]()
 from std.builtin.device_passable import DevicePassable, DeviceTypeEncoder
 from std.memory import MutOpaquePointer
 from layout import Coord, TileTensor, coord_to_index_list
@@ -1298,7 +1303,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
             If the device launch fails, or when a host fallback runs under the
             `"raise"` fallback policy.
         """
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _add[gpu=True](self, other)
         return _add(self, other)
@@ -1318,7 +1323,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
             If the device launch fails, or when a host fallback runs under the
             `"raise"` fallback policy.
         """
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _add[gpu=True](self, other)
         return _add(self, other)
@@ -1337,7 +1342,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
             If the device launch fails, or when a host fallback runs under the
             `"raise"` fallback policy.
         """
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _subtract[gpu=True](self, other)
         return _subtract(self, other)
@@ -1357,7 +1362,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
             If the device launch fails, or when a host fallback runs under the
             `"raise"` fallback policy.
         """
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _subtract[gpu=True](self, other)
         return _subtract(self, other)
@@ -1376,7 +1381,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
             If the device launch fails, or when a host fallback runs under the
             `"raise"` fallback policy.
         """
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _multiply[gpu=True](self, other)
         return _multiply(self, other)
@@ -1396,7 +1401,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
             If the device launch fails, or when a host fallback runs under the
             `"raise"` fallback policy.
         """
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _multiply[gpu=True](self, other)
         return _multiply(self, other)
@@ -1415,7 +1420,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
             If the device launch fails, or when a host fallback runs under the
             `"raise"` fallback policy.
         """
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _divide[gpu=True](self, other)
         return _divide(self, other)
@@ -1435,7 +1440,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
             If the device launch fails, or when a host fallback runs under the
             `"raise"` fallback policy.
         """
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _divide[gpu=True](self, other)
         return _divide(self, other)
@@ -1451,7 +1456,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
             If the device launch fails, or when a host fallback runs under the
             `"raise"` fallback policy.
         """
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _negative[gpu=True](self)
         return _negative(self)
@@ -1508,7 +1513,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
             If the device launch fails, or when a host fallback runs under the
             `"raise"` fallback policy.
         """
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _reflected[kind="sub", gpu=True](self, other)
         return _reflected[kind="sub"](self, other)
@@ -1529,7 +1534,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
             If the device launch fails, or when a host fallback runs under the
             `"raise"` fallback policy.
         """
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _reflected[kind="div", gpu=True](self, other)
         return _reflected[kind="div"](self, other)
@@ -1553,7 +1558,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
             If the device launch fails, or when a host fallback runs under the
             `"raise"` fallback policy.
         """
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _power[gpu=True](self, other)
         return _power(self, other)
@@ -1576,7 +1581,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
             If the device launch fails, or when a host fallback runs under the
             `"raise"` fallback policy.
         """
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _power[gpu=True](self, other)
         return _power(self, other)
@@ -1599,7 +1604,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
             If the device launch fails, or when a host fallback runs under the
             `"raise"` fallback policy.
         """
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _rpower[gpu=True](self, other)
         return _rpower(self, other)
@@ -1778,7 +1783,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
             If the device launch fails, or when a host fallback runs under the
             `"raise"` fallback policy.
         """
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _less[gpu=True](self, other)
         return _less(self, other)
@@ -1801,7 +1806,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
             If the device launch fails, or when a host fallback runs under the
             `"raise"` fallback policy.
         """
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _less[gpu=True](self, other)
         return _less(self, other)
@@ -1824,7 +1829,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
             If the device launch fails, or when a host fallback runs under the
             `"raise"` fallback policy.
         """
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _less_equal[gpu=True](self, other)
         return _less_equal(self, other)
@@ -1847,7 +1852,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
             If the device launch fails, or when a host fallback runs under the
             `"raise"` fallback policy.
         """
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _less_equal[gpu=True](self, other)
         return _less_equal(self, other)
@@ -1870,7 +1875,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
             If the device launch fails, or when a host fallback runs under the
             `"raise"` fallback policy.
         """
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _greater[gpu=True](self, other)
         return _greater(self, other)
@@ -1893,7 +1898,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
             If the device launch fails, or when a host fallback runs under the
             `"raise"` fallback policy.
         """
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _greater[gpu=True](self, other)
         return _greater(self, other)
@@ -1916,7 +1921,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
             If the device launch fails, or when a host fallback runs under the
             `"raise"` fallback policy.
         """
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _greater_equal[gpu=True](self, other)
         return _greater_equal(self, other)
@@ -1939,7 +1944,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
             If the device launch fails, or when a host fallback runs under the
             `"raise"` fallback policy.
         """
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _greater_equal[gpu=True](self, other)
         return _greater_equal(self, other)
@@ -1962,7 +1967,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
             If the device launch fails, or when a host fallback runs under the
             `"raise"` fallback policy.
         """
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _equal[gpu=True](self, other)
         return _equal(self, other)
@@ -1985,7 +1990,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
             If the device launch fails, or when a host fallback runs under the
             `"raise"` fallback policy.
         """
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _equal[gpu=True](self, other)
         return _equal(self, other)
@@ -2008,7 +2013,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
             If the device launch fails, or when a host fallback runs under the
             `"raise"` fallback policy.
         """
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _not_equal[gpu=True](self, other)
         return _not_equal(self, other)
@@ -2031,7 +2036,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
             If the device launch fails, or when a host fallback runs under the
             `"raise"` fallback policy.
         """
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _not_equal[gpu=True](self, other)
         return _not_equal(self, other)
@@ -2074,7 +2079,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
         """
         comptime assert B.dtype == Self.dtype, _dtype_mismatch["+"]
         _shapes_broadcast["+", Self.LayoutType, B.LayoutType]()
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _add[gpu=True](self, other)
         return _add(self, other)
@@ -2105,7 +2110,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
         """
         comptime assert B.dtype == Self.dtype, _dtype_mismatch["-"]
         _shapes_broadcast["-", Self.LayoutType, B.LayoutType]()
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _subtract[gpu=True](self, other)
         return _subtract(self, other)
@@ -2136,7 +2141,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
         """
         comptime assert B.dtype == Self.dtype, _dtype_mismatch["*"]
         _shapes_broadcast["*", Self.LayoutType, B.LayoutType]()
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _multiply[gpu=True](self, other)
         return _multiply(self, other)
@@ -2167,7 +2172,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
         """
         comptime assert B.dtype == Self.dtype, _dtype_mismatch["/"]
         _shapes_broadcast["/", Self.LayoutType, B.LayoutType]()
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _divide[gpu=True](self, other)
         return _divide(self, other)
@@ -2197,7 +2202,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
         """
         comptime assert B.dtype == Self.dtype, _dtype_mismatch["<"]
         _shapes_broadcast["<", Self.LayoutType, B.LayoutType]()
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _less[gpu=True](self, other)
         return _less(self, other)
@@ -2227,7 +2232,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
         """
         comptime assert B.dtype == Self.dtype, _dtype_mismatch["<="]
         _shapes_broadcast["<=", Self.LayoutType, B.LayoutType]()
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _less_equal[gpu=True](self, other)
         return _less_equal(self, other)
@@ -2257,7 +2262,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
         """
         comptime assert B.dtype == Self.dtype, _dtype_mismatch[">"]
         _shapes_broadcast[">", Self.LayoutType, B.LayoutType]()
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _greater[gpu=True](self, other)
         return _greater(self, other)
@@ -2287,7 +2292,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
         """
         comptime assert B.dtype == Self.dtype, _dtype_mismatch[">="]
         _shapes_broadcast[">=", Self.LayoutType, B.LayoutType]()
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _greater_equal[gpu=True](self, other)
         return _greater_equal(self, other)
@@ -2317,7 +2322,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
         """
         comptime assert B.dtype == Self.dtype, _dtype_mismatch["=="]
         _shapes_broadcast["==", Self.LayoutType, B.LayoutType]()
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _equal[gpu=True](self, other)
         return _equal(self, other)
@@ -2347,7 +2352,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
         """
         comptime assert B.dtype == Self.dtype, _dtype_mismatch["!="]
         _shapes_broadcast["!=", Self.LayoutType, B.LayoutType]()
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _not_equal[gpu=True](self, other)
         return _not_equal(self, other)
@@ -2408,7 +2413,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
             .unsafe_origin_cast[MutAnyOrigin](),
             layout=bv.layout,
         )
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 _max_matmul[target="gpu"](c, a_tile, b_tile, ctx)
                 ctx.synchronize()
@@ -2680,7 +2685,7 @@ def _same_order[
         # gathered through its strides in one launch, one lane per element.
         # Not at `float64`, which Metal cannot compile and numax cannot ask
         # about without naming an architecture; there it raises as before.
-        comptime if has_accelerator() and T.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and T.dtype != DType.float64:
             var src = a.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
             var dst = result._buffer.unsafe_ptr()
             var total = a.size()
@@ -2918,7 +2923,7 @@ def _broadcast_gather[
 
 
 comptime _DEVICE_FILL[dtype: DType] = (
-    has_accelerator() and dtype != DType.float64 and dtype != DType.bool
+    _HAS_AUTO_GPU and dtype != DType.float64 and dtype != DType.bool
 )
 """Whether a factory may fill on the device: a build with an accelerator,
 below `float64` (Metal compiles no `double` kernel, and numax names no

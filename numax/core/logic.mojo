@@ -10,7 +10,7 @@ its `gpu: Bool` parameter names: `max.algorithm.elementwise` on the device,
 the same threaded walk on a large host tensor, a serial SIMD loop on a small
 one.
 
-`gpu: Bool = False` is the last compile-time parameter of every elementwise
+`gpu: Optional[Bool] = None` is the last compile-time parameter of every elementwise
 routine here, so `greater(a, b)` is the host spelling and
 `greater[gpu=True](a, b)` the device one. Asking for a target the tensor's
 memory does not live on is not an error: the call falls back to a host walk
@@ -57,6 +57,7 @@ from .rowwise import reduce_all
 from .tensor import Dynamic, Static, Tensor, _dyn_shape
 from ._drive import (
     _BroadcastRank,
+    _can_auto_gpu,
     _check_device,
     _flat,
     _flat_out,
@@ -176,7 +177,7 @@ def _not_op[dtype: DType, w: Int](x: SIMD[dtype, w]) -> SIMD[DType.bool, w]:
 
 
 def equal[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: T) raises -> Tensor[DType.bool, T.LayoutType] where is_row_major[T]:
     """`a == b`, elementwise. `numpy.equal`.
 
@@ -210,7 +211,7 @@ def equal[
 
 
 def not_equal[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: T) raises -> Tensor[DType.bool, T.LayoutType] where is_row_major[T]:
     """`a != b`, elementwise. `numpy.not_equal`.
 
@@ -244,7 +245,7 @@ def not_equal[
 
 
 def less[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: T) raises -> Tensor[DType.bool, T.LayoutType] where is_row_major[T]:
     """`a < b`, elementwise. `numpy.less`.
 
@@ -274,7 +275,7 @@ def less[
 
 
 def less_equal[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: T) raises -> Tensor[DType.bool, T.LayoutType] where is_row_major[T]:
     """`a <= b`, elementwise. `numpy.less_equal`.
 
@@ -308,7 +309,7 @@ def less_equal[
 
 
 def greater[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: T) raises -> Tensor[DType.bool, T.LayoutType] where is_row_major[T]:
     """`a > b`, elementwise. `numpy.greater`.
 
@@ -342,7 +343,7 @@ def greater[
 
 
 def greater_equal[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: T) raises -> Tensor[DType.bool, T.LayoutType] where is_row_major[T]:
     """`a >= b`, elementwise. `numpy.greater_equal`.
 
@@ -376,7 +377,7 @@ def greater_equal[
 
 
 def equal[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: Scalar[T.dtype]) raises -> Tensor[
     DType.bool, T.LayoutType
 ] where is_row_major[T]:
@@ -407,7 +408,7 @@ def equal[
 
 
 def not_equal[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: Scalar[T.dtype]) raises -> Tensor[
     DType.bool, T.LayoutType
 ] where is_row_major[T]:
@@ -438,7 +439,7 @@ def not_equal[
 
 
 def less[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: Scalar[T.dtype]) raises -> Tensor[
     DType.bool, T.LayoutType
 ] where is_row_major[T]:
@@ -469,7 +470,7 @@ def less[
 
 
 def less_equal[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: Scalar[T.dtype]) raises -> Tensor[
     DType.bool, T.LayoutType
 ] where is_row_major[T]:
@@ -500,7 +501,7 @@ def less_equal[
 
 
 def greater[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: Scalar[T.dtype]) raises -> Tensor[
     DType.bool, T.LayoutType
 ] where is_row_major[T]:
@@ -531,7 +532,7 @@ def greater[
 
 
 def greater_equal[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: Scalar[T.dtype]) raises -> Tensor[
     DType.bool, T.LayoutType
 ] where is_row_major[T]:
@@ -562,7 +563,7 @@ def greater_equal[
 
 
 def isnan[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Tensor[DType.bool, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -597,7 +598,7 @@ def isnan[
 
 
 def isinf[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Tensor[DType.bool, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -632,7 +633,7 @@ def isinf[
 
 
 def isfinite[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Tensor[DType.bool, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -667,7 +668,7 @@ def isfinite[
 
 
 def isposinf[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Tensor[DType.bool, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -702,7 +703,7 @@ def isposinf[
 
 
 def isneginf[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Tensor[DType.bool, T.LayoutType] where (
     is_row_major[T] and T.dtype.is_floating_point()
 ):
@@ -737,7 +738,7 @@ def isneginf[
 
 
 def logical_and[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     T.dtype == DType.bool and is_row_major[T]
 ):
@@ -765,7 +766,7 @@ def logical_and[
 
 
 def logical_or[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     T.dtype == DType.bool and is_row_major[T]
 ):
@@ -793,7 +794,7 @@ def logical_or[
 
 
 def logical_xor[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: T) raises -> Tensor[T.dtype, T.LayoutType] where (
     T.dtype == DType.bool and is_row_major[T]
 ):
@@ -821,7 +822,7 @@ def logical_xor[
 
 
 def logical_not[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Tensor[DType.bool, T.LayoutType] where (
     T.dtype == DType.bool and is_row_major[T]
 ):
@@ -892,33 +893,9 @@ def _count_nonzero_device[T: TensorLike](a: T) raises -> Int:
     return Int(total.to_host()[0])
 
 
-def all[
-    T: TensorLike, gpu: Bool = False
+def _all_impl[
+    T: TensorLike, gpu: Bool
 ](a: T) raises -> Bool where T.dtype == DType.bool:
-    """Whether every element is true. `numpy.all`.
-
-    On the host a loop that short-circuits on the first false. At
-    `gpu=True` a device count: one flag launch and one `ReduceSum`, so only
-    the count crosses back rather than the mask. This name hides
-    Mojo's builtin `all` in any file that imports it -- the price
-    `from numpy import all` charges in Python too, and worth paying for the
-    name a NumPy caller actually reaches for.
-
-    Parameters:
-        T: The `TensorLike` type of `a`, a `DType.bool` mask at any layout.
-        gpu: `True` runs on the tensor's device, `False` on the host; a
-            residency mismatch falls back to the host with a `stderr` notice.
-
-    Args:
-        a: Boolean mask to test.
-
-    Returns:
-        `True` when every element of `a` is true, including when `a` is empty.
-
-    Raises:
-        If reading `a` back or the device count fails, or on a residency
-        mismatch under the `"raise"` fallback policy.
-    """
     if _check_device[T, gpu](a):
         comptime if gpu:
             return _count_nonzero_device(a) == a.size()
@@ -931,29 +908,38 @@ def all[
     return True
 
 
-def any[
-    T: TensorLike, gpu: Bool = False
+def all[
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T) raises -> Bool where T.dtype == DType.bool:
-    """Whether any element is true. `numpy.any`. A short-circuiting host
-    loop, or at `gpu=True` the device count `all` describes; it hides the
-    builtin `any` in an importing file the same way.
+    """Whether every element is true. `numpy.all`.
 
     Parameters:
         T: The `TensorLike` type of `a`, a `DType.bool` mask at any layout.
-        gpu: `True` runs on the tensor's device, `False` on the host; a
-            residency mismatch falls back to the host with a `stderr` notice.
+        gpu: `None` (default) follows `a`'s residency; `True` forces GPU,
+            `False` forces host.
 
     Args:
         a: Boolean mask to test.
 
     Returns:
-        `True` when at least one element of `a` is true; `False` for an empty
-        `a`.
+        `True` when every element of `a` is true, including when `a` is empty.
 
     Raises:
         If reading `a` back or the device count fails, or on a residency
         mismatch under the `"raise"` fallback policy.
     """
+    comptime if gpu:
+        return _all_impl[T, gpu.value()](a)
+    else:
+        comptime if _can_auto_gpu[T.dtype]():
+            if not a.on_host():
+                return _all_impl[T, True](a)
+        return _all_impl[T, False](a)
+
+
+def _any_impl[
+    T: TensorLike, gpu: Bool
+](a: T) raises -> Bool where T.dtype == DType.bool:
     if _check_device[T, gpu](a):
         comptime if gpu:
             return _count_nonzero_device(a) > 0
@@ -966,44 +952,46 @@ def any[
     return False
 
 
-def isclose[
-    T: TensorLike, gpu: Bool = False
+def any[
+    T: TensorLike, gpu: Optional[Bool] = None
+](a: T) raises -> Bool where T.dtype == DType.bool:
+    """Whether any element is true. `numpy.any`.
+
+    Parameters:
+        T: The `TensorLike` type of `a`, a `DType.bool` mask at any layout.
+        gpu: `None` (default) follows `a`'s residency; `True` forces GPU,
+            `False` forces host.
+
+    Args:
+        a: Boolean mask to test.
+
+    Returns:
+        `True` when at least one element of `a` is true; `False` for an empty
+        `a`.
+
+    Raises:
+        If reading `a` back or the device count fails, or on a residency
+        mismatch under the `"raise"` fallback policy.
+    """
+    comptime if gpu:
+        return _any_impl[T, gpu.value()](a)
+    else:
+        comptime if _can_auto_gpu[T.dtype]():
+            if not a.on_host():
+                return _any_impl[T, True](a)
+        return _any_impl[T, False](a)
+
+
+def _isclose_impl[
+    T: TensorLike, gpu: Bool
 ](
     a: T,
     b: T,
-    rtol: Scalar[T.dtype] = 1e-5,
-    atol: Scalar[T.dtype] = 1e-8,
-) raises -> Tensor[DType.bool, T.LayoutType] where (
-    is_row_major[T] and T.dtype.is_floating_point()
-):
-    """Which elements are within `atol + rtol * abs(b)`. `numpy.isclose`.
-
-    Two run-time tolerances rather than a `thin` step's parameters, so this
-    carries its own body instead of going through `_drive.binary_to`; both
-    are captured by value at `Scalar[dtype]` and splatted to the launch
-    width, which keeps a `Float64` out of a kernel Metal has no `double` in.
-
-    Parameters:
-        T: The `TensorLike` type of both operands, a row-major layout over a
-            floating-point dtype.
-        gpu: `True` runs on the tensors' device, `False` on the host; a
-            residency mismatch falls back to the host with a `stderr` notice.
-
-    Args:
-        a: Tensor of values under test.
-        b: Reference tensor at `a`'s shape; the relative tolerance scales with
-            `abs(b)`.
-        rtol: Relative tolerance; defaults to `1e-5`.
-        atol: Absolute tolerance; defaults to `1e-8`.
-
-    Returns:
-        A new `Tensor` at `a`'s layout and `DType.bool` holding `True` where
-        `abs(a - b) <= atol + rtol * abs(b)`.
-
-    Raises:
-        If allocating the result or launching the walk fails, or on a residency
-        mismatch under the `"raise"` fallback policy.
-    """
+    rtol: Scalar[T.dtype],
+    atol: Scalar[T.dtype],
+) raises -> Tensor[
+    DType.bool, T.LayoutType
+] where (is_row_major[T] and T.dtype.is_floating_point()):
     comptime dtype = T.dtype
     comptime LayoutType = T.LayoutType
     if not _check_device[gpu=gpu](a) or not _check_device[gpu=gpu](b):
@@ -1044,8 +1032,50 @@ def isclose[
     return out^
 
 
+def isclose[
+    T: TensorLike, gpu: Optional[Bool] = None
+](
+    a: T,
+    b: T,
+    rtol: Scalar[T.dtype] = 1e-5,
+    atol: Scalar[T.dtype] = 1e-8,
+) raises -> Tensor[DType.bool, T.LayoutType] where (
+    is_row_major[T] and T.dtype.is_floating_point()
+):
+    """Which elements are within `atol + rtol * abs(b)`. `numpy.isclose`.
+
+    Parameters:
+        T: The `TensorLike` type of both operands, a row-major layout over a
+            floating-point dtype.
+        gpu: `None` (default) follows operands' residency; `True` forces GPU,
+            `False` forces host.
+
+    Args:
+        a: Tensor of values under test.
+        b: Reference tensor at `a`'s shape; the relative tolerance scales with
+            `abs(b)`.
+        rtol: Relative tolerance; defaults to `1e-5`.
+        atol: Absolute tolerance; defaults to `1e-8`.
+
+    Returns:
+        A new `Tensor` at `a`'s layout and `DType.bool` holding `True` where
+        `abs(a - b) <= atol + rtol * abs(b)`.
+
+    Raises:
+        If allocating the result or launching the walk fails, or on a residency
+        mismatch under the `"raise"` fallback policy.
+    """
+    comptime if gpu:
+        return _isclose_impl[T, gpu.value()](a, b, rtol, atol)
+    else:
+        comptime if _can_auto_gpu[T.dtype]():
+            if not a.on_host() and not b.on_host():
+                return _isclose_impl[T, True](a, b, rtol, atol)
+        return _isclose_impl[T, False](a, b, rtol, atol)
+
+
 def allclose[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](
     a: T,
     b: T,
@@ -1085,7 +1115,7 @@ def allclose[
 
 
 def array_equal[
-    T: TensorLike, gpu: Bool = False
+    T: TensorLike, gpu: Optional[Bool] = None
 ](a: T, b: T) raises -> Bool where is_row_major[T]:
     """Whether every element is exactly equal. `numpy.array_equal`.
 
@@ -1126,7 +1156,7 @@ def array_equal[
 def equal[
     A: TensorLike,
     B: TensorLike,
-    gpu: Bool = False,
+    gpu: Optional[Bool] = None,
 ](a: A, b: B) raises -> Dynamic[
     DType.bool, _BroadcastRank[A.LayoutType, B.LayoutType]
 ] where (A.dtype == B.dtype and is_row_major[A] and is_row_major[B]):
@@ -1168,7 +1198,7 @@ def equal[
 def not_equal[
     A: TensorLike,
     B: TensorLike,
-    gpu: Bool = False,
+    gpu: Optional[Bool] = None,
 ](a: A, b: B) raises -> Dynamic[
     DType.bool, _BroadcastRank[A.LayoutType, B.LayoutType]
 ] where (A.dtype == B.dtype and is_row_major[A] and is_row_major[B]):
@@ -1210,7 +1240,7 @@ def not_equal[
 def less[
     A: TensorLike,
     B: TensorLike,
-    gpu: Bool = False,
+    gpu: Optional[Bool] = None,
 ](a: A, b: B) raises -> Dynamic[
     DType.bool, _BroadcastRank[A.LayoutType, B.LayoutType]
 ] where (A.dtype == B.dtype and is_row_major[A] and is_row_major[B]):
@@ -1252,7 +1282,7 @@ def less[
 def less_equal[
     A: TensorLike,
     B: TensorLike,
-    gpu: Bool = False,
+    gpu: Optional[Bool] = None,
 ](a: A, b: B) raises -> Dynamic[
     DType.bool, _BroadcastRank[A.LayoutType, B.LayoutType]
 ] where (A.dtype == B.dtype and is_row_major[A] and is_row_major[B]):
@@ -1294,7 +1324,7 @@ def less_equal[
 def greater[
     A: TensorLike,
     B: TensorLike,
-    gpu: Bool = False,
+    gpu: Optional[Bool] = None,
 ](a: A, b: B) raises -> Dynamic[
     DType.bool, _BroadcastRank[A.LayoutType, B.LayoutType]
 ] where (A.dtype == B.dtype and is_row_major[A] and is_row_major[B]):
@@ -1336,7 +1366,7 @@ def greater[
 def greater_equal[
     A: TensorLike,
     B: TensorLike,
-    gpu: Bool = False,
+    gpu: Optional[Bool] = None,
 ](a: A, b: B) raises -> Dynamic[
     DType.bool, _BroadcastRank[A.LayoutType, B.LayoutType]
 ] where (A.dtype == B.dtype and is_row_major[A] and is_row_major[B]):
@@ -1376,7 +1406,7 @@ def greater_equal[
 
 
 def logical_and[
-    A: TensorLike, B: TensorLike, gpu: Bool = False
+    A: TensorLike, B: TensorLike, gpu: Optional[Bool] = None
 ](a: A, b: B) raises -> Dynamic[
     A.dtype, _BroadcastRank[A.LayoutType, B.LayoutType]
 ] where (
@@ -1412,7 +1442,7 @@ def logical_and[
 
 
 def logical_or[
-    A: TensorLike, B: TensorLike, gpu: Bool = False
+    A: TensorLike, B: TensorLike, gpu: Optional[Bool] = None
 ](a: A, b: B) raises -> Dynamic[
     A.dtype, _BroadcastRank[A.LayoutType, B.LayoutType]
 ] where (
@@ -1448,7 +1478,7 @@ def logical_or[
 
 
 def logical_xor[
-    A: TensorLike, B: TensorLike, gpu: Bool = False
+    A: TensorLike, B: TensorLike, gpu: Optional[Bool] = None
 ](a: A, b: B) raises -> Dynamic[
     A.dtype, _BroadcastRank[A.LayoutType, B.LayoutType]
 ] where (

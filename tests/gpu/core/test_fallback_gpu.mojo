@@ -21,11 +21,24 @@ def _pair(ctx: DeviceContext.Optional) raises -> Static[f32, 64]:
     return Static[f32, 64](values^, ctx)
 
 
+def test_auto_device_runs_on_gpu_without_fallback() raises:
+    var gpu = DeviceContext()
+    set_fallback("raise")
+    try:
+        var out = add(_pair(gpu), _pair(gpu)).to_host()
+        set_fallback("warn")
+        for i in range(64):
+            assert_equal(out[i], Float32(2 * i))
+    except e:
+        set_fallback("warn")
+        raise e^
+
+
 def test_raise_policy_rejects_a_mismatch() raises:
     var gpu = DeviceContext()
     set_fallback("raise")
     try:
-        _ = add(_pair(gpu), _pair(gpu))
+        _ = add[gpu=False](_pair(gpu), _pair(gpu))
         set_fallback("warn")
         raise Error("expected a raise")
     except e:
@@ -36,9 +49,9 @@ def test_raise_policy_rejects_a_mismatch() raises:
 def test_silent_and_warn_still_answer() raises:
     var gpu = DeviceContext()
     set_fallback("silent")
-    var s = add(_pair(gpu), _pair(gpu)).to_host()
+    var s = add[gpu=False](_pair(gpu), _pair(gpu)).to_host()
     set_fallback("warn")
-    var w = add(_pair(gpu), _pair(gpu)).to_host()
+    var w = add[gpu=False](_pair(gpu), _pair(gpu)).to_host()
     for i in range(64):
         assert_equal(s[i], Float32(2 * i))
         assert_equal(w[i], Float32(2 * i))

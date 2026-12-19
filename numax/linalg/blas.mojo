@@ -42,7 +42,7 @@ from layout.layout import TensorLayout, row_major
 from layout.tile_tensor import DefaultEngine
 from linalg.bmm import batched_matmul as _max_batched_matmul
 from numax.core._drive import _max_matmul
-from numax.core._drive import elementwise
+from numax.core._drive import _can_auto_gpu, elementwise
 from max.gpu.host import DeviceContext
 from std.math import sqrt as _sqrt
 from std.sys.info import simd_width_of
@@ -81,10 +81,10 @@ def _target[gpu: Bool]() -> StaticString:
     return "gpu" if gpu else "cpu"
 
 
-def dot[
+def _dot_impl[
     A: TensorLike,
     B: TensorLike,
-    gpu: Bool = False,
+    gpu: Bool,
 ](a: A, b: B) raises -> Scalar[A.dtype] where (
     A.dtype.is_floating_point()
     and A.LayoutType.rank == 1
@@ -94,34 +94,6 @@ def dot[
     and B.LayoutType.all_dims_known
     and dim[B, 0] == dim[A, 0]
 ):
-    """The inner product `sum(a[i] * b[i])` -- BLAS-1 `dot`, over `Tensor`.
-
-    MAX's `ReduceSum` monoid over its `rowwise` scaffolder, with the
-    multiply fused into the per-tile transform, so `b` is never
-    materialized as a product vector. Threaded on CPU, warp- or
-    block-tiered on GPU. Only the resulting scalar returns to the host.
-
-    Reassociated, unlike the `Array` overload's strict left-to-right sum.
-    A caller who needs the rounding pinned, or who needs `Compensated`,
-    wants that one.
-
-    Parameters:
-        A: The `TensorLike` type of `a`, a rank-1 floating-point tensor.
-        B: The `TensorLike` type of `b`, same dtype and length as `A`.
-        gpu: Launch on the accelerator when `True`, on the host when
-            `False`; the operands must be resident on that device.
-
-    Args:
-        a: The first vector, of length `n`.
-        b: The second vector, of length `n`.
-
-    Returns:
-        The scalar `sum(a[i] * b[i])`, copied back to the host.
-
-    Raises:
-        If a buffer allocation, host copy, or kernel launch on `a`'s
-        device context fails.
-    """
     comptime n = dim[A, 0]
     var ctx = a.context()
     var out = Static[A.dtype, 1](ctx)
@@ -139,38 +111,40 @@ def dot[
     return out.to_host()[0]
 
 
-def nrm2[
+def dot[
+    A: TensorLike,
+    B: TensorLike,
+    gpu: Optional[Bool] = None,
+](a: A, b: B) raises -> Scalar[A.dtype] where (
+    A.dtype.is_floating_point()
+    and A.LayoutType.rank == 1
+    and A.LayoutType.all_dims_known
+    and B.dtype == A.dtype
+    and B.LayoutType.rank == 1
+    and B.LayoutType.all_dims_known
+    and dim[B, 0] == dim[A, 0]
+):
+    """The inner product `sum(a[i] * b[i])` -- BLAS-1 `dot`, over `Tensor`.
+
+    When `gpu` is omitted (`None`), runs on `a`'s device automatically.
+    """
+    comptime if gpu:
+        return _dot_impl[A, B, gpu.value()](a, b)
+    else:
+        comptime if _can_auto_gpu[A.dtype]():
+            if not a.on_host() and not b.on_host():
+                return _dot_impl[A, B, True](a, b)
+        return _dot_impl[A, B, False](a, b)
+
+
+def _nrm2_impl[
     T: TensorLike,
-    gpu: Bool = False,
+    gpu: Bool,
 ](a: T) raises -> Scalar[T.dtype] where (
     T.dtype.is_floating_point()
     and T.LayoutType.rank == 1
     and T.LayoutType.all_dims_known
 ):
-    """The Euclidean norm `sqrt(sum(a[i]**2))` -- BLAS-1 `nrm2`, over
-    `Tensor`.
-
-    Not rescaled, so a vector whose entries approach the square root of
-    `T.dtype`'s overflow threshold overflows here where LAPACK's `nrm2`
-    would not -- the same limit the `Array` overload documents, and for a
-    different reason: there the fixed-iteration invariant rules out the
-    running maximum, here it would cost a second pass over the data.
-
-    Parameters:
-        T: The `TensorLike` type of `a`, a rank-1 floating-point tensor.
-        gpu: Launch on the accelerator when `True`, on the host when
-            `False`; the operands must be resident on that device.
-
-    Args:
-        a: The vector whose norm is taken, of length `n`.
-
-    Returns:
-        The scalar `sqrt(sum(a[i]**2))`, computed without rescaling.
-
-    Raises:
-        If a buffer allocation, host copy, or kernel launch on `a`'s
-        device context fails.
-    """
     comptime n = dim[T, 0]
     var ctx = a.context()
     var out = Static[T.dtype, 1](ctx)
@@ -187,34 +161,35 @@ def nrm2[
     return _sqrt(out.to_host()[0])
 
 
-def asum[
+def nrm2[
     T: TensorLike,
-    gpu: Bool = False,
+    gpu: Optional[Bool] = None,
 ](a: T) raises -> Scalar[T.dtype] where (
     T.dtype.is_floating_point()
     and T.LayoutType.rank == 1
     and T.LayoutType.all_dims_known
 ):
-    """The sum of magnitudes `sum(|a[i]|)` -- BLAS-1 `asum`, over `Tensor`.
+    """The Euclidean norm `sqrt(sum(a[i]**2))` -- BLAS-1 `nrm2`, over `Tensor`.
 
-    Cannot overflow the way `nrm2` can, which is why a convergence check
-    that only needs a magnitude usually wants this one.
-
-    Parameters:
-        T: The `TensorLike` type of `a`, a rank-1 floating-point tensor.
-        gpu: Launch on the accelerator when `True`, on the host when
-            `False`; the operands must be resident on that device.
-
-    Args:
-        a: The vector whose magnitudes are summed, of length `n`.
-
-    Returns:
-        The scalar `sum(|a[i]|)`, copied back to the host.
-
-    Raises:
-        If a buffer allocation, host copy, or kernel launch on `a`'s
-        device context fails.
+    When `gpu` is omitted (`None`), runs on `a`'s device automatically.
     """
+    comptime if gpu:
+        return _nrm2_impl[T, gpu.value()](a)
+    else:
+        comptime if _can_auto_gpu[T.dtype]():
+            if not a.on_host():
+                return _nrm2_impl[T, True](a)
+        return _nrm2_impl[T, False](a)
+
+
+def _asum_impl[
+    T: TensorLike,
+    gpu: Bool,
+](a: T) raises -> Scalar[T.dtype] where (
+    T.dtype.is_floating_point()
+    and T.LayoutType.rank == 1
+    and T.LayoutType.all_dims_known
+):
     comptime n = dim[T, 0]
     var ctx = a.context()
     var out = Static[T.dtype, 1](ctx)
@@ -229,6 +204,27 @@ def asum[
         _mut_view(a), out.tile(), magnitude, n, Optional(ctx)
     )
     return out.to_host()[0]
+
+
+def asum[
+    T: TensorLike,
+    gpu: Optional[Bool] = None,
+](a: T) raises -> Scalar[T.dtype] where (
+    T.dtype.is_floating_point()
+    and T.LayoutType.rank == 1
+    and T.LayoutType.all_dims_known
+):
+    """The sum of magnitudes `sum(|a[i]|)` -- BLAS-1 `asum`, over `Tensor`.
+
+    When `gpu` is omitted (`None`), runs on `a`'s device automatically.
+    """
+    comptime if gpu:
+        return _asum_impl[T, gpu.value()](a)
+    else:
+        comptime if _can_auto_gpu[T.dtype]():
+            if not a.on_host():
+                return _asum_impl[T, True](a)
+        return _asum_impl[T, False](a)
 
 
 def axpy[
@@ -662,10 +658,24 @@ def matvec[
     return result^
 
 
-def matmul[
+def _matmul_auto_gpu_dyn[
+    dtype: DType
+](
+    c_tile: TileTensor[dtype, Dynamic[dtype, 2].LayoutType, MutAnyOrigin],
+    a_tile: TileTensor[dtype, Dynamic[dtype, 2].LayoutType, MutAnyOrigin],
+    b_tile: TileTensor[dtype, Dynamic[dtype, 2].LayoutType, MutAnyOrigin],
+    ctx: DeviceContext,
+) raises:
+    """Single dynamic-extent GPU GEMM instantiation shared by all static shapes
+    under auto-device dispatch so compile memory stays O(1) in shape count."""
+    _max_matmul[target="gpu"](c_tile, a_tile, b_tile, ctx)
+    ctx.synchronize()
+
+
+def _matmul_static_impl[
     A: TensorLike,
     B: TensorLike,
-    gpu: Bool = False,
+    gpu: Bool,
 ](a: A, b: B) raises -> Static[A.dtype, dim[A, 0], dim[B, 1]] where (
     A.LayoutType.rank == 2
     and A.LayoutType.all_dims_known
@@ -674,37 +684,6 @@ def matmul[
     and B.LayoutType.all_dims_known
     and dim[B, 0] == dim[A, 1]
 ):
-    """The matrix product `a @ b`, on `a`'s own device.
-
-    `linalg.matmul` does the work, and that one call is a whole dispatch
-    tree: Apple simdgroup kernels, SM100 `tcgen05`, SM90, Ampere and CDNA
-    multistage GEMM with tile shapes chosen by heuristic, GEMV when a
-    dimension is 1, vendor cuBLAS/rocBLAS/hipBLASLt, AMD RDNA WMMA, and a
-    naive kernel when nothing else fits. numax names no architecture and
-    picks no kernel.
-
-    The sibling `matmul` over `Array[T, n*n]` is the one to call inside a
-    kernel, or at any conformer other than a raw `A.dtype`; `to_tensor`
-    crosses from there to here and `to_array` back.
-
-    Parameters:
-        A: The `TensorLike` type of `a`, a static rank-2 tensor.
-        B: The `TensorLike` type of `b`, a static rank-2 tensor of `A`'s
-            dtype whose row count is `a`'s column count.
-        gpu: Launch on the accelerator when `True`, on the host when
-            `False`; the operands must be resident on that device.
-
-    Args:
-        a: The `m x k` left operand.
-        b: The `k x n` right operand.
-
-    Returns:
-        A new `m x n` tensor `a @ b` on `a`'s device.
-
-    Raises:
-        If a buffer allocation, host copy, or kernel launch on `a`'s
-        device context fails.
-    """
     comptime m = dim[A, 0]
     comptime n = dim[B, 1]
     var ctx = a.context()
@@ -715,6 +694,60 @@ def matmul[
     )
     ctx.synchronize()
     return result^
+
+
+def matmul[
+    A: TensorLike,
+    B: TensorLike,
+    gpu: Optional[Bool] = None,
+](a: A, b: B) raises -> Static[A.dtype, dim[A, 0], dim[B, 1]] where (
+    A.LayoutType.rank == 2
+    and A.LayoutType.all_dims_known
+    and B.dtype == A.dtype
+    and B.LayoutType.rank == 2
+    and B.LayoutType.all_dims_known
+    and dim[B, 0] == dim[A, 1]
+):
+    """The matrix product `a @ b`, on `a`'s own device.
+
+    When `gpu` is omitted (`None`), runs on `a`'s device automatically.
+    """
+    comptime if gpu:
+        return _matmul_static_impl[A, B, gpu.value()](a, b)
+    else:
+        comptime if _can_auto_gpu[A.dtype]():
+            if not a.on_host() and not b.on_host():
+                comptime if is_row_major[A] and is_row_major[B]:
+                    comptime m = dim[A, 0]
+                    comptime k = dim[A, 1]
+                    comptime n = dim[B, 1]
+                    var ctx = a.context()
+                    var result = Static[A.dtype, m, n](ctx)
+                    _matmul_auto_gpu_dyn[A.dtype](
+                        TileTensor(
+                            result.tile()
+                            .unsafe_ptr()
+                            .unsafe_origin_cast[MutAnyOrigin](),
+                            row_major(_dyn_shape[2](m, n)),
+                        ),
+                        TileTensor(
+                            _mut_view(a)
+                            .unsafe_ptr()
+                            .unsafe_origin_cast[MutAnyOrigin](),
+                            row_major(_dyn_shape[2](m, k)),
+                        ),
+                        TileTensor(
+                            _mut_view_as[A.dtype](b)
+                            .unsafe_ptr()
+                            .unsafe_origin_cast[MutAnyOrigin](),
+                            row_major(_dyn_shape[2](k, n)),
+                        ),
+                        ctx,
+                    )
+                    return result^
+                else:
+                    return _matmul_static_impl[A, B, True](a, b)
+        return _matmul_static_impl[A, B, False](a, b)
 
 
 def inner[
@@ -948,10 +981,10 @@ def matrix_power[
     return result^
 
 
-def matmul[
+def _matmul_dyn_impl[
     A: TensorLike,
     B: TensorLike,
-    gpu: Bool = False,
+    gpu: Bool,
 ](a: A, b: B) raises -> Dynamic[A.dtype, 2] where (
     A.LayoutType.rank == 2
     and not A.LayoutType.all_dims_known
@@ -959,40 +992,6 @@ def matmul[
     and B.LayoutType.rank == 2
     and not B.LayoutType.all_dims_known
 ):
-    """The matrix product `a @ b` at extents known only at run time.
-
-    The run-time-shaped overload of the one above, selected by argument
-    type rather than by a `where` clause: `Static` and `Dynamic` are
-    different layouts, so the two can never be ambiguous. MAX reads the
-    extents from the layout either way -- a compile-time shape buys kernel
-    specialization, not correctness.
-
-    A one-column `b` off a lane multiple takes the padded run-time
-    `matvec` on the host, since that is the GEMV shape MAX's CPU kernel
-    over-reads and a run-time shape cannot exclude it at compile time.
-
-    Raises when `a`'s columns and `b`'s rows disagree, which is the check
-    the static overload gets from the type system for free.
-
-    Parameters:
-        A: The `TensorLike` type of `a`, a rank-2 tensor whose extents are
-            known only at run time.
-        B: The `TensorLike` type of `b`, a run-time-shaped rank-2 tensor of
-            `A`'s dtype.
-        gpu: Launch on the accelerator when `True`, on the host when
-            `False`; the operands must be resident on that device.
-
-    Args:
-        a: The `m x k` left operand.
-        b: The `k x n` right operand.
-
-    Returns:
-        A new run-time-shaped `m x n` tensor `a @ b` on `a`'s device.
-
-    Raises:
-        If `a`'s column count differs from `b`'s row count, or if a
-        buffer allocation or kernel launch on `a`'s device context fails.
-    """
     if a.dim[1]() != b.dim[0]():
         raise Error(
             "matmul: shape mismatch: a is ",
@@ -1010,12 +1009,6 @@ def matmul[
     var result = zeros_dyn[A.dtype, 2](m, b.dim[1](), ctx=ctx)
     var c = result.tile()
     comptime lanes = simd_width_of[A.dtype]()
-    # One column is the GEMV shape whose tail MAX's CPU kernel over-reads
-    # (`matvec` above has the whole story), and a run-time shape cannot
-    # rule it out at compile time: `_ge2gb`'s trailing update reaches it
-    # at 33 x 33 and faulted on an AVX-512 runner. Off a lane multiple on
-    # the host, the column goes through the padded run-time `matvec`; the
-    # two copies are `O(m + k)` beside the product's `O(m k)`.
     if not gpu and b.dim[1]() == 1 and not (m % lanes == 0 and k % lanes == 0):
         var column = zeros_dyn[A.dtype, 1](k, ctx=ctx)
         var bv = _mut_view_as[A.dtype](b)
@@ -1045,6 +1038,30 @@ def matmul[
     )
     ctx.synchronize()
     return result^
+
+
+def matmul[
+    A: TensorLike,
+    B: TensorLike,
+    gpu: Optional[Bool] = None,
+](a: A, b: B) raises -> Dynamic[A.dtype, 2] where (
+    A.LayoutType.rank == 2
+    and not A.LayoutType.all_dims_known
+    and B.dtype == A.dtype
+    and B.LayoutType.rank == 2
+    and not B.LayoutType.all_dims_known
+):
+    """The matrix product `a @ b` at extents known only at run time.
+
+    When `gpu` is omitted (`None`), runs on `a`'s device automatically.
+    """
+    comptime if gpu:
+        return _matmul_dyn_impl[A, B, gpu.value()](a, b)
+    else:
+        comptime if _can_auto_gpu[A.dtype]():
+            if not a.on_host() and not b.on_host():
+                return _matmul_dyn_impl[A, B, True](a, b)
+        return _matmul_dyn_impl[A, B, False](a, b)
 
 
 def batched_matmul[

@@ -62,6 +62,11 @@ from layout.layout import TensorLayout
 from layout.tile_tensor import DefaultEngine
 from max.gpu.host import DeviceContext
 from std.sys import has_accelerator
+from std.sys.defines import is_defined
+
+comptime _HAS_AUTO_GPU = has_accelerator() and not is_defined[
+    "NUMAX_CPU_ONLY"
+]()
 
 from .tensor import Dynamic, Tensor
 from ._drive import _BroadcastRank, _dtype_mismatch, _shapes_broadcast
@@ -514,7 +519,7 @@ struct TensorView[
         _shapes_broadcast["+", Self.LayoutType, B.LayoutType]()
         from .ops import add as _op
 
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _op[gpu=True](self, other)
         return _op(self, other)
@@ -549,7 +554,7 @@ struct TensorView[
         _shapes_broadcast["-", Self.LayoutType, B.LayoutType]()
         from .ops import subtract as _op
 
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _op[gpu=True](self, other)
         return _op(self, other)
@@ -584,7 +589,7 @@ struct TensorView[
         _shapes_broadcast["*", Self.LayoutType, B.LayoutType]()
         from .ops import multiply as _op
 
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _op[gpu=True](self, other)
         return _op(self, other)
@@ -619,7 +624,7 @@ struct TensorView[
         _shapes_broadcast["/", Self.LayoutType, B.LayoutType]()
         from .ops import divide as _op
 
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _op[gpu=True](self, other)
         return _op(self, other)
@@ -653,7 +658,7 @@ struct TensorView[
         _shapes_broadcast["<", Self.LayoutType, B.LayoutType]()
         from .logic import less as _op
 
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _op[gpu=True](self, other)
         return _op(self, other)
@@ -687,7 +692,7 @@ struct TensorView[
         _shapes_broadcast["<=", Self.LayoutType, B.LayoutType]()
         from .logic import less_equal as _op
 
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _op[gpu=True](self, other)
         return _op(self, other)
@@ -721,7 +726,7 @@ struct TensorView[
         _shapes_broadcast[">", Self.LayoutType, B.LayoutType]()
         from .logic import greater as _op
 
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _op[gpu=True](self, other)
         return _op(self, other)
@@ -755,7 +760,7 @@ struct TensorView[
         _shapes_broadcast[">=", Self.LayoutType, B.LayoutType]()
         from .logic import greater_equal as _op
 
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _op[gpu=True](self, other)
         return _op(self, other)
@@ -789,7 +794,7 @@ struct TensorView[
         _shapes_broadcast["==", Self.LayoutType, B.LayoutType]()
         from .logic import equal as _op
 
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _op[gpu=True](self, other)
         return _op(self, other)
@@ -823,7 +828,7 @@ struct TensorView[
         _shapes_broadcast["!=", Self.LayoutType, B.LayoutType]()
         from .logic import not_equal as _op
 
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _op[gpu=True](self, other)
         return _op(self, other)
@@ -867,7 +872,7 @@ struct TensorView[
         """
         from .ops import add as _op
 
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _op[gpu=True](self, other)
         return _op(self, other)
@@ -892,7 +897,7 @@ struct TensorView[
         """
         from .ops import add as _op
 
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _op[gpu=True](self, other)
         return _op(self, other)
@@ -917,7 +922,7 @@ struct TensorView[
         """
         from .ops import subtract as _op
 
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _op[gpu=True](self, other)
         return _op(self, other)
@@ -942,7 +947,7 @@ struct TensorView[
         """
         from .ops import subtract as _op
 
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _op[gpu=True](self, other)
         return _op(self, other)
@@ -967,7 +972,7 @@ struct TensorView[
         """
         from .ops import multiply as _op
 
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _op[gpu=True](self, other)
         return _op(self, other)
@@ -992,7 +997,7 @@ struct TensorView[
         """
         from .ops import multiply as _op
 
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _op[gpu=True](self, other)
         return _op(self, other)
@@ -1017,7 +1022,7 @@ struct TensorView[
         """
         from .ops import divide as _op
 
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _op[gpu=True](self, other)
         return _op(self, other)
@@ -1042,7 +1047,7 @@ struct TensorView[
         """
         from .ops import divide as _op
 
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _op[gpu=True](self, other)
         return _op(self, other)
@@ -1101,7 +1106,7 @@ struct TensorView[
         """
         from .ops import _reflected
 
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _reflected[kind="sub", gpu=True](self, other)
         return _reflected[kind="sub"](self, other)
@@ -1124,7 +1129,7 @@ struct TensorView[
         """
         from .ops import _reflected
 
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _reflected[kind="div", gpu=True](self, other)
         return _reflected[kind="div"](self, other)
@@ -1144,7 +1149,7 @@ struct TensorView[
         """
         from .ops import negative as _op
 
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _op[gpu=True](self)
         return _op(self)
@@ -1169,7 +1174,7 @@ struct TensorView[
         """
         from .ops import power as _op
 
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _op[gpu=True](self, other)
         return _op(self, other)
@@ -1194,7 +1199,7 @@ struct TensorView[
         """
         from .ops import power as _op
 
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _op[gpu=True](self, other)
         return _op(self, other)
@@ -1216,7 +1221,7 @@ struct TensorView[
         """
         from .logic import less as _op
 
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _op[gpu=True](self, other)
         return _op(self, other)
@@ -1238,7 +1243,7 @@ struct TensorView[
         """
         from .logic import less as _op
 
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _op[gpu=True](self, other)
         return _op(self, other)
@@ -1260,7 +1265,7 @@ struct TensorView[
         """
         from .logic import less_equal as _op
 
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _op[gpu=True](self, other)
         return _op(self, other)
@@ -1282,7 +1287,7 @@ struct TensorView[
         """
         from .logic import less_equal as _op
 
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _op[gpu=True](self, other)
         return _op(self, other)
@@ -1304,7 +1309,7 @@ struct TensorView[
         """
         from .logic import greater as _op
 
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _op[gpu=True](self, other)
         return _op(self, other)
@@ -1326,7 +1331,7 @@ struct TensorView[
         """
         from .logic import greater as _op
 
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _op[gpu=True](self, other)
         return _op(self, other)
@@ -1348,7 +1353,7 @@ struct TensorView[
         """
         from .logic import greater_equal as _op
 
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _op[gpu=True](self, other)
         return _op(self, other)
@@ -1370,7 +1375,7 @@ struct TensorView[
         """
         from .logic import greater_equal as _op
 
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _op[gpu=True](self, other)
         return _op(self, other)
@@ -1392,7 +1397,7 @@ struct TensorView[
         """
         from .logic import equal as _op
 
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _op[gpu=True](self, other)
         return _op(self, other)
@@ -1414,7 +1419,7 @@ struct TensorView[
         """
         from .logic import equal as _op
 
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _op[gpu=True](self, other)
         return _op(self, other)
@@ -1436,7 +1441,7 @@ struct TensorView[
         """
         from .logic import not_equal as _op
 
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _op[gpu=True](self, other)
         return _op(self, other)
@@ -1458,7 +1463,7 @@ struct TensorView[
         """
         from .logic import not_equal as _op
 
-        comptime if has_accelerator() and Self.dtype != DType.float64:
+        comptime if _HAS_AUTO_GPU and Self.dtype != DType.float64:
             if not self.host_addressable:
                 return _op[gpu=True](self, other)
         return _op(self, other)
