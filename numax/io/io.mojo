@@ -35,7 +35,7 @@ from std.sys.info import size_of
 
 from max.gpu.host import DeviceContext
 
-from layout.tile_layout import TensorLayout
+from layout.layout import TensorLayout
 from ..core.tensorlike import TensorLike, TensorView, dim, is_row_major
 from ..core.tensor import Static, Tensor, _context
 
@@ -103,18 +103,16 @@ struct nmx:
         var nbytes = a.size() * size_of[Scalar[T.dtype]]()
         var values = a.to_host()
         var byte_ptr = values.unsafe_ptr().unsafe_bitcast[UInt8]()
-        var payload = Span[UInt8, origin_of(values)](
-            unsafe_ptr=byte_ptr, length=nbytes
-        )
+        var payload = Span(unsafe_ptr=byte_ptr, length=nbytes)
         f.write_bytes(payload)
-        f.close()
+        f^.close()
 
     @staticmethod
     def load[
         dtype: DType, *dims: Int
-    ](path: String, ctx: Optional[DeviceContext] = None) raises -> Static[
-        dtype, *dims
-    ]:
+    ](
+        path: String, ctx: DeviceContext.Optional = DeviceContext.NoneValue
+    ) raises -> Static[dtype, *dims]:
         """Read a tensor written by `nmx.save`, onto `ctx`'s device.
 
         Raises if the file's dtype name, rank, or shape doesn't exactly match
@@ -140,7 +138,7 @@ struct nmx:
         """
         var f = open(path, "r")
         var data = f.read_bytes()
-        f.close()
+        f^.close()
 
         comptime rank = dims.__len__()
         var magic_bytes = _MAGIC.as_bytes()

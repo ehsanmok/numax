@@ -81,7 +81,7 @@ from std.math import (
 )
 
 from layout import Coord, coord_to_index_list
-from max.algorithm.functional import elementwise
+from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
 
 from ..core.tensorlike import TensorLike, TensorView, dim, is_row_major
@@ -769,14 +769,16 @@ def _to_transfer_function[
     dtype: DType, order: Int
 ](
     var ba: Tuple[List[Float64], List[Float64]],
-    ctx: Optional[DeviceContext],
+    ctx: DeviceContext.Optional,
 ) raises -> TransferFunction[dtype, order] where dtype.is_floating_point():
     var b = List[Scalar[dtype]](capacity=order + 1)
     var a = List[Scalar[dtype]](capacity=order + 1)
     for j in range(order + 1):
         b.append(Scalar[dtype](ba[0][j]))
         a.append(Scalar[dtype](ba[1][j]))
-    var device = ctx.value() if ctx else DeviceContext(api="cpu")
+    var device = rebind_var[DeviceContext.Unknown](
+        ctx.value()
+    ) if ctx else rebind_var[DeviceContext.Unknown](DeviceContext.cpu())
     return TransferFunction[dtype, order](
         Static[dtype, order + 1](b^, device),
         Static[dtype, order + 1](a^, device),
@@ -793,7 +795,7 @@ def butter[
 ](
     wn: Float64,
     btype: StaticString = "lowpass",
-    ctx: Optional[DeviceContext] = None,
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises -> _Designed[dtype, order, output] where (
     dtype.is_floating_point() and order >= 1
 ):
@@ -847,7 +849,7 @@ def butter[
 ](
     wn: Tuple[Float64, Float64],
     btype: StaticString = "bandpass",
-    ctx: Optional[DeviceContext] = None,
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises -> _Designed[dtype, 2 * order, output] where (
     dtype.is_floating_point() and order >= 1
 ):
@@ -896,7 +898,7 @@ def cheby1[
     rp: Float64,
     wn: Float64,
     btype: StaticString = "lowpass",
-    ctx: Optional[DeviceContext] = None,
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises -> _Designed[dtype, order, output] where (
     dtype.is_floating_point() and order >= 1
 ):
@@ -945,7 +947,7 @@ def cheby1[
     rp: Float64,
     wn: Tuple[Float64, Float64],
     btype: StaticString = "bandpass",
-    ctx: Optional[DeviceContext] = None,
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises -> _Designed[dtype, 2 * order, output] where (
     dtype.is_floating_point() and order >= 1
 ):
@@ -990,7 +992,7 @@ def cheby2[
     rs: Float64,
     wn: Float64,
     btype: StaticString = "lowpass",
-    ctx: Optional[DeviceContext] = None,
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises -> _Designed[dtype, order, output] where (
     dtype.is_floating_point() and order >= 1
 ):
@@ -1039,7 +1041,7 @@ def cheby2[
     rs: Float64,
     wn: Tuple[Float64, Float64],
     btype: StaticString = "bandpass",
-    ctx: Optional[DeviceContext] = None,
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises -> _Designed[dtype, 2 * order, output] where (
     dtype.is_floating_point() and order >= 1
 ):
@@ -1085,7 +1087,7 @@ def ellip[
     rs: Float64,
     wn: Float64,
     btype: StaticString = "lowpass",
-    ctx: Optional[DeviceContext] = None,
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises -> _Designed[dtype, order, output] where (
     dtype.is_floating_point() and order >= 1
 ):
@@ -1137,7 +1139,7 @@ def ellip[
     rs: Float64,
     wn: Tuple[Float64, Float64],
     btype: StaticString = "bandpass",
-    ctx: Optional[DeviceContext] = None,
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises -> _Designed[dtype, 2 * order, output] where (
     dtype.is_floating_point() and order >= 1
 ):
@@ -1185,7 +1187,7 @@ def iirfilter[
     rs: Float64 = 40.0,
     btype: StaticString = "lowpass",
     ftype: StaticString = "butter",
-    ctx: Optional[DeviceContext] = None,
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises -> _Designed[dtype, order, output] where (
     dtype.is_floating_point() and order >= 1
 ):
@@ -1247,7 +1249,7 @@ def iirfilter[
     rs: Float64 = 40.0,
     btype: StaticString = "bandpass",
     ftype: StaticString = "butter",
-    ctx: Optional[DeviceContext] = None,
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises -> _Designed[dtype, 2 * order, output] where (
     dtype.is_floating_point() and order >= 1
 ):
@@ -1364,7 +1366,7 @@ comptime _Designed[dtype: DType, order: Int, output: Int] = (
 
 def _deliver[
     dtype: DType, order: Int, output: Int
-](var f: _Zpk, ctx: Optional[DeviceContext]) raises -> _Designed[
+](var f: _Zpk, ctx: DeviceContext.Optional) raises -> _Designed[
     dtype, order, output
 ] where dtype.is_floating_point():
     """A digital design's zeros, poles and gain in the form `output` asks
@@ -1393,7 +1395,7 @@ def _deliver[
 def _sos_tensor[
     dtype: DType, sections: Int
 ](
-    rows: List[Float64], who: StaticString, ctx: Optional[DeviceContext]
+    rows: List[Float64], who: StaticString, ctx: DeviceContext.Optional
 ) raises -> Static[dtype, sections, 6]:
     """`sections` rows of six coefficients uploaded as a `(sections, 6)`
     tensor, raising when the pairing produced a different count."""
@@ -1408,7 +1410,9 @@ def _sos_tensor[
     var values = List[Scalar[dtype]](capacity=sections * 6)
     for i in range(sections * 6):
         values.append(Scalar[dtype](rows[i]))
-    var device = ctx.value() if ctx else DeviceContext(api="cpu")
+    var device = rebind_var[DeviceContext.Unknown](
+        ctx.value()
+    ) if ctx else rebind_var[DeviceContext.Unknown](DeviceContext.cpu())
     return Static[dtype, sections, 6](values^, device)
 
 
@@ -1904,9 +1908,11 @@ def tf2zpk[
 
 def zpk2sos[
     dtype: DType, sections: Int
-](zpk: ZerosPolesGain, ctx: Optional[DeviceContext] = None) raises -> Static[
-    dtype, sections, 6
-] where (dtype.is_floating_point() and sections >= 1):
+](
+    zpk: ZerosPolesGain, ctx: DeviceContext.Optional = DeviceContext.NoneValue
+) raises -> Static[dtype, sections, 6] where (
+    dtype.is_floating_point() and sections >= 1
+):
     """Second-order sections from zeros, poles and a gain.
     `scipy.signal.zpk2sos(z, p, k)` with its default digital pairing,
     `"nearest"`.
@@ -1949,7 +1955,8 @@ def zpk2sos[
 def tf2sos[
     dtype: DType, order: Int
 ](
-    tf: TransferFunction[dtype, order], ctx: Optional[DeviceContext] = None
+    tf: TransferFunction[dtype, order],
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises -> Static[dtype, (order + 1) // 2, 6] where (
     dtype.is_floating_point() and order >= 1
 ):
@@ -1989,9 +1996,9 @@ def tf2sos[
 
 def sos2tf[
     T: TensorLike
-](sos: T, ctx: Optional[DeviceContext] = None) raises -> TransferFunction[
-    T.dtype, 2 * dim[T, 0]
-] where (
+](
+    sos: T, ctx: DeviceContext.Optional = DeviceContext.NoneValue
+) raises -> TransferFunction[T.dtype, 2 * dim[T, 0]] where (
     T.dtype.is_floating_point()
     and T.LayoutType.rank == 2
     and T.LayoutType.all_dims_known
@@ -2234,7 +2241,7 @@ def _notch_peak[
     fs: Float64,
     peak: Bool,
     who: StaticString,
-    ctx: Optional[DeviceContext],
+    ctx: DeviceContext.Optional,
 ) raises -> TransferFunction[dtype, 2] where dtype.is_floating_point():
     """`scipy.signal._design_notch_peak_filter`: the second-order notch or
     peak at `w0` with quality `q`."""
@@ -2262,7 +2269,7 @@ def iirnotch[
     w0: Float64,
     q: Float64,
     fs: Float64 = 2.0,
-    ctx: Optional[DeviceContext] = None,
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises -> TransferFunction[dtype, 2] where dtype.is_floating_point():
     """A second-order IIR notch: unit gain everywhere but a null at `w0`,
     `w0 / Q` wide. `scipy.signal.iirnotch(w0, Q, fs)`.
@@ -2295,7 +2302,7 @@ def iirpeak[
     w0: Float64,
     q: Float64,
     fs: Float64 = 2.0,
-    ctx: Optional[DeviceContext] = None,
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises -> TransferFunction[dtype, 2] where dtype.is_floating_point():
     """A second-order IIR peak (resonator): unit gain at `w0`, falling off
     over a band `w0 / Q` wide. `scipy.signal.iirpeak(w0, Q, fs)`.
@@ -2342,7 +2349,10 @@ def _bilinear_expand(
 def bilinear[
     A: TensorLike, B: TensorLike
 ](
-    b: A, a: B, fs: Float64 = 1.0, ctx: Optional[DeviceContext] = None
+    b: A,
+    a: B,
+    fs: Float64 = 1.0,
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises -> TransferFunction[
     A.dtype, (dim[A, 0] if dim[A, 0] > dim[B, 0] else dim[B, 0]) - 1
 ] where (
@@ -3160,7 +3170,7 @@ def zpk2tf[
     poles_re: List[Float64],
     poles_im: List[Float64],
     gain: Float64 = 1.0,
-    ctx: Optional[DeviceContext] = None,
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises -> TransferFunction[dtype, np] where (
     dtype.is_floating_point() and nz >= 0 and np >= 1 and np >= nz
 ):

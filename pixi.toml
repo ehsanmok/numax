@@ -37,8 +37,8 @@ backend = { name = "pixi-build-rattler-build", version = ">=0.4" }
 # to 55. `mojo` is not redundant on top of it -- `max-core` pulls
 # `mojo-compiler` (which has `bin/mojo`), but the metapackage is what brings
 # `mblack` for `mojo format` and `llvm-symbolizer` for CI's crash dumps.
-max-core = "==26.7"
-mojo = ">=1.2.0,<2.0.0"
+max-core = "==26.8"
+mojo = ">=1.3.0,<2.0.0"
 # For `examples/intermediate/npy_to_cholesky.mojo` only, which checks the
 # `.npy` round trip against real NumPy. Nothing under `numax/` imports it.
 numpy = ">=1.18"
@@ -253,7 +253,7 @@ compile-fail-check = "python3 tools/check_compile_fail.py"
 # The `gpu=True` comparisons in `tests/gpu/`: every device routine against
 # its host answer at float32 (Metal has no double). Needs a real device, so
 # it is a local gate; CI compiles the same aggregates for `sm_80` below.
-tests-gpu = "bash tools/run_test_aggregates.sh tests/gpu"
+tests-gpu = { cmd = "bash tools/run_test_aggregates.sh tests/gpu", env = { NVIDIA_TF32_OVERRIDE = "0" } }
 # Serial (`AGG_JOBS = "1"`): each `tests/gpu` part peaks at up to ~5 GB at
 # sm_80, and the macOS runner has 7 GB, so two at once do not fit.
 tests-gpu-build = { cmd = "bash tools/run_test_aggregates.sh tests/gpu --build-only", env = { AGG_BUILD_FLAGS = "--target-accelerator sm_80", BUILD_DIR = "build/agg_gpu_sm80", AGG_JOBS = "1" } }

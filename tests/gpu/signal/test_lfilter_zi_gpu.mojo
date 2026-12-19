@@ -14,7 +14,7 @@ comptime f32 = DType.float32
 comptime n = 3000
 
 
-def _x(ctx: DeviceContext) raises -> Static[f32, n]:
+def _x(ctx: DeviceContext.Optional) raises -> Static[f32, n]:
     var values = List[Scalar[f32]](capacity=n)
     for i in range(n):
         values.append(Float32(sin(0.03 * Float64(i))))
@@ -23,7 +23,7 @@ def _x(ctx: DeviceContext) raises -> Static[f32, n]:
 
 def test_lfilter_with_zi_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var dtf = butter[f32, 4](0.2, ctx=gpu)
     var htf = butter[f32, 4](0.2, ctx=cpu)
     var d = lfilter[gpu=True](

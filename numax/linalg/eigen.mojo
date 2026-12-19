@@ -35,9 +35,9 @@ cannot be. This tier is for the sizes that one cannot reach.
 """
 
 from layout import Coord, TileTensor, coord_to_index_list
-from layout.tile_layout import TensorLayout, row_major
-from linalg.matmul import matmul as _max_matmul
-from max.algorithm.functional import elementwise
+from layout.layout import TensorLayout, row_major
+from numax.core._drive import _max_matmul
+from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
 from std.builtin.sort import sort as _std_sort
 from std.math import copysign as _copysign, hypot as _hypot, sqrt as _sqrt
@@ -236,7 +236,7 @@ def _sytrd_run[
             latrd_column[target=_target[gpu]()](wv, lv, k0, j, width, n, ctx)
 
             comptime if gpu:
-                ctx.enqueue_function[
+                rebind_var[DeviceContext[]](ctx).enqueue_function[
                     sytd2_column[
                         T.dtype,
                         ALayout=type_of(wv).LayoutType,
@@ -511,15 +511,15 @@ def _subtract_panel[
         ctx.synchronize()
         return
 
-    @__parameter
     @always_inline
-    @__copy_capture(target, row_base, col_base)
     def subtract[
         _dtype: DType,
         lanes: SIMDLength,
         *,
         alignment: Int = align_of[SIMD[_dtype, lanes]](),
-    ](idx: Coord, value: SIMD[_dtype, lanes]) capturing -> None:
+    ](idx: Coord, value: SIMD[_dtype, lanes]) {
+        var target, var row_base, var col_base
+    } -> None:
         var at = Coord(row_base + Int(idx[0]), col_base + Int(idx[1]))
         if _vector_aligned[_dtype, lanes](
             Int(target.ptr), Int(target.layout.stride[0]().value()), at
@@ -546,9 +546,8 @@ def _subtract_panel[
 
     _max_matmul[
         transpose_b=True,
-        elementwise_lambda_fn=subtract,
         target=_target[gpu](),
-    ](out, la, ra, ctx)
+    ](out, la, ra, subtract, ctx)
     ctx.synchronize()
 
 
@@ -2040,7 +2039,7 @@ def _gehrd_run[
             )
 
             comptime if gpu:
-                ctx.enqueue_function[
+                rebind_var[DeviceContext[]](ctx).enqueue_function[
                     sytd2_column[
                         T.dtype,
                         ALayout=type_of(wv).LayoutType,
@@ -3285,7 +3284,7 @@ def _gebrd_run[
             )
 
             comptime if gpu:
-                ctx.enqueue_function[
+                rebind_var[DeviceContext[]](ctx).enqueue_function[
                     gebd2_col[
                         T.dtype,
                         ALayout=type_of(wv).LayoutType,
@@ -3328,7 +3327,7 @@ def _gebrd_run[
                 )
 
                 comptime if gpu:
-                    ctx.enqueue_function[
+                    rebind_var[DeviceContext[]](ctx).enqueue_function[
                         gebd2_row[
                             T.dtype,
                             ALayout=type_of(wv).LayoutType,

@@ -12,9 +12,9 @@ from std.collections import Array
 from std.testing import TestSuite, assert_almost_equal
 
 from layout import Coord, coord_to_index_list
-from max.algorithm.functional import elementwise
 from max.gpu.host import DeviceContext
 
+from numax.core._drive import elementwise
 from numax.core.numeric import FloatLike
 from numax.core.tensor import Static
 from numax.optimize import (
@@ -131,7 +131,7 @@ def _run[target: StaticString](ctx: DeviceContext) raises -> List[Scalar[f32]]:
 
 def test_array_drivers_run_inside_a_device_kernel() raises:
     var d = _run["gpu"](DeviceContext())
-    var h = _run["cpu"](DeviceContext(api="cpu"))
+    var h = _run["cpu"](DeviceContext.cpu())
     var want: List[Float64] = [
         1.4142135,
         1.4142135,

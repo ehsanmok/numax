@@ -84,7 +84,7 @@ which has no GPU runners. Run with `pixi run bench-roofline`.
 """
 
 from layout import Coord, TileTensor
-from layout.tile_layout import TensorLayout, row_major
+from layout.layout import TensorLayout, row_major
 from layout.tile_tensor import DefaultEngine
 from max.gpu.host import DeviceContext
 from max.gpu import global_idx
@@ -185,7 +185,7 @@ def _time_launch[
     width: Int,
     amortize_sync: Bool = False,
 ](
-    mut ctx: DeviceContext,
+    mut ctx: DeviceContext[],
     xs: TileTensor[
         dtype,
         LayoutType,
@@ -241,7 +241,7 @@ def _time_launch[
     return Float64(perf_counter_ns() - t0) / Float64(timed_iters)
 
 
-def gate_at_size[n: Int](mut ctx: DeviceContext) raises:
+def gate_at_size[n: Int](mut ctx: DeviceContext[]) raises:
     """Section 1: copy vs `gaussian`, both at the current width=1/block=256."""
     comptime layout = row_major[n]()
     var xs_buf = ctx.enqueue_create_buffer[dtype](n)
@@ -267,7 +267,7 @@ def gate_at_size[n: Int](mut ctx: DeviceContext) raises:
 
 def sweep_at_size[
     n: Int, amortize_sync: Bool = False
-](mut ctx: DeviceContext) raises:
+](mut ctx: DeviceContext[]) raises:
     """Section 2: width x block_dim, for both kernels, at one size."""
     comptime layout = row_major[n]()
     var xs_buf = ctx.enqueue_create_buffer[dtype](n)
@@ -310,7 +310,7 @@ def sweep_at_size[
         )
 
 
-def sync_accounting_at_size[n: Int](mut ctx: DeviceContext) raises:
+def sync_accounting_at_size[n: Int](mut ctx: DeviceContext[]) raises:
     """Section 3: per-call sync vs sync amortized across the timed loop."""
     comptime layout = row_major[n]()
     var xs_buf = ctx.enqueue_create_buffer[dtype](n)
@@ -336,7 +336,7 @@ def sync_accounting_at_size[n: Int](mut ctx: DeviceContext) raises:
     )
 
 
-def interleave_artifact_at_size[n: Int](mut ctx: DeviceContext) raises:
+def interleave_artifact_at_size[n: Int](mut ctx: DeviceContext[]) raises:
     """Why does `bench_tensor_map_gpu.mojo` report a much lower GPU number?
 
     That benchmark accumulates both paths in one loop -- `cpu_total +=
@@ -405,7 +405,7 @@ def interleave_artifact_at_size[n: Int](mut ctx: DeviceContext) raises:
     )
 
 
-def check_coarse_correct[n: Int, width: Int](mut ctx: DeviceContext) raises:
+def check_coarse_correct[n: Int, width: Int](mut ctx: DeviceContext[]) raises:
     """A coarsened launch has to produce exactly what the scalar one does.
 
     `n` here is deliberately *not* a multiple of `width` for some callers, so

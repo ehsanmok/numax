@@ -49,7 +49,7 @@ def _header_of(path: String) raises -> String:
     """
     var f = open(path, "r")
     var data = f.read_bytes()
-    f.close()
+    f^.close()
     var header_len = Int(data[8]) | (Int(data[9]) << 8)
     var text = String(
         StringSlice(unsafe_from_utf8=Span(data)[10 : 10 + header_len])
@@ -58,7 +58,7 @@ def _header_of(path: String) raises -> String:
 
 
 def main() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
 
     # --- float32, rank 2 --------------------------------------------------
     var storage = List[Scalar[DType.float32]](capacity=N_ROWS * N_COLS)

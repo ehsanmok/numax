@@ -16,13 +16,13 @@ from max.gpu.host import DeviceContext
 
 from numax.core.tensor import Dynamic, Static
 from numax.core.sorting import put, take, take_along_axis
-from layout.tile_layout import row_major
+from layout.layout import row_major
 from numax.core.tensor import _dyn_shape, _dyn_shape_from
 
 comptime f32 = DType.float32
 
 
-def _grid(ctx: DeviceContext) raises -> Static[f32, 3, 5]:
+def _grid(ctx: DeviceContext.Optional) raises -> Static[f32, 3, 5]:
     var values = List[Scalar[f32]](capacity=15)
     for i in range(15):
         values.append(Float32((i * 7) % 15) - 4.0)
@@ -30,7 +30,7 @@ def _grid(ctx: DeviceContext) raises -> Static[f32, 3, 5]:
 
 
 def _picks(
-    ctx: DeviceContext, rows: Int, cols: Int, bound: Int
+    ctx: DeviceContext.Optional, rows: Int, cols: Int, bound: Int
 ) raises -> Dynamic[DType.int64, 2]:
     var values = List[Scalar[DType.int64]](capacity=rows * cols)
     for i in range(rows * cols):
@@ -45,7 +45,7 @@ def _picks(
 
 def test_take_along_axis_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = take_along_axis[axis=1, gpu=True](_grid(gpu), _picks(gpu, 3, 7, 5))
     assert_false(d.on_host())
     var got = d.to_host()
@@ -67,7 +67,7 @@ def test_take_along_axis_on_the_device_matches_the_host() raises:
 
 def test_take_with_a_list_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var indices: List[Int] = [14, 0, 3, 3, 7, 11]
     var d = take[gpu=True](_grid(gpu), indices)
     assert_false(d.on_host())
@@ -79,7 +79,7 @@ def test_take_with_a_list_on_the_device_matches_the_host() raises:
 
 def test_put_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var indices: List[Int] = [0, 4, 9, 14]
     var values: List[Scalar[f32]] = [1.5, -2.5, 3.5, 100.0]
     var dg = _grid(gpu)

@@ -19,8 +19,8 @@ whole identity in one call.
 """
 
 from layout import Coord, TileTensor
-from layout.tile_layout import TensorLayout, row_major
-from linalg.matmul import matmul as _max_matmul
+from layout.layout import TensorLayout, row_major
+from numax.core._drive import _max_matmul
 from max.gpu.host import DeviceContext
 from std.sys.info import align_of
 from std.utils import IndexList
@@ -82,7 +82,7 @@ def _trsv[
             nb = min(block, n - k)
 
         comptime if gpu:
-            ctx.enqueue_function[
+            rebind_var[DeviceContext[]](ctx).enqueue_function[
                 trsv_diag[
                     dtype,
                     ALayout=ALayout,
@@ -190,15 +190,13 @@ def _trsm[
             sv.ptr_at_offset(Coord(0, 0)), row_major(Coord(rows, rhs))
         )
 
-        @__parameter
         @always_inline
-        @__copy_capture(b, row0)
         def subtract[
             _dtype: DType,
             width: SIMDLength,
             *,
             alignment: Int = align_of[SIMD[_dtype, width]](),
-        ](idx: Coord, value: SIMD[_dtype, width]) capturing -> None:
+        ](idx: Coord, value: SIMD[_dtype, width]) {var b, var row0} -> None:
             var at = Coord(row0 + Int(idx[0]), Int(idx[1]))
             if _vector_aligned[_dtype, width](
                 Int(b.ptr), Int(b.layout.stride[0]().value()), at
@@ -213,9 +211,7 @@ def _trsm[
                     - rebind[SIMD[dtype, width]](value),
                 )
 
-        _max_matmul[elementwise_lambda_fn=subtract, target=_target[gpu]()](
-            product, left, right, ctx
-        )
+        _max_matmul[target=_target[gpu]()](product, left, right, subtract, ctx)
 
     ctx.synchronize()
 

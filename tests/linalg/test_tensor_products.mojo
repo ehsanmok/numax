@@ -27,7 +27,7 @@ comptime dtype = DType.float64
 
 
 def _filled[*dims: Int](values: List[Float64]) raises -> Static[dtype, *dims]:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var out = zeros[dtype, *dims](ctx)
     var host = out.to_host()
     for i in range(len(values)):

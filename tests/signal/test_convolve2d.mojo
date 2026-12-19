@@ -27,18 +27,18 @@ def _a() raises -> Static[f64, 5, 6]:
     for i in range(5):
         for j in range(6):
             values.append(Float64((i * 7 + j * 3) % 11) - 5.0)
-    return Static[f64, 5, 6](values^, DeviceContext(api="cpu"))
+    return Static[f64, 5, 6](values^, DeviceContext.cpu())
 
 
 def _k() raises -> Static[f64, 3, 2]:
     return Static[f64, 3, 2](
-        [1.0, -2.0, 0.5, 3.0, -1.0, 0.25], DeviceContext(api="cpu")
+        [1.0, -2.0, 0.5, 3.0, -1.0, 0.25], DeviceContext.cpu()
     )
 
 
 def _k2() raises -> Static[f64, 2, 4]:
     return Static[f64, 2, 4](
-        [1.0, 2.0, -1.0, 0.5, 0.0, -3.0, 1.0, 2.0], DeviceContext(api="cpu")
+        [1.0, 2.0, -1.0, 0.5, 0.0, -3.0, 1.0, 2.0], DeviceContext.cpu()
     )
 
 

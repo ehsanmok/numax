@@ -36,7 +36,7 @@ def _betaincinv[w: Int](y: SIMD[f32, w]) -> SIMD[f32, w]:
     return betaincinv(py, a, b).v
 
 
-def _values(ctx: DeviceContext) raises -> Static[f32, n]:
+def _values(ctx: DeviceContext.Optional) raises -> Static[f32, n]:
     var values = List[Scalar[f32]](capacity=n)
     for i in range(n):
         values.append((Float32(i) + 0.5) / Float32(n))
@@ -45,7 +45,7 @@ def _values(ctx: DeviceContext) raises -> Static[f32, n]:
 
 def _check[
     step: def[w: Int](SIMD[f32, w]) thin -> SIMD[f32, w]
-](gpu: DeviceContext, cpu: DeviceContext) raises:
+](gpu: DeviceContext.Optional, cpu: DeviceContext.Optional) raises:
     var ys = Static[f32, n](gpu)
     map[step=step, gpu=True](_values(gpu), ys)
     assert_false(ys.on_host())
@@ -59,7 +59,7 @@ def _check[
 
 def test_inverses_on_the_device_match_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     _check[_gammaincinv](gpu, cpu)
     _check[_betaincinv](gpu, cpu)
 

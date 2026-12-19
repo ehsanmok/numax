@@ -24,12 +24,12 @@ one file.
 """
 
 from layout import Coord, TileTensor, coord_to_index_list
-from layout.tile_layout import TensorLayout, row_major
-from linalg.matmul import matmul as _max_matmul
+from layout.layout import TensorLayout, row_major
+from numax.core._drive import _max_matmul
 from std.sys.info import align_of
 from std.utils import IndexList
 
-from max.algorithm.functional import elementwise
+from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
 
 from ..core.tensorlike import TensorLike, TensorView, dim, is_row_major
@@ -196,7 +196,7 @@ def _apply_block_reflector[
         row_major(Coord(nb, nb)),
     )
     comptime if gpu:
-        ctx.enqueue_function[
+        rebind_var[DeviceContext[]](ctx).enqueue_function[
             larft_panel[
                 dtype,
                 ALayout=ALayout,
@@ -280,15 +280,15 @@ def _apply_block_reflector[
     if padded == width:
         # `C -= V Y`, scattered into `c` by the epilogue: one kernel, and
         # `product`'s store is the wasted half of it.
-        @__parameter
         @always_inline
-        @__copy_capture(c, row0, col0)
         def subtract[
             _dtype: DType,
             lanes: SIMDLength,
             *,
             alignment: Int = align_of[SIMD[_dtype, lanes]](),
-        ](idx: Coord, value: SIMD[_dtype, lanes]) capturing -> None:
+        ](idx: Coord, value: SIMD[_dtype, lanes]) {
+            var c, var row0, var col0
+        } -> None:
             var at = Coord(row0 + Int(idx[0]), col0 + Int(idx[1]))
             if _vector_aligned[_dtype, lanes](
                 Int(c.ptr), Int(c.layout.stride[0]().value()), at
@@ -303,9 +303,7 @@ def _apply_block_reflector[
                     - rebind[SIMD[dtype, lanes]](value),
                 )
 
-        _max_matmul[elementwise_lambda_fn=subtract, target=_target[gpu]()](
-            product, v, y, ctx
-        )
+        _max_matmul[target=_target[gpu]()](product, v, y, subtract, ctx)
     else:
         # The padded case cannot fuse: an epilogue store is as wide as the
         # SIMD lane it is given, so a two-column product would write the
@@ -696,7 +694,7 @@ def qr_factor[
         var nb = min(block, n - k)
 
         comptime if gpu:
-            ctx.enqueue_function[
+            rebind_var[DeviceContext[]](ctx).enqueue_function[
                 geqr2_panel[
                     T.dtype,
                     ALayout=type_of(fv).LayoutType,
@@ -1261,7 +1259,7 @@ def qr_factor[
     while k < n:
         var nb = min(block, n - k)
         comptime if gpu:
-            ctx.enqueue_function[
+            rebind_var[DeviceContext[]](ctx).enqueue_function[
                 geqr2_panel[
                     T.dtype,
                     ALayout=type_of(fv).LayoutType,

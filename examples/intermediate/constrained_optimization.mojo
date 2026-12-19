@@ -51,7 +51,9 @@ def capacity() raises -> Static[dtype, 2]:
 
 # The nonlinear plan: profit with diminishing returns, sqrt(1 + x) - 1 per
 # product, under a quadratic budget x^T x <= 4.
-def returns(p: Static[dtype, 3], ctx: DeviceContext) raises -> Scalar[dtype]:
+def returns(
+    p: Static[dtype, 3], ctx: DeviceContext.Unknown
+) raises -> Scalar[dtype]:
     var v = p.to_host()
     var total = Scalar[dtype](0)
     var weights: List[Float64] = [5.0, 4.0, 3.0]
@@ -61,7 +63,7 @@ def returns(p: Static[dtype, 3], ctx: DeviceContext) raises -> Scalar[dtype]:
 
 
 def returns_grad(
-    p: Static[dtype, 3], ctx: DeviceContext
+    p: Static[dtype, 3], ctx: DeviceContext.Unknown
 ) raises -> Static[dtype, 3]:
     var v = p.to_host()
     var weights: List[Float64] = [5.0, 4.0, 3.0]
@@ -71,13 +73,15 @@ def returns_grad(
     return Static[dtype, 3](g^, ctx)
 
 
-def budget(p: Static[dtype, 3], ctx: DeviceContext) raises -> Static[dtype, 1]:
+def budget(
+    p: Static[dtype, 3], ctx: DeviceContext.Unknown
+) raises -> Static[dtype, 1]:
     var v = p.to_host()
     return Static[dtype, 1]([v[0] * v[0] + v[1] * v[1] + v[2] * v[2]], ctx)
 
 
 def budget_jac(
-    p: Static[dtype, 3], ctx: DeviceContext
+    p: Static[dtype, 3], ctx: DeviceContext.Unknown
 ) raises -> Static[dtype, 1, 3]:
     var v = p.to_host()
     return Static[dtype, 1, 3]([2 * v[0], 2 * v[1], 2 * v[2]], ctx)

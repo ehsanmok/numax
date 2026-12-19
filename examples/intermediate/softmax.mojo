@@ -71,7 +71,7 @@ def main() raises:
     comptime PerRow = Static[dtype, rows]
 
     # --- CPU, via `numax.special.activations.softmax` ---
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var xs_storage = List[Scalar[dtype]](length=rows * cols, fill=0)
     fill_inputs(xs_storage)
     var xs = Rows(xs_storage.copy(), cpu)

@@ -56,7 +56,7 @@ def _x() raises -> Static[f64, 40]:
             5.789289547755676,
             5.554655801190762,
         ],
-        DeviceContext(api="cpu"),
+        DeviceContext.cpu(),
     )
 
 

@@ -178,9 +178,9 @@ the distinction lives in the layout -- which is where MAX put it.
 """
 
 from layout import Coord, TileTensor, coord_to_index_list
-from layout.tile_layout import TensorLayout, row_major
+from layout.layout import TensorLayout, row_major
 from layout.tile_tensor import DefaultEngine, TensorEngine
-from max.algorithm.functional import elementwise
+from ._drive import elementwise
 from max.gpu import AddressSpace, barrier
 from max.gpu.host import DeviceContext
 from std.collections import Array
@@ -639,7 +639,7 @@ def map_threaded[
     at all below about 250K, where thread dispatch costs more than the work
     (`bench/bench_elementwise.mojo` has the sweep).
 
-    `ctx` must be a CPU context (`DeviceContext(api="cpu")`) -- a GPU one
+    `ctx` must be a CPU context (`DeviceContext.cpu()`) -- a GPU one
     aborts at runtime inside MAX's own dispatch. It is cheap to build
     (~3us) but not free, so hoist it out of a loop rather than constructing
     one per call.
@@ -670,7 +670,7 @@ def map_threaded[
         xs: The input tensor, read and never written.
         ys: The output tensor, the same shape as `xs`; every element is
             overwritten.
-        ctx: A CPU context (`DeviceContext(api="cpu")`) for MAX's thread pool; a
+        ctx: A CPU context (`DeviceContext.cpu()`) for MAX's thread pool; a
             GPU one aborts.
 
     Raises:
@@ -2092,7 +2092,7 @@ def map_threaded[
         xs: The input tensor, read and never written.
         ys: The output tensor, the same shape as `xs`; every element is
             overwritten.
-        ctx: A CPU context (`DeviceContext(api="cpu")`) for MAX's thread pool; a
+        ctx: A CPU context (`DeviceContext.cpu()`) for MAX's thread pool; a
             GPU one aborts.
 
     Raises:

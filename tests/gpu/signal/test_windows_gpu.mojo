@@ -41,7 +41,7 @@ def _check(mut d: Static[f32, n], mut h: Static[f32, n]) raises:
 
 def test_windows_fill_on_the_device() raises:
     var gpu = Optional(DeviceContext())
-    var cpu = Optional(DeviceContext(api="cpu"))
+    var cpu = Optional(DeviceContext.cpu())
     for sym in [True, False]:
         var d0 = hann[f32, n](sym, gpu)
         var h0 = hann[f32, n](sym, cpu)
@@ -69,7 +69,7 @@ def test_windows_fill_on_the_device() raises:
 
 def test_frequency_grids_fill_on_the_device() raises:
     var gpu = Optional(DeviceContext())
-    var cpu = Optional(DeviceContext(api="cpu"))
+    var cpu = Optional(DeviceContext.cpu())
     var d = fftfreq[f32, n](Float32(0.01), gpu)
     assert_false(d.on_host())
     _assert_close(d.to_host(), fftfreq[f32, n](Float32(0.01), cpu).to_host())

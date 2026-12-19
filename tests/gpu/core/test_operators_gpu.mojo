@@ -21,7 +21,7 @@ comptime f32 = DType.float32
 comptime n = 1000
 
 
-def _ramp(ctx: DeviceContext, scale: Float32) raises -> Static[f32, n]:
+def _ramp(ctx: DeviceContext.Optional, scale: Float32) raises -> Static[f32, n]:
     var values = List[Scalar[f32]](capacity=n)
     for i in range(n):
         values.append(Float32(i % 17) * scale + 0.5)
@@ -36,7 +36,7 @@ def _assert_close(got: List[Scalar[f32]], want: List[Scalar[f32]]) raises:
 
 def test_the_binary_operators_stay_on_the_device() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var a = _ramp(gpu, 0.25)
     var b = _ramp(gpu, -0.5)
     var ha = _ramp(cpu, 0.25)
@@ -51,7 +51,7 @@ def test_the_binary_operators_stay_on_the_device() raises:
 
 def test_the_scalar_and_unary_operators_stay_on_the_device() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var a = _ramp(gpu, 0.25)
     var ha = _ramp(cpu, 0.25)
     var twice = a * 2.0
@@ -67,7 +67,7 @@ def test_the_scalar_and_unary_operators_stay_on_the_device() raises:
 
 def test_reflected_power_and_in_place_stay_on_the_device() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var a = _ramp(gpu, 0.25)
     var ha = _ramp(cpu, 0.25)
     var r = 2.0 - a
@@ -90,7 +90,7 @@ def test_reflected_power_and_in_place_stay_on_the_device() raises:
 
 def test_comparisons_stay_on_the_device() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var a = _ramp(gpu, 0.25)
     var b = _ramp(gpu, -0.5)
     var ha = _ramp(cpu, 0.25)
@@ -112,7 +112,7 @@ def test_comparisons_stay_on_the_device() raises:
 
 def test_matmul_operator_stays_on_the_device() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var values = List[Scalar[f32]](capacity=64 * 48)
     for i in range(64 * 48):
         values.append(Float32((i * 13) % 7) * 0.25 - 0.5)

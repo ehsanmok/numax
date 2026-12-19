@@ -16,7 +16,7 @@ from numax.stats import median, mode
 comptime f32 = DType.float32
 
 
-def _cube(ctx: DeviceContext) raises -> Static[f32, 4, 5, 6]:
+def _cube(ctx: DeviceContext.Optional) raises -> Static[f32, 4, 5, 6]:
     """Values from a set of nine, so every slice has ties."""
     var values = List[Scalar[f32]](capacity=120)
     for i in range(120):
@@ -32,7 +32,7 @@ def _same(got: List[Scalar[f32]], want: List[Scalar[f32]]) raises:
 
 def test_axis_median_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d0 = median[axis=0, gpu=True](_cube(gpu))
     assert_false(d0.on_host())
     _same(d0.to_host(), median[axis=0](_cube(cpu)).to_host())
@@ -48,7 +48,7 @@ def test_axis_median_on_the_device_matches_the_host() raises:
 
 def test_mode_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     assert_equal(mode[gpu=True](_cube(gpu)), mode(_cube(cpu)))
     var d0 = mode[axis=0, gpu=True](_cube(gpu))
     assert_false(d0.on_host())

@@ -39,7 +39,7 @@ def _signal() raises -> Static[f64, 200]:
     for i in range(200):
         var t = Float64(i)
         values.append(sin(0.05 * t) + 0.3 * cos(1.3 * t) + 0.01 * t)
-    return Static[f64, 200](values^, DeviceContext(api="cpu"))
+    return Static[f64, 200](values^, DeviceContext.cpu())
 
 
 def test_sosfiltfilt_matches_scipy() raises:

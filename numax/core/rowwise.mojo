@@ -76,7 +76,6 @@ docstrings say so.
 """
 
 from algorithm import rowwise
-from algorithm.rowwise_types import RowCoord
 from builtin_kernels.monoids import (
     ArgMax,
     ArgMin,
@@ -87,18 +86,58 @@ from builtin_kernels.monoids import (
     Welford,
 )
 from layout import Coord, TileTensor, coord_to_index_list
-from layout.tile_layout import row_major, TensorLayout
+from layout.coord import DynamicCoord
+from layout.layout import row_major, TensorLayout
 from layout.tile_tensor import DefaultEngine
 from max.gpu.host import DeviceContext
 from std.utils import IndexList
 
 from .tensor import Static
 
+comptime RowCoord[rank: Int] = DynamicCoord[DType.int, rank]
+"""The all-dynamic coordinate passed to `rowwise` load/contribute/emit callbacks."""
+
 
 @always_inline
-def _monoid_width[
-    dtype: DType, monoid: StaticString, target: StaticString
-]() -> Int:
+def _rowwise_launch[
+    Body: rowwise.RowBody,
+    //,
+    axis: Int,
+    simd_width: Int,
+    gpu: Bool,
+    num_phases: Int = 1,
+](
+    body: Body,
+    shape: Coord,
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
+) raises:
+    comptime if gpu:
+        rowwise.launch[
+            axis=axis,
+            simd_width=simd_width,
+            num_phases=num_phases,
+        ](body, shape, Optional(rebind_var[DeviceContext[]](ctx.value())))
+    else:
+        if ctx:
+            rowwise.launch[
+                axis=axis,
+                simd_width=simd_width,
+                num_phases=num_phases,
+            ](
+                body,
+                shape,
+                Optional(rebind_var[DeviceContext.CPU](ctx.value())),
+            )
+        else:
+            rowwise.launch[
+                axis=axis,
+                simd_width=simd_width,
+                num_phases=num_phases,
+            ](body, shape, DeviceContext.NoneValue)
+
+
+@always_inline
+def _monoid_width[dtype: DType, monoid: StaticString, gpu: Bool]() -> Int:
     """`pick_simd_width` for the monoid `monoid` names.
 
     The width is the monoid's to choose -- `ArgMax` wants a narrow one
@@ -107,20 +146,50 @@ def _monoid_width[
     dispatch. Instantiated at width 1, which is what `pick_simd_width`
     inspects.
     """
-    comptime if monoid == "sum":
-        return rowwise.pick_simd_width[ReduceSum[dtype, 1], target, 64, dtype]()
-    elif monoid == "prod":
-        return rowwise.pick_simd_width[
-            ReduceProduct[dtype, 1], target, 64, dtype
-        ]()
-    elif monoid == "max":
-        return rowwise.pick_simd_width[ReduceMax[dtype, 1], target, 64, dtype]()
-    elif monoid == "min":
-        return rowwise.pick_simd_width[ReduceMin[dtype, 1], target, 64, dtype]()
+    comptime if gpu:
+        comptime if monoid == "sum":
+            return rowwise.pick_simd_width[
+                ReduceSum[dtype, 1], DeviceContext[].target, 64, dtype
+            ]()
+        elif monoid == "prod":
+            return rowwise.pick_simd_width[
+                ReduceProduct[dtype, 1], DeviceContext[].target, 64, dtype
+            ]()
+        elif monoid == "max":
+            return rowwise.pick_simd_width[
+                ReduceMax[dtype, 1], DeviceContext[].target, 64, dtype
+            ]()
+        elif monoid == "min":
+            return rowwise.pick_simd_width[
+                ReduceMin[dtype, 1], DeviceContext[].target, 64, dtype
+            ]()
+        else:
+            comptime assert False, (
+                "numax.core.rowwise: unknown monoid; expected sum, prod, max"
+                " or min"
+            )
     else:
-        comptime assert (
-            False
-        ), "numax.core.rowwise: unknown monoid; expected sum, prod, max or min"
+        comptime if monoid == "sum":
+            return rowwise.pick_simd_width[
+                ReduceSum[dtype, 1], DeviceContext.CPU.target, 64, dtype
+            ]()
+        elif monoid == "prod":
+            return rowwise.pick_simd_width[
+                ReduceProduct[dtype, 1], DeviceContext.CPU.target, 64, dtype
+            ]()
+        elif monoid == "max":
+            return rowwise.pick_simd_width[
+                ReduceMax[dtype, 1], DeviceContext.CPU.target, 64, dtype
+            ]()
+        elif monoid == "min":
+            return rowwise.pick_simd_width[
+                ReduceMin[dtype, 1], DeviceContext.CPU.target, 64, dtype
+            ]()
+        else:
+            comptime assert False, (
+                "numax.core.rowwise: unknown monoid; expected sum, prod, max"
+                " or min"
+            )
 
 
 comptime _ASSOCIATIVE[monoid: StaticString] = monoid == "sum"
@@ -157,7 +226,7 @@ def reduce_all[
     ],
     contribute: Contribute,
     n: Int,
-    ctx: Optional[DeviceContext] = None,
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises:
     """Fold a rank-1 `xs` of `n` elements to `dst[0]` under `monoid`.
 
@@ -206,8 +275,7 @@ def reduce_all[
     Raises:
         Raises if MAX's `rowwise.launch` fails on the chosen target.
     """
-    comptime target = "gpu" if gpu else "cpu"
-    comptime simd_width = _monoid_width[dtype, monoid, target]()
+    comptime simd_width = _monoid_width[dtype, monoid, gpu]()
     var src = xs
     var out = dst
 
@@ -221,9 +289,9 @@ def reduce_all[
         def load[
             width: Int, alignment: Int
         ](idx: RowCoord[1]) {var src} -> SIMD[dtype, width]:
-            return src.load[width](idx.coord)
+            return src.load[width](idx)
 
-        var row = rowwise.Row[params, dtype, dtype, 0, 1, is_cached=False](
+        var row = rowwise.Row[params, dtype, dtype, 0, 1, keep_tile=False](
             row_coords, n, c, load
         )
 
@@ -258,13 +326,9 @@ def reduce_all[
 
         row.emit(write)
 
-    rowwise.launch[
-        axis=0,
-        simd_width=simd_width,
-        target=target,
-        num_phases=1,
-        associative=_ASSOCIATIVE[monoid],
-    ](body, Coord(IndexList[1](n)), ctx)
+    _rowwise_launch[axis=0, simd_width=simd_width, gpu=gpu](
+        body, Coord(IndexList[1](n)), ctx
+    )
 
 
 def _argn_all[
@@ -293,11 +357,20 @@ def _argn_all[
     skipped and `best_idx` is never filled). That is what MAX's own
     `algorithm.reductions.reduce_argmax` reads.
     """
-    comptime simd_width = rowwise.pick_simd_width[
-        ArgMax[dtype, 1], target, 64, dtype
-    ]() if largest else rowwise.pick_simd_width[
-        ArgMin[dtype, 1], target, 64, dtype
-    ]()
+    comptime gpu = target == "gpu"
+    comptime simd_width = (
+        rowwise.pick_simd_width[
+            ArgMax[dtype, W=1], DeviceContext[].target, 64, dtype
+        ]() if largest else rowwise.pick_simd_width[
+            ArgMin[dtype, W=1], DeviceContext[].target, 64, dtype
+        ]()
+    ) if gpu else (
+        rowwise.pick_simd_width[
+            ArgMax[dtype, W=1], DeviceContext.CPU.target, 64, dtype
+        ]() if largest else rowwise.pick_simd_width[
+            ArgMin[dtype, W=1], DeviceContext.CPU.target, 64, dtype
+        ]()
+    )
     var n = Int(xs.dim[0]())
     var src = xs
     var winner = Static[DType.int64, 1](ctx)
@@ -313,9 +386,9 @@ def _argn_all[
         def load[
             width: Int, alignment: Int
         ](idx: RowCoord[1]) {var src} -> SIMD[dtype, width]:
-            return src.load[width](idx.coord)
+            return src.load[width](idx)
 
-        var row = rowwise.Row[params, dtype, dtype, 0, 1, is_cached=False](
+        var row = rowwise.Row[params, dtype, dtype, 0, 1, keep_tile=False](
             row_coords, n, c, load
         )
 
@@ -327,11 +400,11 @@ def _argn_all[
 
         var indices: SIMD[DType.int64, params.simd_width]
         comptime if largest:
-            indices = row.reduce[ArgMax[dtype, params.simd_width]](
+            indices = row.reduce[ArgMax[dtype, W=params.simd_width]](
                 value, load
             ).acc_indices
         else:
-            indices = row.reduce[ArgMin[dtype, params.simd_width]](
+            indices = row.reduce[ArgMin[dtype, W=params.simd_width]](
                 value, load
             ).acc_indices
 
@@ -343,13 +416,9 @@ def _argn_all[
 
         row.emit(write)
 
-    rowwise.launch[
-        axis=0,
-        simd_width=simd_width,
-        target=target,
-        num_phases=1,
-        associative=False,
-    ](body, Coord(IndexList[1](n)), Optional(ctx))
+    _rowwise_launch[axis=0, simd_width=simd_width, gpu=gpu](
+        body, Coord(IndexList[1](n)), Optional(ctx)
+    )
     return Int(winner.to_host()[0])
 
 
@@ -430,6 +499,79 @@ def argmin_all[
     return _argn_all[dtype, False, target](xs, ctx)
 
 
+def argn_rows[
+    dtype: DType, largest: Bool, gpu: Bool = False
+](
+    xs: TileTensor[
+        dtype,
+        _,
+        _,
+        Engine=DefaultEngine[element_width=1],
+        linear_idx_type=_,
+    ],
+    dst: TileTensor[
+        DType.int64,
+        _,
+        MutAnyOrigin,
+        Engine=DefaultEngine[element_width=1],
+        linear_idx_type=_,
+    ],
+    rows: Int,
+    length: Int,
+    ctx: DeviceContext,
+) raises:
+    """Index of the largest (or smallest) element in each row of a `(rows, length)`
+    2D view `xs`, written to `(rows, 1)` `dst`, using MAX's `ArgMax`/`ArgMin`
+    monoids."""
+    comptime simd_width = _monoid_width[dtype, "max", gpu]()
+    var src = xs
+    var out = dst
+
+    @always_inline
+    def body[
+        params: rowwise.ContextParams
+    ](row_coords: Coord, mut c: rowwise.Context[params]) {
+        var src, var out, var length
+    }:
+        @always_inline
+        def load[
+            width: Int, alignment: Int
+        ](idx: RowCoord[2]) {var src} -> SIMD[dtype, width]:
+            return src.load[width](idx)
+
+        var row = rowwise.Row[params, dtype, dtype, 1, 2, keep_tile=False](
+            row_coords, length, c, load
+        )
+
+        @always_inline
+        def value[
+            w: Int
+        ](tile: SIMD[dtype, w], idx: RowCoord[2]) {} -> SIMD[dtype, w]:
+            return tile
+
+        var indices: SIMD[DType.int64, params.simd_width]
+        comptime if largest:
+            indices = row.reduce[ArgMax[dtype, W=params.simd_width]](
+                value, load
+            ).acc_indices
+        else:
+            indices = row.reduce[ArgMin[dtype, W=params.simd_width]](
+                value, load
+            ).acc_indices
+
+        @always_inline
+        def write(oc: RowCoord[2]) {var indices, var out}:
+            out.store[params.emit_tile_width](
+                Coord(oc[0], 0), indices.slice[params.emit_tile_width]()
+            )
+
+        row.emit(write)
+
+    _rowwise_launch[axis=1, simd_width=simd_width, gpu=gpu](
+        body, Coord(IndexList[2](rows, length)), Optional(ctx)
+    )
+
+
 def _fold_axis[
     dtype: DType,
     XsLayout: TensorLayout,
@@ -442,7 +584,7 @@ def _fold_axis[
     dst: TileTensor[
         dtype, OutLayout, MutAnyOrigin, Engine=DefaultEngine[element_width=1]
     ],
-    ctx: Optional[DeviceContext] = None,
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises where (
     TileTensor[
         dtype, XsLayout, MutAnyOrigin, Engine=DefaultEngine[element_width=1]
@@ -462,7 +604,7 @@ def _fold_axis[
     An unrecognized `monoid` is a compile-time error, as in `reduce_all`.
     """
     comptime rank = type_of(xs).rank
-    comptime simd_width = _monoid_width[dtype, monoid, target]()
+    comptime simd_width = _monoid_width[dtype, monoid, target == "gpu"]()
 
     var dims = IndexList[rank]()
     comptime for d in range(rank):
@@ -483,10 +625,10 @@ def _fold_axis[
         def load[
             width: Int, alignment: Int
         ](idx: RowCoord[rank]) {var src} -> SIMD[dtype, width]:
-            return src.load[width](idx.coord)
+            return src.load[width](idx)
 
         var row = rowwise.Row[
-            params, dtype, dtype, axis, rank, is_cached=False
+            params, dtype, dtype, axis, rank, keep_tile=False
         ](row_coords, axis_size, c, load)
 
         @always_inline
@@ -521,21 +663,15 @@ def _fold_axis[
         @always_inline
         def write(oc: RowCoord[rank]) {var acc, var out_flat, var dims}:
             out_flat.store[params.emit_tile_width](
-                Coord(
-                    _collapsed[rank, axis](coord_to_index_list(oc.coord), dims)
-                ),
+                Coord(_collapsed[rank, axis](coord_to_index_list(oc), dims)),
                 acc.slice[params.emit_tile_width](),
             )
 
         row.emit(write)
 
-    rowwise.launch[
-        axis=axis,
-        simd_width=simd_width,
-        target=target,
-        num_phases=1,
-        associative=_ASSOCIATIVE[monoid],
-    ](body, Coord(dims), ctx)
+    _rowwise_launch[axis=axis, simd_width=simd_width, gpu=target == "gpu"](
+        body, Coord(dims), ctx
+    )
 
 
 def sum_axis[
@@ -549,7 +685,7 @@ def sum_axis[
     dst: TileTensor[
         dtype, OutLayout, MutAnyOrigin, Engine=DefaultEngine[element_width=1]
     ],
-    ctx: Optional[DeviceContext] = None,
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises where (
     TileTensor[
         dtype, XsLayout, MutAnyOrigin, Engine=DefaultEngine[element_width=1]
@@ -604,7 +740,7 @@ def prod_axis[
     dst: TileTensor[
         dtype, OutLayout, MutAnyOrigin, Engine=DefaultEngine[element_width=1]
     ],
-    ctx: Optional[DeviceContext] = None,
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises where (
     TileTensor[
         dtype, XsLayout, MutAnyOrigin, Engine=DefaultEngine[element_width=1]
@@ -656,7 +792,7 @@ def max_axis[
     dst: TileTensor[
         dtype, OutLayout, MutAnyOrigin, Engine=DefaultEngine[element_width=1]
     ],
-    ctx: Optional[DeviceContext] = None,
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises where (
     TileTensor[
         dtype, XsLayout, MutAnyOrigin, Engine=DefaultEngine[element_width=1]
@@ -707,7 +843,7 @@ def min_axis[
     dst: TileTensor[
         dtype, OutLayout, MutAnyOrigin, Engine=DefaultEngine[element_width=1]
     ],
-    ctx: Optional[DeviceContext] = None,
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises where (
     TileTensor[
         dtype, XsLayout, MutAnyOrigin, Engine=DefaultEngine[element_width=1]
@@ -759,7 +895,7 @@ def mean_variance_axis[
         dtype, OutLayout, MutAnyOrigin, Engine=DefaultEngine[element_width=1]
     ],
     ddof: Int = 0,
-    ctx: Optional[DeviceContext] = None,
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises where (
     dtype.is_floating_point()
     and TileTensor[
@@ -814,11 +950,16 @@ def mean_variance_axis[
     Raises:
         Raises if MAX's `rowwise.launch` fails on the chosen target.
     """
-    comptime target = "gpu" if gpu else "cpu"
     comptime rank = type_of(xs).rank
-    comptime simd_width = rowwise.pick_simd_width[
-        Welford[dtype, 1], target, 64, dtype
-    ]()
+    comptime simd_width = (
+        rowwise.pick_simd_width[
+            Welford[dtype, 1], DeviceContext[].target, 64, dtype
+        ]()
+    ) if gpu else (
+        rowwise.pick_simd_width[
+            Welford[dtype, 1], DeviceContext.CPU.target, 64, dtype
+        ]()
+    )
 
     var dims = IndexList[rank]()
     comptime for d in range(rank):
@@ -849,10 +990,10 @@ def mean_variance_axis[
         def load[
             width: Int, alignment: Int
         ](idx: RowCoord[rank]) {var src} -> SIMD[dtype, width]:
-            return src.load[width](idx.coord)
+            return src.load[width](idx)
 
         var row = rowwise.Row[
-            params, dtype, dtype, axis, rank, is_cached=False
+            params, dtype, dtype, axis, rank, keep_tile=False
         ](row_coords, axis_size, c, load)
 
         @always_inline
@@ -871,20 +1012,16 @@ def mean_variance_axis[
         ) {var state, var mean_flat, var var_flat, var dims, var divisor}:
             comptime w = params.emit_tile_width
             var at = Coord(
-                _collapsed[rank, axis](coord_to_index_list(oc.coord), dims)
+                _collapsed[rank, axis](coord_to_index_list(oc), dims)
             )
             mean_flat.store[w](at, state.mean.slice[w]())
             var_flat.store[w](at, state.M2.slice[w]() / divisor)
 
         row.emit(write)
 
-    rowwise.launch[
-        axis=axis,
-        simd_width=simd_width,
-        target=target,
-        num_phases=1,
-        associative=True,
-    ](body, Coord(dims), ctx)
+    _rowwise_launch[axis=axis, simd_width=simd_width, gpu=gpu](
+        body, Coord(dims), ctx
+    )
 
 
 @always_inline

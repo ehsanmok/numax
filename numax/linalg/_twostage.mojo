@@ -30,10 +30,10 @@ from std.math import sqrt as _sqrt
 from std.sys.info import simd_width_of
 
 from layout import Coord, TileTensor, coord_to_index_list
-from layout.tile_layout import row_major
-from max.algorithm.functional import elementwise
+from layout.layout import row_major
+from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
-from linalg.matmul import matmul as _max_matmul
+from numax.core._drive import _max_matmul
 from std.sys.info import align_of
 from std.utils import IndexList
 
@@ -332,15 +332,13 @@ def _subtract_product[
         y.tile().ptr_at_offset(Coord(0, 0)), row_major(Coord(inner, cols))
     )
 
-    @__parameter
     @always_inline
-    @__copy_capture(av, r0, c0)
     def subtract[
         _dtype: DType,
         width: SIMDLength,
         *,
         alignment: Int = align_of[SIMD[_dtype, width]](),
-    ](idx: Coord, value: SIMD[_dtype, width]) capturing -> None:
+    ](idx: Coord, value: SIMD[_dtype, width]) {var av, var r0, var c0} -> None:
         var at = Coord(r0 + Int(idx[0]), c0 + Int(idx[1]))
         if _vector_aligned[_dtype, width](
             Int(av.ptr), Int(av.layout.stride[0]().value()), at
@@ -355,9 +353,7 @@ def _subtract_product[
                 - rebind[SIMD[dtype, width]](value),
             )
 
-    _max_matmul[elementwise_lambda_fn=subtract, target=_target[gpu]()](
-        pv, xv, yv, ctx
-    )
+    _max_matmul[target=_target[gpu]()](pv, xv, yv, subtract, ctx)
     ctx.synchronize()
     _ = product^
 

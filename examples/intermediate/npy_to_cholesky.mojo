@@ -48,7 +48,7 @@ comptime N = 3
 
 
 def main() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var np = Python.import_module("numpy")
 
     # --- 1. NumPy's array, NumPy's file ----------------------------------

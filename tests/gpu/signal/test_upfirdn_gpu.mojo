@@ -14,7 +14,7 @@ comptime f32 = DType.float32
 comptime n = 1500
 
 
-def _x(ctx: DeviceContext) raises -> Static[f32, n]:
+def _x(ctx: DeviceContext.Optional) raises -> Static[f32, n]:
     var values = List[Scalar[f32]](capacity=n)
     for i in range(n):
         values.append(Float32(sin(0.05 * Float64(i))))
@@ -23,7 +23,7 @@ def _x(ctx: DeviceContext) raises -> Static[f32, n]:
 
 def test_upfirdn_and_resample_poly_on_the_device() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var hg = Static[f32, 5]([0.2, 0.5, 1.0, 0.5, 0.2], gpu)
     var hc = Static[f32, 5]([0.2, 0.5, 1.0, 0.5, 0.2], cpu)
     var d = upfirdn[up=3, down=2, gpu=True](hg, _x(gpu))

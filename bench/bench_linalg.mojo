@@ -655,7 +655,7 @@ def bench_blas1[n: Int](ctx: DeviceContext) raises:
 
 
 def main() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     print("dtype =", dtype, " target = cpu")
 
     print()

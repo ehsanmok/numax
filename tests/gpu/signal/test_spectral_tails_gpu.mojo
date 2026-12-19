@@ -21,7 +21,7 @@ from numax.signal import hilbert, istft, resample, savgol_filter, stft
 comptime f32 = DType.float32
 
 
-def _wave[m: Int](ctx: DeviceContext) raises -> Static[f32, m]:
+def _wave[m: Int](ctx: DeviceContext.Optional) raises -> Static[f32, m]:
     var values = List[Scalar[f32]](capacity=m)
     for i in range(m):
         values.append(sin(Float32(i) * 0.3) + 0.25 * sin(Float32(i) * 0.07))
@@ -36,7 +36,7 @@ def _close(got: List[Scalar[f32]], want: List[Scalar[f32]]) raises:
 
 def test_resample_down_and_up_on_the_device() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var down = resample[num=96, gpu=True](_wave[128](gpu))
     assert_false(down.on_host())
     _close(down.to_host(), resample[num=96](_wave[128](cpu)).to_host())
@@ -48,7 +48,7 @@ def test_resample_down_and_up_on_the_device() raises:
 
 def test_hilbert_on_the_device() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = hilbert[gpu=True](_wave[256](gpu))
     var h = hilbert(_wave[256](cpu))
     _close(d[0].to_host(), h[0].to_host())
@@ -57,7 +57,7 @@ def test_hilbert_on_the_device() raises:
 
 def test_solve_circulant_on_the_device() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var cvals: List[Scalar[f32]] = [4.0, 1.0, 0.5, 0.0, 0.0, 0.0, 0.5, 1.0]
     var d = solve_circulant[gpu=True](
         Static[f32, 8](cvals.copy(), gpu), _wave[8](gpu)
@@ -78,7 +78,7 @@ def test_solve_circulant_on_the_device() raises:
 
 def test_istft_round_trips_on_the_device() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var spectra = stft[nperseg=32, gpu=True](_wave[512](gpu), 4.0)
     var back = istft[nperseg=32, noverlap=16, gpu=True](spectra)
     assert_false(back.on_host())
@@ -90,7 +90,7 @@ def test_istft_round_trips_on_the_device() raises:
 
 def test_savgol_interp_on_the_device() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     _close(
         savgol_filter[window_length=11, polyorder=3, gpu=True](
             _wave[400](gpu)

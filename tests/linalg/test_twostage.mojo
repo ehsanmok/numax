@@ -7,7 +7,7 @@ leave a narrower last panel, and stage 2's `dsbtrd` on a band matrix."""
 from std.builtin.sort import sort
 from std.testing import TestSuite, assert_almost_equal, assert_true
 
-from layout.tile_layout import row_major
+from layout.layout import row_major
 from max.gpu.host import DeviceContext
 
 from numax.core.tensor import Dynamic, Static, _dyn_shape
@@ -462,7 +462,7 @@ def test_float32_paths() raises:
 
 
 def _band_similar[n: Int](b: Int) raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var v = _symmetric(n, 5)
     var a = Dynamic[f64, 2](row_major(_dyn_shape[2](n, n)), v.copy(), ctx)
     _sy2sb[f64, False](a, n, b, ctx)
@@ -490,7 +490,7 @@ def test_stage2_dsbtrd() raises:
     """`dsbtrd` on a band of half-width 16 gives the band's spectrum."""
     comptime n = 200
     comptime kd = 16
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var v = _symmetric(n, 7)
     for i in range(n):
         for j in range(n):

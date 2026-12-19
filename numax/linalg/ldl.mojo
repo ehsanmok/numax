@@ -21,6 +21,8 @@ Nothing: MAX ships no factorization of a symmetric indefinite matrix.
 **Extend.**
 """
 
+from max.gpu.host import DeviceContext
+
 from ..core.tensorlike import TensorLike, dim
 from ..core.tensor import Static, _same_order
 from .common import _mut_view
@@ -106,7 +108,7 @@ def ldl[
     var ov = perm.tile()
     var sv = scratch.tile()
     comptime if gpu:
-        ctx.enqueue_function[
+        rebind_var[DeviceContext[]](ctx).enqueue_function[
             sytf2_lower[
                 dtype,
                 ALayout=type_of(wv).LayoutType,
@@ -115,7 +117,7 @@ def ldl[
                 gpu=True,
             ]
         ](wv, pv, cv, Int32(n), grid_dim=1, block_dim=_PANEL_THREADS)
-        ctx.enqueue_function[
+        rebind_var[DeviceContext[]](ctx).enqueue_function[
             ldl_unpack_lower[
                 dtype,
                 ALayout=type_of(wv).LayoutType,

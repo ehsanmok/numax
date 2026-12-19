@@ -80,8 +80,8 @@ from std.math import (
 )
 
 from layout import Coord, coord_to_index_list
-from layout.tile_layout import TensorLayout, row_major
-from max.algorithm.functional import elementwise
+from layout.layout import TensorLayout, row_major
+from ._drive import elementwise
 
 # `exp`, `log`, `log1p`, `log2`, `exp2` and `cosh` at float64 are numax's
 # own (`numax/core/libm.mojo`); `std.math`'s are from `1e4` to `1e9` ulp

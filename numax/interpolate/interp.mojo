@@ -47,8 +47,8 @@ that is reused is held anyway.
 """
 
 from layout import Coord, TileTensor, coord_to_index_list
-from layout.tile_layout import TensorLayout
-from max.algorithm.functional import elementwise
+from layout.layout import TensorLayout
+from numax.core._drive import elementwise
 
 from ..core.tensorlike import TensorLike, TensorView, dim, is_row_major
 from ..core._drive import _check_device, _notice

@@ -16,7 +16,7 @@ comptime f32 = DType.float32
 comptime n = 2000
 
 
-def _x(ctx: DeviceContext) raises -> Static[f32, n]:
+def _x(ctx: DeviceContext.Optional) raises -> Static[f32, n]:
     var values = List[Scalar[f32]](capacity=n)
     for i in range(n):
         var t = Float64(i)
@@ -28,7 +28,7 @@ def _x(ctx: DeviceContext) raises -> Static[f32, n]:
 
 def test_peak_widths_and_argrelmax_on_the_device() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var dm = argrelmax[gpu=True](_x(gpu))
     assert_false(dm.on_host())
     var got = dm.to_host()

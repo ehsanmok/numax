@@ -88,7 +88,7 @@ def second_moment[T: FloatLike](width: T) -> T:
 
 
 def main() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
 
     # --- the grid: two coordinate vectors, one pair of coordinate fields ---
     var axis_x = linspace[n](-extent, extent, ctx=ctx)

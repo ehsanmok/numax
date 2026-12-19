@@ -17,7 +17,7 @@ comptime f32 = DType.float32
 comptime n = 90
 
 
-def _obs(ctx: DeviceContext) raises -> Static[f32, n, 3]:
+def _obs(ctx: DeviceContext.Optional) raises -> Static[f32, n, 3]:
     var values = List[Scalar[f32]](capacity=n * 3)
     for i in range(n):
         var c = Float32(i % 3) * 4.0
@@ -27,7 +27,7 @@ def _obs(ctx: DeviceContext) raises -> Static[f32, n, 3]:
     return Static[f32, n, 3](values^, ctx)
 
 
-def _book(ctx: DeviceContext) raises -> Static[f32, 3, 3]:
+def _book(ctx: DeviceContext.Optional) raises -> Static[f32, 3, 3]:
     return Static[f32, 3, 3](
         [0.5, 0.2, 0.1, 3.5, -3.5, 1.8, 8.4, -7.6, 4.3], ctx
     )
@@ -35,7 +35,7 @@ def _book(ctx: DeviceContext) raises -> Static[f32, 3, 3]:
 
 def test_cluster_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var dv = vq[gpu=True](_obs(gpu), _book(gpu))
     assert_false(dv.code.on_host())
     var hv = vq(_obs(cpu), _book(cpu))

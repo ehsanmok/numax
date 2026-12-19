@@ -14,7 +14,7 @@ comptime f32 = DType.float32
 comptime n = 48
 
 
-def _a(ctx: DeviceContext) raises -> Static[f32, n, n]:
+def _a(ctx: DeviceContext.Optional) raises -> Static[f32, n, n]:
     # Deterministic and non-symmetric, every entry distinct so no two
     # pivot candidates tie, with rows scrambled enough that partial
     # pivoting swaps.
@@ -33,7 +33,7 @@ def _close(
 
 def test_lu_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = lu[gpu=True](_a(gpu))
     var h = lu[block=16](_a(cpu))
     assert_false(d.p.on_host())

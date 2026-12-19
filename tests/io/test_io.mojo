@@ -28,7 +28,7 @@ comptime _TMP_DIR = "/tmp/numax_test_io"
 
 
 def _fixed_1d() raises -> Static[dtype, 4]:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var vals = [1.5, -2.25, 3.0, 0.125]
     var values = List[Scalar[dtype]](capacity=4)
     for i in range(4):
@@ -37,7 +37,7 @@ def _fixed_1d() raises -> Static[dtype, 4]:
 
 
 def test_save_load_round_trips_a_rank_1_tensor() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var xs = _fixed_1d()
     var path = String(_TMP_DIR, "_rank1.nmx")
     nmx.save(xs, path)
@@ -47,7 +47,7 @@ def test_save_load_round_trips_a_rank_1_tensor() raises:
 
 
 def test_save_load_round_trips_a_rank_2_tensor() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var xs = full[dtype, 2, 3](0, ctx=ctx)
     var v = xs.tile()
     var k = 0
@@ -63,7 +63,7 @@ def test_save_load_round_trips_a_rank_2_tensor() raises:
 
 
 def test_save_load_round_trips_a_rank_3_tensor() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var xs = full[dtype, 2, 2, 2](0, ctx=ctx)
     var v = xs.tile()
     var k = 0
@@ -80,7 +80,7 @@ def test_save_load_round_trips_a_rank_3_tensor() raises:
 
 
 def test_load_raises_on_dtype_mismatch() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var xs = _fixed_1d()
     var path = String(_TMP_DIR, "_dtype_mismatch.nmx")
     nmx.save(xs, path)
@@ -93,7 +93,7 @@ def test_load_raises_on_dtype_mismatch() raises:
 
 
 def test_load_raises_on_shape_mismatch() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var xs = _fixed_1d()
     var path = String(_TMP_DIR, "_shape_mismatch.nmx")
     nmx.save(xs, path)
@@ -106,7 +106,7 @@ def test_load_raises_on_shape_mismatch() raises:
 
 
 def test_load_raises_on_rank_mismatch() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var xs = _fixed_1d()
     var path = String(_TMP_DIR, "_rank_mismatch.nmx")
     nmx.save(xs, path)
@@ -119,14 +119,14 @@ def test_load_raises_on_rank_mismatch() raises:
 
 
 def test_load_raises_on_bad_magic_bytes() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var path = String(_TMP_DIR, "_bad_magic.nmx")
     var f = open(path, "w")
     var junk = List[UInt8]()
     for c in String("NOPE-not-a-numax-file").as_bytes():
         junk.append(c)
     f.write_bytes(Span(junk))
-    f.close()
+    f^.close()
     var raised = False
     try:
         _ = nmx.load[dtype, 4](path, ctx=ctx)
@@ -136,14 +136,14 @@ def test_load_raises_on_bad_magic_bytes() raises:
 
 
 def test_format_matches_a_frozen_small_array_string() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var xs = _fixed_1d()
     # 0.125 rounds half-away-from-zero to 0.13, not banker's-rounding 0.12.
     assert_equal(xs.format(precision=2), "[1.5, -2.25, 3.0, 0.13]")
 
 
 def test_format_truncates_arrays_over_threshold() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var xs = full[dtype, 20](0, ctx=ctx)
     var v = xs.tile()
     for i in range(20):
@@ -159,7 +159,7 @@ def test_print_matches_format_defaults() raises:
 
 
 def _ramp[*dims: Int]() raises -> Static[dtype, *dims]:
-    var a = zeros[dtype, *dims](DeviceContext(api="cpu"))
+    var a = zeros[dtype, *dims](DeviceContext.cpu())
     for i in range(a.size()):
         a[i] = Scalar[dtype](i)
     return a^

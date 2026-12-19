@@ -40,8 +40,8 @@ from numax.signal import (
 comptime dtype = DType.float64
 
 
-def _cpu() raises -> DeviceContext:
-    return DeviceContext(api="cpu")
+def _cpu() raises -> DeviceContext.CPU:
+    return DeviceContext.cpu()
 
 
 def _from[n: Int](values: List[Float64]) raises -> Static[dtype, n]:

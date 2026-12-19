@@ -127,8 +127,8 @@ footprint, which is the one resource that tier is built around.
 from std.math import cos as _cos, sin as _sin, sqrt as _sqrt
 
 from layout import Coord, TileTensor, coord_to_index_list
-from layout.tile_layout import TensorLayout, row_major
-from max.algorithm.functional import elementwise
+from layout.layout import TensorLayout, row_major
+from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
 from std.collections import Array
 
@@ -1629,8 +1629,8 @@ def _mirror_rows[
     **bin-major** -- bin `k` of lane `b` at `k * lanes + b`, the layout a
     transposing pass leaves -- and writing the full one lane-major."""
     var ctx = full_re.context()
-    var hre = half_re.tile().ptr.unsafe_origin_cast[ImmutAnyOrigin]()
-    var him = half_im.tile().ptr.unsafe_origin_cast[ImmutAnyOrigin]()
+    var hre = half_re.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
+    var him = half_im.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
     var fre = full_re.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
     var fim = full_im.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
 
@@ -2182,7 +2182,8 @@ def _freq_device[
 def fftfreq[
     dtype: DType, n: Int
 ](
-    spacing: Scalar[dtype] = 1, ctx: Optional[DeviceContext] = None
+    spacing: Scalar[dtype] = 1,
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises -> Static[dtype, n] where dtype.is_floating_point():
     """The frequency grid `fft` output sits on. `numpy.fft.fftfreq`.
 
@@ -2213,14 +2214,18 @@ def fftfreq[
         var index = i if i < (n + 1) // 2 else i - n
         values.append(Scalar[dtype](index) / denominator)
     return Static[dtype, n](
-        values^, ctx.value() if ctx else DeviceContext(api="cpu")
+        values^,
+        rebind_var[DeviceContext.Unknown](ctx.value()) if ctx else rebind_var[
+            DeviceContext.Unknown
+        ](DeviceContext.cpu()),
     )
 
 
 def rfftfreq[
     dtype: DType, n: Int
 ](
-    spacing: Scalar[dtype] = 1, ctx: Optional[DeviceContext] = None
+    spacing: Scalar[dtype] = 1,
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises -> Static[dtype, n // 2 + 1] where dtype.is_floating_point():
     """The frequency grid `rfft` output sits on: `[0, 1, ..., n/2] / (n *
     spacing)`, all non-negative. `numpy.fft.rfftfreq`.
@@ -2253,7 +2258,10 @@ def rfftfreq[
     for i in range(keep):
         values.append(Scalar[dtype](i) / denominator)
     return Static[dtype, keep](
-        values^, ctx.value() if ctx else DeviceContext(api="cpu")
+        values^,
+        rebind_var[DeviceContext.Unknown](ctx.value()) if ctx else rebind_var[
+            DeviceContext.Unknown
+        ](DeviceContext.cpu()),
     )
 
 

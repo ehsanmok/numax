@@ -12,7 +12,7 @@ from std.testing import (
     assert_true,
 )
 
-from layout.tile_layout import row_major
+from layout.layout import row_major
 from max.gpu.host import DeviceContext
 
 from numax.core.tensor import Dynamic, Static, _dyn_shape
@@ -21,12 +21,12 @@ from numax.integrate import solve_bvp
 comptime f64 = DType.float64
 
 
-def _cpu() raises -> DeviceContext:
-    return DeviceContext(api="cpu")
+def _cpu() raises -> DeviceContext.CPU:
+    return DeviceContext.cpu()
 
 
 def bratu(
-    x: Dynamic[f64, 1], y: Dynamic[f64, 2], ctx: DeviceContext
+    x: Dynamic[f64, 1], y: Dynamic[f64, 2], ctx: DeviceContext.Unknown
 ) raises -> Dynamic[f64, 2]:
     """`(y1, -exp(y0))`, SciPy's example, on the host."""
     var m = y.dim[1]()
@@ -42,7 +42,7 @@ def bratu(
 
 
 def ends_zero(
-    ya: Dynamic[f64, 1], yb: Dynamic[f64, 1], ctx: DeviceContext
+    ya: Dynamic[f64, 1], yb: Dynamic[f64, 1], ctx: DeviceContext.Unknown
 ) raises -> Dynamic[f64, 1]:
     var a = ya.to_host()
     var b = yb.to_host()

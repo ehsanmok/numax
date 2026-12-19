@@ -24,20 +24,20 @@ comptime n = 512
 
 
 def _decay(
-    t: Scalar[f32], y: Static[f32, n], ctx: DeviceContext
+    t: Scalar[f32], y: Static[f32, n], ctx: DeviceContext.Unknown
 ) raises -> Static[f32, n]:
     return multiply[gpu=True](y, Scalar[f32](-2.0))
 
 
 def _mean_below_one(
-    t: Scalar[f32], y: Static[f32, n], ctx: DeviceContext
+    t: Scalar[f32], y: Static[f32, n], ctx: DeviceContext.Unknown
 ) raises -> Scalar[f32]:
     return mean[gpu=True](y) - Scalar[f32](1.0)
 
 
 def test_recording_solve_ivp_on_the_device() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var starts = List[Scalar[f32]](capacity=n)
     var total = 0.0
     for i in range(n):

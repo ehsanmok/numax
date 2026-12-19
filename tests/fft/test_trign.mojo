@@ -16,8 +16,8 @@ from numax.fft import dct, dctn, dst, dstn, idctn, idstn
 comptime f64 = DType.float64
 
 
-def _cpu() raises -> DeviceContext:
-    return DeviceContext(api="cpu")
+def _cpu() raises -> DeviceContext.CPU:
+    return DeviceContext.cpu()
 
 
 def _volume() raises -> Static[f64, 2, 3, 4]:

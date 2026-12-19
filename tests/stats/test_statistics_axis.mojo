@@ -34,7 +34,7 @@ comptime dtype = DType.float64
 
 
 def _ramp[*dims: Int]() raises -> Static[dtype, *dims]:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = zeros[dtype, *dims](ctx)
     for i in range(a.size()):
         a[i] = Scalar[dtype](i + 1)
@@ -119,7 +119,7 @@ def test_mean_axis_is_the_sum_divided_by_the_axis_length() raises:
 def test_an_axis_reduction_accepts_a_run_time_shape() raises:
     # Extents come from the input rather than the type, so a tensor whose
     # shape the compiler cannot see folds the same way.
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var static_a = _ramp[2, 3]()
     var dynamic_a = zeros_dyn[dtype, 2](2, 3, ctx=ctx)
     for i in range(6):
@@ -135,7 +135,7 @@ def test_an_axis_reduction_accepts_a_run_time_shape() raises:
 def _grid[
     rows: Int, cols: Int
 ](values: List[Float64]) raises -> Static[dtype, rows, cols]:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = zeros[dtype, rows, cols](ctx)
     for i in range(rows * cols):
         a[i] = Scalar[dtype](values[i])

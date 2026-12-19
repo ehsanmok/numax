@@ -22,7 +22,7 @@ comptime dtype = DType.float64
 
 
 def _rosenbrock(
-    p: Static[dtype, 2], ctx: DeviceContext
+    p: Static[dtype, 2], ctx: DeviceContext.Unknown
 ) raises -> Scalar[dtype]:
     var v = p.to_host()
     var a = 1.0 - Float64(v[0])
@@ -31,7 +31,7 @@ def _rosenbrock(
 
 
 def _rosenbrock_jac(
-    p: Static[dtype, 2], ctx: DeviceContext
+    p: Static[dtype, 2], ctx: DeviceContext.Unknown
 ) raises -> Static[dtype, 2]:
     var v = p.to_host()
     var x = Float64(v[0])
@@ -42,7 +42,9 @@ def _rosenbrock_jac(
     return Static[dtype, 2](entries^, ctx)
 
 
-def _bowl(p: Static[dtype, 3], ctx: DeviceContext) raises -> Scalar[dtype]:
+def _bowl(
+    p: Static[dtype, 3], ctx: DeviceContext.Unknown
+) raises -> Scalar[dtype]:
     """`(x-1)^2 + 2(y+2)^2 + 3(z-3)^2`, minimum `(1, -2, 3)`."""
     var v = p.to_host()
     var a = Float64(v[0]) - 1.0
@@ -52,7 +54,7 @@ def _bowl(p: Static[dtype, 3], ctx: DeviceContext) raises -> Scalar[dtype]:
 
 
 def _bowl_jac(
-    p: Static[dtype, 3], ctx: DeviceContext
+    p: Static[dtype, 3], ctx: DeviceContext.Unknown
 ) raises -> Static[dtype, 3]:
     var v = p.to_host()
     var entries = List[Scalar[dtype]](capacity=3)
@@ -63,7 +65,7 @@ def _bowl_jac(
 
 
 def _vec[n: Int](values: List[Float64]) raises -> Static[dtype, n]:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var entries = List[Scalar[dtype]](capacity=n)
     for i in range(n):
         entries.append(Scalar[dtype](values[i]))
@@ -156,7 +158,9 @@ def test_a_gradient_method_without_jac_raises() raises:
         _ = minimize[f=_rosenbrock, method="bfgs"](x0)
 
 
-def _system(p: Static[dtype, 2], ctx: DeviceContext) raises -> Static[dtype, 2]:
+def _system(
+    p: Static[dtype, 2], ctx: DeviceContext.Unknown
+) raises -> Static[dtype, 2]:
     """`x^2 + y^2 = 4`, `e^x + y = 1`; SciPy's root from `(-1, -1)` is
     `(-1.8162640688, 0.8373677999)`."""
     var v = p.to_host()
@@ -169,7 +173,7 @@ def _system(p: Static[dtype, 2], ctx: DeviceContext) raises -> Static[dtype, 2]:
 
 
 def _system_jac(
-    p: Static[dtype, 2], ctx: DeviceContext
+    p: Static[dtype, 2], ctx: DeviceContext.Unknown
 ) raises -> Static[dtype, 2, 2]:
     var v = p.to_host()
     var x = Float64(v[0])
@@ -199,7 +203,7 @@ def test_root_by_newton_and_lm_both_find_scipys_root() raises:
 
 
 def _design() raises -> Static[dtype, 5, 3]:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var values: List[Float64] = [
         1.0,
         2.0,

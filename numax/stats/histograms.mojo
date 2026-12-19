@@ -28,10 +28,10 @@ tensor as long as its largest value plus one, or `minlength`.
 
 from std.math import floor as _floor
 
-from algorithm.rowwise_types import RowCoord
+from numax.core.rowwise import RowCoord
 from layout import Coord, coord_to_index_list
-from layout.tile_layout import TensorLayout, row_major
-from max.algorithm.functional import elementwise
+from layout.layout import TensorLayout, row_major
+from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
 from std.atomic import Atomic
 from std.utils import IndexList
@@ -139,7 +139,7 @@ def _nan_count_device[T: TensorLike](xs: T) raises -> Int:
     var ctx = xs.context()
     var nans = Static[DType.int32, 1](ctx)
     var np_ = nans.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
-    var xp = xs.tile().ptr.unsafe_origin_cast[ImmutAnyOrigin]()
+    var xp = xs.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
 
     @always_inline
     def spot[width: Int, alignment: Int = 1](coord: Coord) {var np_, var xp}:
@@ -188,7 +188,7 @@ def _bin_of[
     dtype: DType
 ](
     v: Scalar[dtype],
-    edges: UnsafePointer[Scalar[dtype], ImmutAnyOrigin],
+    edges: Pointer[Scalar[dtype], ImmAnyOrigin],
     bins: Int,
     uniform: Bool,
 ) -> Int:
@@ -242,14 +242,14 @@ def _count_device[
         var xp = (
             xs.tile()
             .ptr.unsafe_bitcast[Scalar[dtype]]()
-            .unsafe_origin_cast[ImmutAnyOrigin]()
+            .unsafe_origin_cast[ImmAnyOrigin]()
         )
         var wp = (
             weights.tile()
             .ptr.unsafe_bitcast[Scalar[dtype]]()
-            .unsafe_origin_cast[ImmutAnyOrigin]()
+            .unsafe_origin_cast[ImmAnyOrigin]()
         )
-        var ep = edge_d.tile().ptr.as_imm().unsafe_origin_cast[ImmutAnyOrigin]()
+        var ep = edge_d.tile().ptr.as_imm().unsafe_origin_cast[ImmAnyOrigin]()
         var cp = counts.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
 
         @always_inline
@@ -286,8 +286,8 @@ def _count_device[
 def _cells_device[
     dtype: DType, dims: Int
 ](
-    base: UnsafePointer[Scalar[dtype], ImmutAnyOrigin],
-    second: UnsafePointer[Scalar[dtype], ImmutAnyOrigin],
+    base: Pointer[Scalar[dtype], ImmAnyOrigin],
+    second: Pointer[Scalar[dtype], ImmAnyOrigin],
     n: Int,
     row_stride: Int,
     edges: List[List[Float64]],
@@ -311,7 +311,7 @@ def _cells_device[
             flat_edges.append(Scalar[dtype](e))
     var edge_d = asarray(flat_edges^, ctx)
     var counts = Dynamic[dtype, 1](row_major(_dyn_shape[1](cells)), ctx)
-    var ep = edge_d.tile().ptr.as_imm().unsafe_origin_cast[ImmutAnyOrigin]()
+    var ep = edge_d.tile().ptr.as_imm().unsafe_origin_cast[ImmAnyOrigin]()
     var cp = counts.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
     var paired = second != base
 
@@ -734,10 +734,10 @@ def histogram2d[
             both.append(ye.copy())
             _require_contiguous(y)
             counts = _cells_device[dtype, 2](
-                x.tile().ptr.unsafe_origin_cast[ImmutAnyOrigin](),
+                x.tile().ptr.unsafe_origin_cast[ImmAnyOrigin](),
                 y.tile()
                 .ptr.unsafe_bitcast[Scalar[dtype]]()
-                .unsafe_origin_cast[ImmutAnyOrigin](),
+                .unsafe_origin_cast[ImmAnyOrigin](),
                 n,
                 1,
                 both,
@@ -880,7 +880,7 @@ def histogramdd[
                     lo -= 0.5
                     hi += 0.5
                 edges.append(_uniform_edges(lo, hi, bins[k]))
-            var base = points.tile().ptr.unsafe_origin_cast[ImmutAnyOrigin]()
+            var base = points.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
             counts = _cells_device[dtype, dims](base, base, n, d, edges, ctx)
         else:
             _notice[gpu]("histogramdd")
@@ -986,11 +986,11 @@ def _bincount_device[
     var totals = Dynamic[wdtype, 1](row_major(_dyn_shape[1](length)), ctx)
     if n == 0:
         return totals^
-    var xp = xs.tile().ptr.unsafe_origin_cast[ImmutAnyOrigin]()
+    var xp = xs.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
     var wp = (
         weights.tile()
         .ptr.unsafe_bitcast[Scalar[wdtype]]()
-        .unsafe_origin_cast[ImmutAnyOrigin]()
+        .unsafe_origin_cast[ImmAnyOrigin]()
     )
     var tp = totals.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
 
@@ -1131,8 +1131,8 @@ def _digitize_device[
     )
     if n == 0:
         return result^
-    var xp = xs.tile().ptr.unsafe_origin_cast[ImmutAnyOrigin]()
-    var ep = edge_d.tile().ptr.as_imm().unsafe_origin_cast[ImmutAnyOrigin]()
+    var xp = xs.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
+    var ep = edge_d.tile().ptr.as_imm().unsafe_origin_cast[ImmAnyOrigin]()
     var rp = result.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
     var take_right = not right
 

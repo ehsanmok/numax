@@ -15,7 +15,7 @@ from numax.fft import dctn, dstn, idctn, idstn
 comptime f32 = DType.float32
 
 
-def _volume(ctx: DeviceContext) raises -> Static[f32, 4, 8, 16]:
+def _volume(ctx: DeviceContext.Optional) raises -> Static[f32, 4, 8, 16]:
     var values = List[Scalar[f32]](capacity=512)
     for i in range(512):
         values.append(Float32((i * 37) % 23) * 0.25 - 2.5)
@@ -24,7 +24,7 @@ def _volume(ctx: DeviceContext) raises -> Static[f32, 4, 8, 16]:
 
 def test_dctn_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = dctn[gpu=True](_volume(gpu))
     assert_false(d.on_host())
     var got = d.to_host()
@@ -39,7 +39,7 @@ def test_dctn_on_the_device_matches_the_host() raises:
 
 def test_dstn_round_trip_on_the_device() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var back = idstn[gpu=True, norm="ortho"](
         dstn[gpu=True, norm="ortho"](_volume(gpu))
     ).to_host()

@@ -32,8 +32,8 @@ Nothing: MAX has no spline basis. **Extend.**
 from std.collections import Array
 
 from layout import Coord, coord_to_index_list
-from layout.tile_layout import row_major
-from max.algorithm.functional import elementwise
+from layout.layout import row_major
+from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
 
 from ..core._drive import _check_device, _notice
@@ -62,7 +62,7 @@ def _vec[
 def _find_interval[
     dtype: DType
 ](
-    t: Pointer[Scalar[dtype], ImmutAnyOrigin], k: Int, n: Int, x: Scalar[dtype]
+    t: Pointer[Scalar[dtype], ImmAnyOrigin], k: Int, n: Int, x: Scalar[dtype]
 ) -> Int:
     """SciPy's `find_interval` with extrapolation: the `l` in `[k, n - 1]`
     with `t[l] <= x < t[l + 1]`, the ends taking the end intervals."""
@@ -85,7 +85,7 @@ def _find_interval[
 def _basis[
     dtype: DType
 ](
-    t: Pointer[Scalar[dtype], ImmutAnyOrigin],
+    t: Pointer[Scalar[dtype], ImmAnyOrigin],
     k: Int,
     ell: Int,
     x: Scalar[dtype],
@@ -223,7 +223,7 @@ struct BSpline[dtype: DType, gpu: Bool = False](Movable):
             _same_order(x, row_major(_dyn_shape[1](q)))
         )
         var out = _vec[Self.dtype](q, ctx)
-        var tp = self.t.tile().ptr.unsafe_origin_cast[ImmutAnyOrigin]()
+        var tp = self.t.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
         var cp = self.c.tile()
         var xp = xs.tile()
         var op = out.tile()
@@ -409,7 +409,7 @@ def _padded[
     var ctx = c.context()
     var out = _vec[dtype](length, ctx)
     var count = min(c.size(), length)
-    var cp = c.tile().ptr.unsafe_origin_cast[ImmutAnyOrigin]()
+    var cp = c.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
     var op = out.tile()
 
     @always_inline
@@ -524,16 +524,14 @@ def _make_interp_spline[
     var t = asarray(_interp_knots[dtype, k](xs), ctx)
     var xd = _same_order(x, row_major(_dyn_shape[1](n)))
     var tp = (
-        t.tile()
-        .ptr.unsafe_mut_cast[False]()
-        .unsafe_origin_cast[ImmutAnyOrigin]()
+        t.tile().ptr.unsafe_mut_cast[False]().unsafe_origin_cast[ImmAnyOrigin]()
     )
     var xp = xd.tile()
     var basis_count = t.size() - k - 1
     comptime if gpu:
         if x.on_host():
             _notice[gpu]("make_interp_spline")
-            var cpu = DeviceContext(api="cpu")
+            var cpu = DeviceContext.cpu()
             return rebind_var[BSpline[dtype, gpu]](
                 _make_interp_spline[dtype, n, k, False](
                     Static[dtype, n](x.to_host(), cpu),
@@ -566,7 +564,7 @@ def _make_interp_spline[
     else:
         if not x.on_host():
             _notice[gpu]("make_interp_spline")
-            var cpu = DeviceContext(api="cpu")
+            var cpu = DeviceContext.cpu()
             return rebind_var[BSpline[dtype, gpu]](
                 _make_interp_spline[dtype, n, k, False](
                     Static[dtype, n](x.to_host(), cpu),

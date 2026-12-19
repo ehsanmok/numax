@@ -156,7 +156,7 @@ def bench_spline_eval[
 
 
 def main() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     print("dtype =", dtype, " target = cpu")
 
     print()

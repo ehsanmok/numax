@@ -12,11 +12,11 @@ each carry their own copy.
 """
 
 from layout import Coord, TileTensor, coord_to_index_list
-from layout.tile_layout import row_major
+from layout.layout import row_major
 from layout.tile_tensor import DefaultEngine
 
 from ..core.tensorlike import TensorLike
-from max.algorithm.functional import elementwise
+from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
 from std.collections import Array
 from std.sys.info import align_of, size_of

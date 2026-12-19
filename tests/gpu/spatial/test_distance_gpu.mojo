@@ -15,7 +15,7 @@ comptime f32 = DType.float32
 
 def _points[
     m: Int
-](ctx: DeviceContext, seed: Float32) raises -> Static[f32, m, 5]:
+](ctx: DeviceContext.Optional, seed: Float32) raises -> Static[f32, m, 5]:
     var values = List[Scalar[f32]](capacity=m * 5)
     for i in range(m * 5):
         values.append(sin(Float32(i) * seed + 0.4))
@@ -29,7 +29,7 @@ def _close(got: List[Scalar[f32]], want: List[Scalar[f32]]) raises:
 
 def test_distances_on_the_device_match_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var metrics: List[StaticString] = [
         "euclidean",
         "sqeuclidean",

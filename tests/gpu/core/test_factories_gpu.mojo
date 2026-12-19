@@ -40,7 +40,7 @@ def _assert_close(
 
 def test_eye_identity_and_tri_fill_on_the_device() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var e = eye[7, f32](gpu)
     assert_false(e.on_host())
     _assert_close(e.to_host(), eye[7, f32](cpu).to_host(), 0)
@@ -54,7 +54,7 @@ def test_eye_identity_and_tri_fill_on_the_device() raises:
 
 def test_the_ranges_fill_on_the_device() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var l = linspace[101, f32](-2.0, 3.0, ctx=gpu)
     assert_false(l.on_host())
     _assert_close(

@@ -51,7 +51,7 @@ comptime dtype = DType.float32
 
 
 def _tensor[n: Int](values: List[Float64]) raises -> Static[dtype, n]:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var elements = List[Scalar[dtype]](capacity=n)
     for i in range(n):
         elements.append(Scalar[dtype](values[i]))
@@ -59,7 +59,7 @@ def _tensor[n: Int](values: List[Float64]) raises -> Static[dtype, n]:
 
 
 def _bools[n: Int](values: List[Bool]) raises -> Static[DType.bool, n]:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var elements = List[Scalar[DType.bool]](capacity=n)
     for i in range(n):
         elements.append(values[i])
@@ -95,7 +95,7 @@ def test_ordering_comparisons_match_hand_computed_masks() raises:
 
 
 def test_comparisons_preserve_rank() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = Static[dtype, 2, 3](ctx)
     var b = Static[dtype, 2, 3](ctx)
     var mask = greater(a, b)
@@ -185,7 +185,7 @@ def test_nan_is_never_equal_to_itself() raises:
 def _matrix[
     rows: Int, cols: Int
 ](values: List[Float64]) raises -> Static[dtype, rows, cols]:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var elements = List[Scalar[dtype]](capacity=rows * cols)
     for i in range(rows * cols):
         elements.append(Scalar[dtype](values[i]))
@@ -346,7 +346,7 @@ def test_isclose_honors_tolerances_given_explicitly() raises:
 
 def test_a_dynamic_operand_gives_the_static_answer() raises:
     """Run-time extents take the same driver, so the mask is the same."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var left = List[Scalar[dtype]](capacity=6)
     var right = List[Scalar[dtype]](capacity=6)
     for i in range(6):
@@ -382,7 +382,7 @@ def test_above_the_threading_threshold_the_mask_is_the_same() raises:
     `elementwise[target="cpu"]` rather than the serial loop; a comparison
     stores `SIMD[DType.bool, w]` on that path too."""
     comptime n = 100003
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var left = List[Scalar[dtype]](capacity=n)
     var right = List[Scalar[dtype]](capacity=n)
     for i in range(n):

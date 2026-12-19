@@ -16,12 +16,12 @@ comptime f64 = DType.float64
 def _x() raises -> Static[f64, 12]:
     return Static[f64, 12](
         [2.1, 3.5, 2.1, 4.0, 5.2, 3.5, 3.5, 1.0, 6.3, 2.8, 4.4, 3.9],
-        DeviceContext(api="cpu"),
+        DeviceContext.cpu(),
     )
 
 
 def _pts() raises -> Static[f64, 5]:
-    return Static[f64, 5]([0.5, 2.0, 3.5, 5.0, 7.0], DeviceContext(api="cpu"))
+    return Static[f64, 5]([0.5, 2.0, 3.5, 5.0, 7.0], DeviceContext.cpu())
 
 
 def _close(got: List[Float64], want: List[Float64]) raises:

@@ -99,7 +99,7 @@ def test_linprog_gpu_matches_host() raises:
 
     var box = Bounds(0.0, 3.0)
     var device = linprog[gpu=True](c, a_ub, b_ub, a_eq, b_eq, box.copy())
-    var host_ctx = DeviceContext(api="cpu")
+    var host_ctx = DeviceContext.cpu()
     var ch = Static[f32, 5](c.to_host(), host_ctx)
     var auh = Static[f32, 7, 5](a_ub.to_host(), host_ctx)
     var buh = Static[f32, 7](b_ub.to_host(), host_ctx)

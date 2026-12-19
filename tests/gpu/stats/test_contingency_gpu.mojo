@@ -12,7 +12,7 @@ from numax.stats import chi2_contingency
 comptime f32 = DType.float32
 
 
-def _table(ctx: DeviceContext) raises -> Static[f32, 6, 5]:
+def _table(ctx: DeviceContext.Optional) raises -> Static[f32, 6, 5]:
     var values = List[Scalar[f32]](capacity=30)
     for i in range(30):
         values.append(Float32((i * 37) % 23 + 5))
@@ -21,7 +21,7 @@ def _table(ctx: DeviceContext) raises -> Static[f32, 6, 5]:
 
 def test_chi2_contingency_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = chi2_contingency[gpu=True](_table(gpu))
     assert_false(d.expected_freq.on_host())
     var h = chi2_contingency(_table(cpu))

@@ -58,11 +58,11 @@ from std.math import (
 
 from max.gpu.host import DeviceContext
 
-from layout.tile_layout import TensorLayout
+from layout.layout import TensorLayout
 
 from layout import Coord, coord_to_index_list
-from layout.tile_layout import row_major
-from max.algorithm.functional import elementwise
+from layout.layout import row_major
+from numax.core._drive import elementwise
 
 from ..core._drive import (
     _check_device,
@@ -74,7 +74,7 @@ from ..core.ops import (
     multiply as _tmultiply,
     subtract as _tsubtract,
 )
-from algorithm.rowwise_types import RowCoord
+from numax.core.rowwise import RowCoord
 from ..core.rowwise import reduce_all
 from ..core.sorting import _pack_device, _sort_device, argsort, take
 from ..core.tensorlike import TensorLike, dim, is_row_major
@@ -2002,15 +2002,15 @@ struct _Hypergeom(Copyable):
 
 
 def _search_up[
-    F: def(Int) raises capturing -> Float64
-](d: Float64, lo_in: Int, hi_in: Int) raises -> Int:
-    """SciPy's `_binary_search_for_binom_tst` for an ascending `F` on
-    `[lo, hi]`: the `i` with `F(i) <= d < F(i + 1)`."""
+    F: def(Int) raises -> Float64
+](f: F, d: Float64, lo_in: Int, hi_in: Int) raises -> Int:
+    """SciPy's `_binary_search_for_binom_tst` for an ascending `f` on
+    `[lo, hi]`: the `i` with `f(i) <= d < f(i + 1)`."""
     var lo = lo_in
     var hi = hi_in
     while lo < hi:
         var mid = lo + (hi - lo) // 2
-        var midval = F(mid)
+        var midval = f(mid)
         if midval < d:
             lo = mid + 1
         elif midval > d:
@@ -2018,7 +2018,7 @@ def _search_up[
         else:
             lo = mid
             hi = mid
-    return lo if F(lo) <= d else lo - 1
+    return lo if f(lo) <= d else lo - 1
 
 
 def fisher_exact[
@@ -2090,22 +2090,20 @@ def fisher_exact[
             if law.pmf(n) > pexact * gamma:
                 return TestResult(odds, min(plower, 1.0), 0.0)
 
-            @__parameter
-            def neg(x: Int) raises -> Float64:
+            def neg(x: Int) raises {imm law} -> Float64:
                 return -law.pmf(x)
 
-            var guess = _search_up[neg](-pexact * gamma, mode, n)
+            var guess = _search_up(neg, -pexact * gamma, mode, n)
             pvalue = plower + law.sf(guess)
         else:
             var pupper = law.sf(a - 1)
             if law.pmf(0) > pexact * gamma:
                 return TestResult(odds, min(pupper, 1.0), 0.0)
 
-            @__parameter
-            def pos(x: Int) raises -> Float64:
+            def pos(x: Int) raises {imm law} -> Float64:
                 return law.pmf(x)
 
-            var guess = _search_up[pos](pexact * gamma, 0, mode)
+            var guess = _search_up(pos, pexact * gamma, 0, mode)
             pvalue = pupper + law.cdf(guess)
     return TestResult(odds, min(pvalue, 1.0), 0.0)
 
@@ -2177,20 +2175,18 @@ def binomtest(
         var pn = p * Float64(n)
         if Float64(k) < pn:
 
-            @__parameter
-            def neg(x: Int) raises -> Float64:
+            def neg(x: Int) raises {var n, var p} -> Float64:
                 return -_binom_pmf(x, n, p)
 
-            var ix = _search_up[neg](-d * rerr, Int(_ceil(pn)), n)
+            var ix = _search_up(neg, -d * rerr, Int(_ceil(pn)), n)
             var y = n - ix + (1 if d * rerr == _binom_pmf(ix, n, p) else 0)
             pvalue = _binom_cdf(k, n, p) + _binom_sf(n - y, n, p)
         else:
 
-            @__parameter
-            def pos(x: Int) raises -> Float64:
+            def pos(x: Int) raises {var n, var p} -> Float64:
                 return _binom_pmf(x, n, p)
 
-            var ix = _search_up[pos](d * rerr, 0, Int(_floor(pn)))
+            var ix = _search_up(pos, d * rerr, 0, Int(_floor(pn)))
             var y = ix + 1
             pvalue = _binom_cdf(y - 1, n, p) + _binom_sf(k - 1, n, p)
         pvalue = min(1.0, pvalue)

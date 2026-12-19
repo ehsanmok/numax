@@ -19,7 +19,7 @@ comptime f32 = DType.float32
 comptime n = 2048
 
 
-def _signal(ctx: DeviceContext) raises -> Static[f32, n]:
+def _signal(ctx: DeviceContext.Optional) raises -> Static[f32, n]:
     var values = List[Scalar[f32]](capacity=n)
     for i in range(n):
         var t = Float64(i)
@@ -29,7 +29,7 @@ def _signal(ctx: DeviceContext) raises -> Static[f32, n]:
 
 def test_sosfiltfilt_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = sosfiltfilt[gpu=True](
         butter[f32, 6, output=OUTPUT_SOS](0.2, ctx=gpu), _signal(gpu)
     )
@@ -44,7 +44,7 @@ def test_sosfiltfilt_on_the_device_matches_the_host() raises:
 
 def test_sosfreqz_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = sosfreqz[worN=256, gpu=True](
         butter[f32, 6, output=OUTPUT_SOS](0.2, ctx=gpu)
     )

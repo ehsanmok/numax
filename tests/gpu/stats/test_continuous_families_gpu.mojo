@@ -36,7 +36,7 @@ def _close(got: List[Float32], want: List[Float32]) raises:
 
 def test_cdf_and_ppf_on_the_device_match_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var xg = linspace[n, f32](0.1, 6.0, ctx=gpu)
     var xc = linspace[n, f32](0.1, 6.0, ctx=cpu)
     var pg = linspace[n, f32](0.01, 0.99, ctx=gpu)

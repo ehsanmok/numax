@@ -67,7 +67,7 @@ def entry(p: Int, j: Int) -> Float64:
     return Float64(h) / 100003.0 - 0.5
 
 
-def problems(ctx: DeviceContext) raises -> Problems:
+def problems(ctx: DeviceContext.Optional) raises -> Problems:
     """The batch, packed `(k_in, batch)`: `A = M M^T + 4 I` row-major in
     rows `0..15`, then `b` in rows `16..19`."""
     var values = List[Scalar[dtype]](length=k_in * batch, fill=0)
@@ -203,7 +203,7 @@ def worst_slope_gap(a: Problems, slopes: Solutions) raises -> Float64:
 
 def main() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     print(batch, "SPD 4x4 systems, on", gpu.api(), "and on the CPU")
 
     var host_a = problems(cpu)

@@ -14,7 +14,7 @@ comptime f32 = DType.float32
 comptime n = 2000
 
 
-def _x(ctx: DeviceContext) raises -> Static[f32, n]:
+def _x(ctx: DeviceContext.Optional) raises -> Static[f32, n]:
     var values = List[Scalar[f32]](capacity=n)
     for i in range(n):
         values.append(Float32(sin(0.7 * Float64(i)) * 2 + 0.001 * Float64(i)))
@@ -23,7 +23,7 @@ def _x(ctx: DeviceContext) raises -> Static[f32, n]:
 
 def test_normality_tests_on_the_device_match_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = normaltest[gpu=True](_x(gpu))
     var h = normaltest(_x(cpu))
     assert_almost_equal(d.statistic, h.statistic, rtol=1e-3)

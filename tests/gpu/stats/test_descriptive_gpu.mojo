@@ -17,14 +17,14 @@ comptime f32 = DType.float32
 comptime n = 2048
 
 
-def _positive(ctx: DeviceContext) raises -> Static[f32, n]:
+def _positive(ctx: DeviceContext.Optional) raises -> Static[f32, n]:
     var values = List[Scalar[f32]](capacity=n)
     for i in range(n):
         values.append(Float32((i * 7919) % 101) * 0.05 + 0.25)
     return Static[f32, n](values^, ctx)
 
 
-def _skewed(ctx: DeviceContext) raises -> Static[f32, n]:
+def _skewed(ctx: DeviceContext.Optional) raises -> Static[f32, n]:
     var values = List[Scalar[f32]](capacity=n)
     for i in range(n):
         var u = Float32((i * 7919) % 101) / 101.0
@@ -34,7 +34,7 @@ def _skewed(ctx: DeviceContext) raises -> Static[f32, n]:
 
 def test_the_moment_statistics_on_the_device_match_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     assert_almost_equal(
         skew[gpu=True](_skewed(gpu)), skew(_skewed(cpu)), rtol=1e-3
     )
@@ -67,7 +67,7 @@ def test_the_moment_statistics_on_the_device_match_the_host() raises:
 
 def test_the_means_and_entropies_on_the_device_match_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     assert_almost_equal(
         gmean[gpu=True](_positive(gpu)), gmean(_positive(cpu)), rtol=1e-4
     )

@@ -24,7 +24,7 @@ comptime f32 = DType.float32
 def _rot[
     n: Int
 ](
-    ctx: DeviceContext, seed: Float32, shift: Float32, scale: Float32
+    ctx: DeviceContext.Optional, seed: Float32, shift: Float32, scale: Float32
 ) raises -> Static[f32, n, n]:
     var values = List[Scalar[f32]](capacity=n * n)
     for i in range(n):
@@ -37,7 +37,9 @@ def _rot[
     return Static[f32, n, n](values^, ctx)
 
 
-def _rhs[n: Int, m: Int](ctx: DeviceContext) raises -> Static[f32, n, m]:
+def _rhs[
+    n: Int, m: Int
+](ctx: DeviceContext.Optional) raises -> Static[f32, n, m]:
     var values = List[Scalar[f32]](capacity=n * m)
     for i in range(n * m):
         values.append(sin(Float32(i) * 0.9))
@@ -57,7 +59,7 @@ def _close(
 
 def test_solvers_on_the_device_match_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     # One size throughout: each distinct size instantiates the device
     # `schur` again, and that is most of this file's compile time.
     var dx = solve_sylvester[gpu=True](
@@ -103,7 +105,7 @@ def test_care_on_the_device_matches_the_host() raises:
     """The sign iteration's LUs, products and closing QR on the device:
     the same `X` as the host, to `float32` rounding."""
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var dx = solve_continuous_are[gpu=True](
         _rot[10](gpu, 0.9, 0.5, 1.0),
         _rot[10](gpu, 0.4, 2.0, 0.5),

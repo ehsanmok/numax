@@ -46,7 +46,7 @@ comptime dtype = DType.float32
 
 
 def _fixed_array() raises -> Static[dtype, 6]:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var vals = [3.0, 1.0, 9.0, 2.0, 7.0, 2.0]
     var values = List[Scalar[dtype]](capacity=6)
     for i in range(6):
@@ -59,28 +59,28 @@ def test_sum_matches_hand_computed_total() raises:
     monoid, which reassociates, so only the value is pinned and not the
     rounding. These six values are exactly representable, so the tolerance
     is not doing any work here -- it is stating the contract."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var xs = _fixed_array()
     assert_almost_equal(sum(xs), Scalar[dtype](24), atol=1e-5)
 
 
 def test_prod_matches_hand_computed_product() raises:
     """Reassociated for `sum`'s reason, through `ReduceProduct`."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var xs = _fixed_array()
     assert_almost_equal(prod(xs), Scalar[dtype](756), atol=1e-3)
 
 
 def test_min_returns_the_smallest_element() raises:
     """Exact: an extremum is the same value whatever order it folds in."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var xs = _fixed_array()
     assert_equal(min(xs), Scalar[dtype](1))
 
 
 def test_max_returns_the_largest_element() raises:
     """Exact, for `min`'s reason."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var xs = _fixed_array()
     assert_equal(max(xs), Scalar[dtype](9))
 
@@ -90,7 +90,7 @@ def test_the_reductions_agree_with_a_host_walk_on_a_longer_vector() raises:
     sums are not exactly representable. The monoid's total is within a
     float32 rounding of the left-to-right one, not equal to it."""
     comptime n = 1000
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var values = List[Scalar[dtype]](capacity=n)
     for i in range(n):
         values.append(Scalar[dtype](sin(Float64(i) * 0.37)) + Scalar[dtype](3))
@@ -115,20 +115,20 @@ def test_the_reductions_agree_with_a_host_walk_on_a_longer_vector() raises:
 
 
 def test_mean_matches_hand_computed_average() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var xs = _fixed_array()
     assert_almost_equal(mean(xs), Scalar[dtype](4))
 
 
 def test_median_of_an_even_count_averages_the_two_middle_values() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     # sorted: [1, 2, 2, 3, 7, 9] -> middle two are 2 and 3
     var xs = _fixed_array()
     assert_almost_equal(median(xs), Scalar[dtype](2.5))
 
 
 def test_median_of_an_odd_count_returns_the_middle_value() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var xs = full[dtype, 5](0, ctx=ctx)
     var v = xs.tile()
     var vals = [5.0, 1.0, 3.0, 2.0, 4.0]
@@ -138,14 +138,14 @@ def test_median_of_an_odd_count_returns_the_middle_value() raises:
 
 
 def test_mode_returns_the_most_frequent_value() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     # sorted: [1, 2, 2, 3, 7, 9] -> 2 appears twice, everything else once
     var xs = _fixed_array()
     assert_almost_equal(mode(xs), Scalar[dtype](2))
 
 
 def test_mode_returns_the_smallest_among_tied_values() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var xs = full[dtype, 4](0, ctx=ctx)
     var v = xs.tile()
     var vals = [5.0, 5.0, 1.0, 1.0]
@@ -155,19 +155,19 @@ def test_mode_returns_the_smallest_among_tied_values() raises:
 
 
 def test_argmax_returns_the_index_of_the_largest_element() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var xs = _fixed_array()
     assert_equal(argmax(xs), 2)
 
 
 def test_argmin_returns_the_index_of_the_smallest_element() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var xs = _fixed_array()
     assert_equal(argmin(xs), 1)
 
 
 def test_cumprod_matches_the_running_product() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var xs = _fixed_array()
     var cp = cumprod(xs)
     var expected = [3.0, 3.0, 27.0, 54.0, 378.0, 756.0]
@@ -184,32 +184,32 @@ def _fixed_list[T: FloatLike]() -> List[T]:
 
 
 def test_floatlike_mean_matches_hand_computed_average() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var lst = _fixed_list[Plain[dtype]]()
     assert_almost_equal(mean(lst).v, Scalar[dtype](4))
 
 
 def test_floatlike_variance_defaults_to_population_variance() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     # deviations from mean=4: -1,-3,5,-2,3,-2 -> squares sum to 52, /6
     var lst = _fixed_list[Plain[dtype]]()
     assert_almost_equal(variance(lst).v, Scalar[dtype](52.0 / 6.0))
 
 
 def test_floatlike_variance_honors_ddof() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var lst = _fixed_list[Plain[dtype]]()
     assert_almost_equal(variance(lst, ddof=1).v, Scalar[dtype](52.0 / 5.0))
 
 
 def test_floatlike_stddev_is_the_sqrt_of_variance() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var lst = _fixed_list[Plain[dtype]]()
     assert_almost_equal(stddev(lst).v, Scalar[dtype]((52.0 / 6.0) ** 0.5))
 
 
 def test_floatlike_cumsum_matches_the_running_sum() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var lst = _fixed_list[Plain[dtype]]()
     var cs = cumsum(lst)
     var expected = [3.0, 4.0, 13.0, 15.0, 22.0, 24.0]
@@ -218,7 +218,7 @@ def test_floatlike_cumsum_matches_the_running_sum() raises:
 
 
 def test_compensated_variance_beats_plain_on_a_long_summation() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     # Each value is near 1.0 and stored almost exactly in float32, but
     # summing half a million drives the accumulator to where a
     # single-precision `+=` discards real bits of each new term. Against a
@@ -275,7 +275,7 @@ def test_tensor_variance_recovers_a_small_spread_under_a_large_mean() raises:
     outrun the mantissa for the shortcut to fail.
     """
     comptime n = 8
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var xs = full[dtype, n](0, ctx=ctx)
     var v = xs.tile()
     for i in range(n):
@@ -287,7 +287,7 @@ def test_tensor_variance_recovers_a_small_spread_under_a_large_mean() raises:
 
 def test_tensor_variance_honors_ddof() raises:
     """`ddof=1` divides by `n - 1`, matching `numpy.var(a, ddof=1)`."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var xs = _fixed_array()
     # [1, 2, 2, 3, 7, 9], mean 4, sum of squared deviations 52
     assert_almost_equal(variance(xs), Scalar[dtype](52.0 / 6.0))
@@ -303,7 +303,7 @@ def test_variance_axis_agrees_with_the_separate_entry_points() raises:
     """
     comptime rows = 3
     comptime cols = 4
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var xs = full[dtype, rows, cols](0, ctx=ctx)
     var v = xs.tile()
     for r in range(rows):
@@ -335,7 +335,7 @@ def test_mean_reduces_the_first_axis() raises:
     emits one value where it should emit a tile."""
     comptime rows = 4
     comptime cols = 3
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var xs = full[dtype, rows, cols](0, ctx=ctx)
     var v = xs.tile()
     for r in range(rows):

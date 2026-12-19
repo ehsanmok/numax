@@ -23,7 +23,7 @@ comptime f32 = DType.float32
 comptime n = 257
 
 
-def _tied(ctx: DeviceContext) raises -> Static[f32, n]:
+def _tied(ctx: DeviceContext.Optional) raises -> Static[f32, n]:
     """Values from a set of eleven, so every value repeats about two dozen
     times, in scrambled order."""
     var values = List[Scalar[f32]](capacity=n)
@@ -32,7 +32,7 @@ def _tied(ctx: DeviceContext) raises -> Static[f32, n]:
     return Static[f32, n](values^, ctx)
 
 
-def _other(ctx: DeviceContext) raises -> Static[f32, n]:
+def _other(ctx: DeviceContext.Optional) raises -> Static[f32, n]:
     var values = List[Scalar[f32]](capacity=n)
     for i in range(n):
         values.append(Float32(i % 17) + Float32(sin(Float64(i))))
@@ -41,7 +41,7 @@ def _other(ctx: DeviceContext) raises -> Static[f32, n]:
 
 def _check(method: StaticString) raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = rankdata[gpu=True](_tied(gpu), method)
     assert_false(d.on_host())
     var got = d.to_host()
@@ -60,7 +60,7 @@ def test_rankdata_on_the_device_matches_the_host() raises:
 
 def test_spearmanr_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = spearmanr[gpu=True](_tied(gpu), _other(gpu))
     var h = spearmanr(_tied(cpu), _other(cpu))
     assert_almost_equal(d.statistic, h.statistic, rtol=1e-4)

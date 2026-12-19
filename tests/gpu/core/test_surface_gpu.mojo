@@ -20,7 +20,7 @@ comptime f32 = DType.float32
 comptime n = 4096
 
 
-def _wave(ctx: DeviceContext) raises -> Static[f32, n]:
+def _wave(ctx: DeviceContext.Optional) raises -> Static[f32, n]:
     """`sin`-free but non-monotone data: a ramp folded at `n // 3`."""
     var values = List[Scalar[f32]](capacity=n)
     for i in range(n):
@@ -37,7 +37,7 @@ def _assert_close(got: List[Scalar[f32]], want: List[Scalar[f32]]) raises:
 
 def test_exp_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     _assert_close(
         exp[gpu=True](_wave(gpu)).to_host(), exp(_wave(cpu)).to_host()
     )
@@ -45,7 +45,7 @@ def test_exp_on_the_device_matches_the_host() raises:
 
 def test_add_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     _assert_close(
         add[gpu=True](_wave(gpu), _wave(gpu)).to_host(),
         add(_wave(cpu), _wave(cpu)).to_host(),
@@ -54,7 +54,7 @@ def test_add_on_the_device_matches_the_host() raises:
 
 def test_sum_and_argmax_on_the_device_match_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = tensor_sum[gpu=True](_wave(gpu))
     var h = tensor_sum(_wave(cpu))
     assert_almost_equal(d, h, atol=1e-2)

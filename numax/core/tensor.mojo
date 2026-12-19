@@ -24,7 +24,7 @@ MAX kernel already takes.
 `numax` -- `Static[dtype, *dims]` and `Dynamic[dtype, rank]` are its
 compile-time- and run-time-shaped spellings -- and it works on either kind of device because its storage
 is a MAX `DeviceBuffer` obtained from a `DeviceContext`: pass
-`DeviceContext(api="cpu")` and the buffer is host memory, pass
+`DeviceContext.cpu()` and the buffer is host memory, pass
 `DeviceContext()` and it is device memory. Nothing else about the type
 changes between the two, and `.tile()` hands back the same
 `TileTensor[dtype, LayoutType, origin_of(self)]` either way -- a tile that
@@ -161,15 +161,14 @@ from std.collections import Array
 
 from max.gpu.host import DeviceBuffer, DeviceContext
 from std.sys import has_accelerator
-from max.gpu.host.device_context import DeviceTypeEncoder
-from std.builtin.device_passable import DevicePassable
+from std.builtin.device_passable import DevicePassable, DeviceTypeEncoder
 from std.memory import MutOpaquePointer
 from layout import Coord, TileTensor, coord_to_index_list
 from layout.coord import DynamicCoord
-from layout.tile_layout import Layout, row_major, TensorLayout
-from linalg.matmul import matmul as _max_matmul
+from layout.layout import Layout, row_major, TensorLayout
+from ._drive import _max_matmul
 from linalg.matrix_band_part import matrix_band_part as _max_band_part
-from max.algorithm.functional import elementwise
+from ._drive import elementwise
 from linalg.transpose import transpose as _max_transpose
 from nn.repeat_interleave import repeat_interleave as _nn_repeat
 from nn.tile import tile as _nn_tile
@@ -326,6 +325,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
 
     var _buffer: DeviceBuffer[Self.dtype]
     var _layout: Self.LayoutType
+    var _ctx: DeviceContext.Unknown
     var host_addressable: Bool
     """Whether this tensor's storage can be read through a plain host
     pointer -- true on a CPU context, false on a discrete GPU.
@@ -359,7 +359,9 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
             row_major(Coord[*Self.LayoutType._shape_types]())
         )
 
-    def __init__(out self, ctx: Optional[DeviceContext] = None) raises:
+    def __init__(
+        out self, ctx: DeviceContext.Optional = DeviceContext.NoneValue
+    ) raises:
         """A zero-filled tensor at a compile-time shape, on `ctx`'s device or
         the host. See the layout-taking form below.
 
@@ -375,7 +377,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
     def __init__(
         out self,
         var values: List[Scalar[Self.dtype]],
-        ctx: Optional[DeviceContext] = None,
+        ctx: DeviceContext.Optional = DeviceContext.NoneValue,
     ) raises:
         """A tensor holding `values`, row-major, at a compile-time shape, on
         `ctx`'s device or the host: `Static[f32, 3]([1.0, 2.0, 3.0], gpu)`.
@@ -392,7 +394,9 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
         self = Self(Self._static_layout(), values^, ctx)
 
     def __init__(
-        out self, layout: Self.LayoutType, ctx: Optional[DeviceContext] = None
+        out self,
+        layout: Self.LayoutType,
+        ctx: DeviceContext.Optional = DeviceContext.NoneValue,
     ) raises:
         """A zero-filled tensor with the given layout, on `ctx`'s device or
         the host.
@@ -431,8 +435,9 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
         Raises:
             If allocating or zeroing the buffer on the device fails.
         """
-        var device = ctx.value() if ctx else DeviceContext(api="cpu")
+        var device = _context(ctx)
         self._layout = layout
+        self._ctx = device
         self._buffer = device.enqueue_create_buffer[Self.dtype](layout.size())
         self.host_addressable = device.api() == "cpu"
         device.enqueue_memset(self._buffer, Scalar[Self.dtype](0))
@@ -467,10 +472,12 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
         Unlike the zeroing constructor this works at `DType.bool`, which
         `enqueue_memset` cannot compile for. Nothing relies on that yet.
         """
+        var device = rebind_var[DeviceContext.Unknown](ctx)
         return Self(
-            ctx.enqueue_create_buffer[Self.dtype](layout.size()),
+            device.enqueue_create_buffer[Self.dtype](layout.size()),
             layout,
-            ctx.api() == "cpu",
+            device,
+            device.api() == "cpu",
         )
 
     @staticmethod
@@ -482,7 +489,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
         out self,
         layout: Self.LayoutType,
         var values: List[Scalar[Self.dtype]],
-        ctx: Optional[DeviceContext] = None,
+        ctx: DeviceContext.Optional = DeviceContext.NoneValue,
     ) raises:
         """A tensor holding `values`, row-major, on `ctx`'s device or the
         host.
@@ -510,8 +517,9 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
                 layout.size(),
                 " elements",
             )
-        var device = ctx.value() if ctx else DeviceContext(api="cpu")
+        var device = _context(ctx)
         self._layout = layout
+        self._ctx = device
         self._buffer = device.enqueue_create_buffer[Self.dtype](layout.size())
         self.host_addressable = device.api() == "cpu"
         with self._buffer.map_to_host() as host:
@@ -522,6 +530,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
         out self,
         var buffer: DeviceBuffer[Self.dtype],
         layout: Self.LayoutType,
+        ctx: DeviceContext.Unknown,
         host_addressable: Bool,
     ):
         """Take ownership of an existing buffer and describe it with
@@ -540,14 +549,16 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
             buffer: The buffer to adopt; shared by reference, not copied.
             layout: The layout describing the buffer's elements; unchecked
                 against its size.
+            ctx: The device context that owns `buffer`.
             host_addressable: Whether the buffer can be read through a plain
                 host pointer.
         """
         self._buffer = buffer^
         self._layout = layout
+        self._ctx = ctx
         self.host_addressable = host_addressable
 
-    def context(self) raises -> DeviceContext:
+    def context(self) raises -> DeviceContext.Unknown:
         """The device this tensor's storage lives on.
 
         What the derived manipulations use to allocate their result next to
@@ -559,7 +570,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
         Raises:
             If the buffer's context cannot be retrieved.
         """
-        return self._buffer.context()
+        return self._ctx
 
     def on_host(self) -> Bool:
         """`host_addressable`, as the `TensorLike` method.
@@ -700,7 +711,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
     @staticmethod
     def from_tile(
         v: TileTensor[Self.dtype, Self.LayoutType, _],
-        ctx: Optional[DeviceContext] = None,
+        ctx: DeviceContext.Optional = DeviceContext.NoneValue,
     ) raises -> Self:
         """A new owning tensor holding a **copy** of `v`'s elements.
 
@@ -773,6 +784,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
         return Dynamic[Self.dtype, Self.rank](
             self._buffer,
             row_major(_dyn_shape_from[Self.rank](extents)),
+            self._ctx,
             self.host_addressable,
         )
 
@@ -816,6 +828,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
         return Static[Self.dtype, *dims](
             self._buffer,
             rebind[_LayoutOf[*dims]](row_major[*dims]()),
+            self._ctx,
             self.host_addressable,
         )
 
@@ -2523,21 +2536,25 @@ parameter list holding only a rank cannot be told apart at a call site.
 """
 
 
-def _context(ctx: Optional[DeviceContext]) raises -> DeviceContext:
+def _context(ctx: DeviceContext.Optional) raises -> DeviceContext.Unknown:
     """The device a factory should allocate on: the caller's, or the host.
 
     Every factory below takes `ctx` last and optional, so `zeros[f32, 2,
     3]()` lands on the CPU and `zeros[f32, 2, 3](gpu)` lands on `gpu`, as
     `Tensor`'s own constructors do. It cannot be an ordinary default
-    argument because `DeviceContext(api="cpu")`
+    argument because `DeviceContext.cpu()`
     raises, and a raising expression is not admissible in that position.
     """
-    return ctx.value() if ctx else DeviceContext(api="cpu")
+    return rebind_var[DeviceContext.Unknown](
+        ctx.value()
+    ) if ctx else rebind_var[DeviceContext.Unknown](DeviceContext.cpu())
 
 
 def zeros[
     dtype: DType, *dims: Int
-](ctx: Optional[DeviceContext] = None) raises -> Static[dtype, *dims]:
+](ctx: DeviceContext.Optional = DeviceContext.NoneValue) raises -> Static[
+    dtype, *dims
+]:
     """A new tensor of the given compile-time shape on `ctx`'s device,
     filled with `0`.
 
@@ -2559,9 +2576,9 @@ def zeros[
 
 def zeros_dyn[
     dtype: DType, rank: Int
-](*extents: Int, ctx: Optional[DeviceContext] = None) raises -> Dynamic[
-    dtype, rank
-]:
+](
+    *extents: Int, ctx: DeviceContext.Optional = DeviceContext.NoneValue
+) raises -> Dynamic[dtype, rank]:
     """A new zero-filled tensor of rank `rank` whose extents are `extents`.
 
     The run-time-shaped sibling of `zeros`: `zeros_dyn[f32, 2](rows, cols)`
@@ -2589,7 +2606,8 @@ def zeros_dyn[
 def asarray[
     dtype: DType
 ](
-    var values: List[Scalar[dtype]], ctx: Optional[DeviceContext] = None
+    var values: List[Scalar[dtype]],
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises -> Dynamic[dtype, 1]:
     """A rank-1 tensor holding `values`, as long as `values` is.
 
@@ -2659,7 +2677,7 @@ def _same_order[
         # Not at `float64`, which Metal cannot compile and numax cannot ask
         # about without naming an architecture; there it raises as before.
         comptime if has_accelerator() and T.dtype != DType.float64:
-            var src = a.tile().ptr.unsafe_origin_cast[ImmutAnyOrigin]()
+            var src = a.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
             var dst = result._buffer.unsafe_ptr()
             var total = a.size()
 
@@ -2771,11 +2789,11 @@ def _join2[
     if total == 0:
         return result^
     var joined = a_len + b_len
-    var ap = a.tile().ptr.unsafe_origin_cast[ImmutAnyOrigin]()
+    var ap = a.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
     var bp = (
         b.tile()
         .ptr.unsafe_bitcast[Scalar[A.dtype]]()
-        .unsafe_origin_cast[ImmutAnyOrigin]()
+        .unsafe_origin_cast[ImmAnyOrigin]()
     )
     var dst = _flat_out(result)
 
@@ -2875,7 +2893,7 @@ def _broadcast_gather[
     )
     if total == 0:
         return result^
-    var sp = a.tile().ptr.unsafe_origin_cast[ImmutAnyOrigin]()
+    var sp = a.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
     var dst = _flat_out(result)
 
     @always_inline
@@ -2995,7 +3013,9 @@ def _scan_device[
 
 def ones[
     dtype: DType, *dims: Int
-](ctx: Optional[DeviceContext] = None) raises -> Static[dtype, *dims]:
+](ctx: DeviceContext.Optional = DeviceContext.NoneValue) raises -> Static[
+    dtype, *dims
+]:
     """A new tensor of the given compile-time shape on `ctx`'s device,
     filled with `1`.
 
@@ -3017,9 +3037,9 @@ def ones[
 
 def ones_dyn[
     dtype: DType, rank: Int
-](*extents: Int, ctx: Optional[DeviceContext] = None) raises -> Dynamic[
-    dtype, rank
-]:
+](
+    *extents: Int, ctx: DeviceContext.Optional = DeviceContext.NoneValue
+) raises -> Dynamic[dtype, rank]:
     """A new one-filled tensor sized by `extents`; see `zeros_dyn`.
 
     Parameters:
@@ -3061,7 +3081,8 @@ def _filled[
 def full[
     dtype: DType, *dims: Int
 ](
-    fill_value: Scalar[dtype], ctx: Optional[DeviceContext] = None
+    fill_value: Scalar[dtype],
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises -> Static[dtype, *dims]:
     """A new tensor of the given compile-time shape on `ctx`'s device,
     filled with `fill_value`.
@@ -3088,7 +3109,7 @@ def full_dyn[
 ](
     fill_value: Scalar[dtype],
     *extents: Int,
-    ctx: Optional[DeviceContext] = None,
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises -> Dynamic[dtype, rank]:
     """A new `fill_value`-filled tensor sized by `extents`; see `zeros_dyn`.
 
@@ -3113,7 +3134,9 @@ def full_dyn[
 
 def empty[
     dtype: DType, *dims: Int
-](ctx: Optional[DeviceContext] = None) raises -> Static[dtype, *dims]:
+](ctx: DeviceContext.Optional = DeviceContext.NoneValue) raises -> Static[
+    dtype, *dims
+]:
     """A new tensor of the given compile-time shape, its contents unspecified.
 
     Unlike NumPy's `empty`, this zero-initializes rather than truly leaving
@@ -3140,9 +3163,9 @@ def empty[
 
 def empty_dyn[
     dtype: DType, rank: Int
-](*extents: Int, ctx: Optional[DeviceContext] = None) raises -> Dynamic[
-    dtype, rank
-]:
+](
+    *extents: Int, ctx: DeviceContext.Optional = DeviceContext.NoneValue
+) raises -> Dynamic[dtype, rank]:
     """A new tensor sized by `extents`; see `empty` for why this
     zero-initializes rather than leaving memory uninitialized.
 
@@ -3165,7 +3188,9 @@ def empty_dyn[
 
 def eye[
     n: Int, dtype: DType = DType.float64
-](ctx: Optional[DeviceContext] = None) raises -> Static[dtype, n, n]:
+](ctx: DeviceContext.Optional = DeviceContext.NoneValue) raises -> Static[
+    dtype, n, n
+]:
     """The `n`x`n` identity matrix.
 
     Parameters:
@@ -3271,7 +3296,7 @@ def linspace[
 ](
     start: Float64,
     stop: Float64,
-    ctx: Optional[DeviceContext] = None,
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises -> Static[dtype, num]:
     """`num` evenly spaced values from `start` to `stop`, inclusive of both.
 
@@ -3328,7 +3353,7 @@ def logspace[
     start: Float64,
     stop: Float64,
     base: Float64 = 10,
-    ctx: Optional[DeviceContext] = None,
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises -> Static[dtype, num]:
     """`num` values evenly spaced on a log scale: `base**x` for `x` in
     `linspace(start, stop, num)`. Matches `numpy.logspace`'s defaults.
@@ -3379,7 +3404,7 @@ def arange_n[
 ](
     start: Float64 = 0,
     step: Float64 = 1,
-    ctx: Optional[DeviceContext] = None,
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises -> Static[dtype, num]:
     """`num` values starting at `start`, spaced by `step`.
 
@@ -3426,7 +3451,7 @@ def arange[
     start: Float64,
     stop: Float64,
     step: Float64 = 1,
-    ctx: Optional[DeviceContext] = None,
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises -> Dynamic[dtype, 1]:
     """Values from `start` up to but not including `stop`, spaced by
     `step`. `numpy.arange(start, stop, step)`.
@@ -3476,9 +3501,9 @@ def arange[
 
 def arange[
     dtype: DType = DType.float64
-](stop: Float64, ctx: Optional[DeviceContext] = None) raises -> Dynamic[
-    dtype, 1
-]:
+](
+    stop: Float64, ctx: DeviceContext.Optional = DeviceContext.NoneValue
+) raises -> Dynamic[dtype, 1]:
     """`0, 1, ..., ceil(stop) - 1`. `numpy.arange(stop)`; see the
     three-argument form.
 
@@ -5078,7 +5103,7 @@ def geomspace[
 ](
     start: Float64,
     stop: Float64,
-    ctx: Optional[DeviceContext] = None,
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises -> Static[dtype, num] where dtype.is_floating_point():
     """`num` values spaced evenly on a geometric progression, endpoints
     included. `numpy.geomspace`.
@@ -5117,7 +5142,9 @@ def geomspace[
 
 def identity[
     n: Int, dtype: DType = DType.float64
-](ctx: Optional[DeviceContext] = None) raises -> Static[dtype, n, n]:
+](ctx: DeviceContext.Optional = DeviceContext.NoneValue) raises -> Static[
+    dtype, n, n
+]:
     """The `n`x`n` identity matrix. `numpy.identity`.
 
     Same result as `eye`; both names exist in NumPy and a caller reaching
@@ -5307,7 +5334,9 @@ def diagflat[
 
 def tri[
     dtype: DType, n: Int
-](ctx: Optional[DeviceContext] = None) raises -> Static[dtype, n, n]:
+](ctx: DeviceContext.Optional = DeviceContext.NoneValue) raises -> Static[
+    dtype, n, n
+]:
     """An `n`x`n` matrix of ones at and below the diagonal. `numpy.tri`.
 
     Parameters:
@@ -5369,7 +5398,7 @@ def _band_part[
     comptime cols = dim[T, 1]
     var ctx = a.context()
     var result = Static[T.dtype, rows, cols](ctx)
-    var counts = DeviceContext(api="cpu")
+    var counts = DeviceContext.cpu()
     var num_lower = Static[DType.int64, 1]([Scalar[DType.int64](lower)], counts)
     var num_upper = Static[DType.int64, 1]([Scalar[DType.int64](upper)], counts)
     var exclude = Static[DType.int64, 1](counts)
@@ -5379,15 +5408,26 @@ def _band_part[
     def read[width: Int](idx: Coord) {var src} -> SIMD[T.dtype, width]:
         return src.load[width](Coord(idx[0], idx[1]))
 
-    _max_band_part[simd_width=1, target="gpu" if gpu else "cpu"](
-        read,
-        IndexList[2](rows, cols),
-        num_lower.tile(),
-        num_upper.tile(),
-        exclude.tile(),
-        dst,
-        ctx,
-    )
+    comptime if gpu:
+        _max_band_part[rank=2, simd_width=1](
+            read,
+            Coord(rows, cols),
+            num_lower.tile(),
+            num_upper.tile(),
+            exclude.tile(),
+            dst,
+            rebind_var[DeviceContext[]](ctx),
+        )
+    else:
+        _max_band_part[rank=2, simd_width=1](
+            read,
+            Coord(rows, cols),
+            num_lower.tile(),
+            num_upper.tile(),
+            exclude.tile(),
+            dst,
+            rebind_var[DeviceContext.CPU](ctx),
+        )
     ctx.synchronize()
     return result^
 
@@ -5505,12 +5545,12 @@ def _pad_into[
         var ctx = src.context()
         _max_pad_constant_gpu(
             dst._buffer.unsafe_ptr(),
-            dst_shape,
-            src.tile().ptr.unsafe_origin_cast[MutAnyOrigin](),
-            src_shape,
+            Coord(dst_shape),
+            src.tile().ptr.unsafe_origin_cast[ImmAnyOrigin](),
+            Coord(src_shape),
             pads._storage,
             constant,
-            ctx,
+            rebind_var[DeviceContext[]](ctx),
         )
         ctx.synchronize()
     else:
@@ -6230,7 +6270,7 @@ def repeat[
         TileTensor(counts, row_major(Coord(1))),
         axis,
         TileTensor(out, row_major(_dyn_shape_from[rank](extents))),
-        ctx,
+        DeviceContext.cpu(),
     )
     return Dynamic[dtype, rank](
         row_major(_dyn_shape_from[rank](extents)), out^, ctx
@@ -6919,7 +6959,7 @@ def to_tensor[
     dtype: DType, *dims: Int
 ](
     a: Array[Plain[dtype], _LayoutOf[*dims].static_product],
-    ctx: Optional[DeviceContext] = None,
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises -> Static[dtype, *dims]:
     """A `Tensor` of the named shape holding `a`'s elements, row-major.
 
@@ -6960,7 +7000,7 @@ def to_tensor[
     dtype: DType, *dims: Int
 ](
     a: Array[Dual[Plain[dtype]], _LayoutOf[*dims].static_product],
-    ctx: Optional[DeviceContext] = None,
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises -> Tuple[
     Static[dtype, *dims], Static[dtype, *dims]
 ] where dtype.is_floating_point():
@@ -7010,7 +7050,7 @@ def to_tensor[
     dtype: DType, n_vars: Int, *dims: Int
 ](
     a: Array[Gradient[Plain[dtype], n_vars], _LayoutOf[*dims].static_product],
-    ctx: Optional[DeviceContext] = None,
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises -> Tuple[
     Static[dtype, *dims],
     Static[dtype, n_vars * _LayoutOf[*dims].static_product],

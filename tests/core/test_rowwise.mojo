@@ -15,10 +15,10 @@ from max.gpu.host import DeviceContext
 from std.testing import TestSuite, assert_almost_equal, assert_equal
 from std.utils import IndexList
 
-from algorithm.rowwise_types import RowCoord
 from numax.core.tensor import Static, zeros, zeros_dyn
 from numax.core._drive import _flat
 from numax.core.rowwise import (
+    RowCoord,
     argmax_all,
     argmin_all,
     max_axis,
@@ -69,7 +69,7 @@ def _ramp(n: Int) -> List[Scalar[dtype]]:
 def test_sum_axis_matches_reduce_axis_along_rows() raises:
     comptime rows = 4
     comptime cols = 6
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = Static[dtype, rows, cols](_ramp(rows * cols), ctx)
 
     var want = zeros[dtype, rows](ctx)
@@ -93,7 +93,7 @@ def test_sum_axis_matches_reduce_axis_down_columns() raises:
     """
     comptime rows = 4
     comptime cols = 6
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = Static[dtype, rows, cols](_ramp(rows * cols), ctx)
 
     var want = zeros[dtype, cols](ctx)
@@ -113,7 +113,7 @@ def test_max_axis_agrees_exactly() raises:
     """A maximum is order-independent, so this one is exact, not almost."""
     comptime rows = 4
     comptime cols = 6
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = Static[dtype, rows, cols](_ramp(rows * cols), ctx)
 
     var want = zeros[dtype, rows](ctx)
@@ -139,7 +139,7 @@ def test_sum_axis_reduces_the_middle_axis_of_a_rank_3_tensor() raises:
     comptime d0 = 2
     comptime d1 = 3
     comptime d2 = 4
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = Static[dtype, d0, d1, d2](_ramp(d0 * d1 * d2), ctx)
 
     var want = zeros[dtype, d0 * d2](ctx)
@@ -158,7 +158,7 @@ def test_sum_axis_reduces_the_middle_axis_of_a_rank_3_tensor() raises:
 def test_sum_axis_folds_a_rank_1_tensor_to_one_value() raises:
     """The whole-tensor fold, which is the rank-1 case of the axis one."""
     comptime n = 16
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = Static[dtype, n](_ramp(n), ctx)
 
     var got = zeros[dtype, 1](ctx)
@@ -180,7 +180,7 @@ def test_reduce_all_matches_reduce_for_every_monoid() raises:
     cannot.
     """
     comptime n = 40
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = Static[dtype, n](_ramp(n), ctx)
     var out = zeros[dtype, 1](ctx)
 
@@ -219,7 +219,7 @@ def test_reduce_all_applies_the_per_tile_transform() raises:
     """The transform is what makes `dot` one pass: `sum(x*x)` without ever
     materializing the squared vector."""
     comptime n = 33
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = Static[dtype, n](_ramp(n), ctx)
     var out = zeros[dtype, 1](ctx)
 
@@ -244,7 +244,7 @@ def test_reduce_all_agrees_between_a_static_and_a_dynamic_input() raises:
     compile time."""
     comptime rows = 5
     comptime cols = 7
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var values = _ramp(rows * cols)
 
     var stat = Static[dtype, rows, cols](values.copy(), ctx)
@@ -274,7 +274,7 @@ def test_reduce_all_agrees_between_a_static_and_a_dynamic_input() raises:
 def test_prod_axis_matches_reduce_axis() raises:
     comptime rows = 4
     comptime cols = 6
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = Static[dtype, rows, cols](_ramp(rows * cols), ctx)
 
     var want = zeros[dtype, rows](ctx)
@@ -295,7 +295,7 @@ def test_min_axis_agrees_exactly() raises:
     its own lane."""
     comptime rows = 4
     comptime cols = 6
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = Static[dtype, rows, cols](_ramp(rows * cols), ctx)
 
     var want = zeros[dtype, cols](ctx)
@@ -325,7 +325,7 @@ def test_argmax_all_and_argmin_all_take_the_first_of_a_tie() raises:
     to the lower index, which is NumPy's rule, and this asserts it against a
     host scan written to do the same."""
     comptime n = 37
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var values = _with_a_tie(n)
     var a = Static[dtype, n](values.copy(), ctx)
 
@@ -352,7 +352,7 @@ def test_argmax_all_and_argmin_all_take_the_first_of_a_tie() raises:
 def test_argmax_all_agrees_between_a_static_and_a_dynamic_input() raises:
     comptime rows = 3
     comptime cols = 11
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var values = _with_a_tie(rows * cols)
 
     var stat = Static[dtype, rows, cols](values.copy(), ctx)

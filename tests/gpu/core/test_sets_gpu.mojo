@@ -26,7 +26,7 @@ comptime f32 = DType.float32
 comptime n = 400
 
 
-def _sample(ctx: DeviceContext, seed: Int) raises -> Static[f32, n]:
+def _sample(ctx: DeviceContext.Optional, seed: Int) raises -> Static[f32, n]:
     var values = List[Scalar[f32]](capacity=n)
     for i in range(n):
         if i % 89 == 3:
@@ -47,7 +47,7 @@ def _same_values(got: List[Float32], want: List[Float32]) raises:
 
 def test_unique_counts_and_inverse_on_the_device() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = unique_counts[gpu=True](_sample(gpu, 0))
     assert_false(d.values.on_host())
     var h = unique_counts(_sample(cpu, 0))
@@ -67,7 +67,7 @@ def test_unique_counts_and_inverse_on_the_device() raises:
 
 def test_isin_on_the_device() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var probe = Static[f32, 5]([-14.0, 0.0, 3.0, 100.0, nan[f32]()], gpu)
     var probe_h = Static[f32, 5]([-14.0, 0.0, 3.0, 100.0, nan[f32]()], cpu)
     var got = isin[gpu=True](_sample(gpu, 5), probe).to_host()
@@ -80,7 +80,7 @@ def test_isin_on_the_device() raises:
 
 def test_binary_set_operations_on_the_device() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     _same_values(
         intersect1d[gpu=True](_sample(gpu, 0), _sample(gpu, 11)).to_host(),
         intersect1d(_sample(cpu, 0), _sample(cpu, 11)).to_host(),

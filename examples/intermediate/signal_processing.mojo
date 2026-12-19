@@ -58,7 +58,7 @@ comptime fs = 1000.0
 comptime taps = 33
 
 
-def two_tones(ctx: DeviceContext) raises -> Static[dtype, n]:
+def two_tones(ctx: DeviceContext.Optional) raises -> Static[dtype, n]:
     """50 Hz plus a third of a 220 Hz, on a slow drift, with a hashed
     wobble so nothing here is exactly band-limited."""
     var values = List[Scalar[dtype]](capacity=n)
@@ -78,7 +78,7 @@ def two_tones(ctx: DeviceContext) raises -> Static[dtype, n]:
 
 
 def main() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
 
     print("Windows")
     print("-------")

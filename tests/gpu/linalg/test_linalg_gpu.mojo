@@ -23,7 +23,7 @@ comptime f32 = DType.float32
 comptime n = 96
 
 
-def _spd(ctx: DeviceContext) raises -> Static[f32, n, n]:
+def _spd(ctx: DeviceContext.Optional) raises -> Static[f32, n, n]:
     """`M M^T + n I` for a fixed, non-symmetric `M`: symmetric positive
     definite and comfortably conditioned."""
     var m = List[Float32](capacity=n * n)
@@ -39,7 +39,7 @@ def _spd(ctx: DeviceContext) raises -> Static[f32, n, n]:
     return Static[f32, n, n](values^, ctx)
 
 
-def _rhs(ctx: DeviceContext) raises -> Static[f32, n]:
+def _rhs(ctx: DeviceContext.Optional) raises -> Static[f32, n]:
     var values = List[Scalar[f32]](capacity=n)
     for i in range(n):
         values.append(Float32(i % 5) - 2.0)
@@ -56,7 +56,7 @@ def _assert_close(
 
 def test_matmul_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     _assert_close(
         matmul[gpu=True](_spd(gpu), _spd(gpu)).to_host(),
         matmul(_spd(cpu), _spd(cpu)).to_host(),
@@ -66,7 +66,7 @@ def test_matmul_on_the_device_matches_the_host() raises:
 
 def test_cholesky_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     _assert_close(
         cholesky[gpu=True](_spd(gpu)).to_host(),
         cholesky(_spd(cpu)).to_host(),
@@ -76,7 +76,7 @@ def test_cholesky_on_the_device_matches_the_host() raises:
 
 def test_solve_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     _assert_close(
         solve[gpu=True](_spd(gpu), _rhs(gpu)).to_host(),
         solve(_spd(cpu), _rhs(cpu)).to_host(),
@@ -87,7 +87,7 @@ def test_solve_on_the_device_matches_the_host() raises:
 def test_the_extremal_norms_on_the_device_match_the_host() raises:
     """The vector infinity norms fold on the device now, not on the host."""
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     assert_equal(
         norm[ord=NORM_INF, gpu=True](_rhs(gpu)), norm[ord=NORM_INF](_rhs(cpu))
     )
@@ -101,7 +101,7 @@ def test_rq_on_the_device_matches_the_host() raises:
     """`rq`'s reversals are device flips now; both factors match the
     host's."""
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = rq[gpu=True](_spd(gpu))
     var h = rq(_spd(cpu))
     _assert_close(d.r.to_host(), h.r.to_host(), atol=1e-2)
@@ -113,7 +113,7 @@ def test_transposed_triangular_solves_on_the_device_match_the_host() raises:
     lower, with a vector and a matrix right-hand side: `L^T x = b` on both
     targets."""
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var dl = cholesky[gpu=True](_spd(gpu))
     var hl = cholesky(_spd(cpu))
     _assert_close(

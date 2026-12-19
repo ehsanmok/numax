@@ -30,25 +30,29 @@ comptime dtype = DType.float64
 comptime INF = _inf[DType.float64]()
 
 
-def _shifted(p: Static[dtype, 2], ctx: DeviceContext) raises -> Scalar[dtype]:
+def _shifted(
+    p: Static[dtype, 2], ctx: DeviceContext.Unknown
+) raises -> Scalar[dtype]:
     var v = p.to_host()
     return (v[0] - 1) ** 2 + (v[1] - 2.5) ** 2
 
 
 def _shifted_grad(
-    p: Static[dtype, 2], ctx: DeviceContext
+    p: Static[dtype, 2], ctx: DeviceContext.Unknown
 ) raises -> Static[dtype, 2]:
     var v = p.to_host()
     return Static[dtype, 2]([2 * (v[0] - 1), 2 * (v[1] - 2.5)], ctx)
 
 
-def _disk(p: Static[dtype, 2], ctx: DeviceContext) raises -> Static[dtype, 1]:
+def _disk(
+    p: Static[dtype, 2], ctx: DeviceContext.Unknown
+) raises -> Static[dtype, 1]:
     var v = p.to_host()
     return Static[dtype, 1]([v[0] * v[0] + v[1] * v[1]], ctx)
 
 
 def _disk_jac(
-    p: Static[dtype, 2], ctx: DeviceContext
+    p: Static[dtype, 2], ctx: DeviceContext.Unknown
 ) raises -> Static[dtype, 1, 2]:
     var v = p.to_host()
     return Static[dtype, 1, 2]([2 * v[0], 2 * v[1]], ctx)
@@ -86,13 +90,15 @@ def test_disk_projection() raises:
     assert_almost_equal(Float64(x[1]), 2.5 * scale, atol=1e-6)
 
 
-def _hs071(p: Static[dtype, 4], ctx: DeviceContext) raises -> Scalar[dtype]:
+def _hs071(
+    p: Static[dtype, 4], ctx: DeviceContext.Unknown
+) raises -> Scalar[dtype]:
     var v = p.to_host()
     return v[0] * v[3] * (v[0] + v[1] + v[2]) + v[2]
 
 
 def _hs071_grad(
-    p: Static[dtype, 4], ctx: DeviceContext
+    p: Static[dtype, 4], ctx: DeviceContext.Unknown
 ) raises -> Static[dtype, 4]:
     var v = p.to_host()
     var s = v[0] + v[1] + v[2]
@@ -103,7 +109,7 @@ def _hs071_grad(
 
 
 def _hs071_con(
-    p: Static[dtype, 4], ctx: DeviceContext
+    p: Static[dtype, 4], ctx: DeviceContext.Unknown
 ) raises -> Static[dtype, 2]:
     var v = p.to_host()
     return Static[dtype, 2](
@@ -116,7 +122,7 @@ def _hs071_con(
 
 
 def _hs071_con_jac(
-    p: Static[dtype, 4], ctx: DeviceContext
+    p: Static[dtype, 4], ctx: DeviceContext.Unknown
 ) raises -> Static[dtype, 2, 4]:
     var v = p.to_host()
     return Static[dtype, 2, 4](
@@ -158,13 +164,15 @@ def test_hs071() raises:
         assert_almost_equal(Float64(x[i]), want[i], atol=1e-5)
 
 
-def _rosen(p: Static[dtype, 2], ctx: DeviceContext) raises -> Scalar[dtype]:
+def _rosen(
+    p: Static[dtype, 2], ctx: DeviceContext.Unknown
+) raises -> Scalar[dtype]:
     var v = p.to_host()
     return 100 * (v[1] - v[0] * v[0]) ** 2 + (1 - v[0]) ** 2
 
 
 def _rosen_grad(
-    p: Static[dtype, 2], ctx: DeviceContext
+    p: Static[dtype, 2], ctx: DeviceContext.Unknown
 ) raises -> Static[dtype, 2]:
     var v = p.to_host()
     return Static[dtype, 2](
@@ -177,14 +185,14 @@ def _rosen_grad(
 
 
 def _parabolas(
-    p: Static[dtype, 2], ctx: DeviceContext
+    p: Static[dtype, 2], ctx: DeviceContext.Unknown
 ) raises -> Static[dtype, 2]:
     var v = p.to_host()
     return Static[dtype, 2]([v[0] * v[0] + v[1], v[0] * v[0] - v[1]], ctx)
 
 
 def _parabolas_jac(
-    p: Static[dtype, 2], ctx: DeviceContext
+    p: Static[dtype, 2], ctx: DeviceContext.Unknown
 ) raises -> Static[dtype, 2, 2]:
     var v = p.to_host()
     return Static[dtype, 2, 2]([2 * v[0], 1.0, 2 * v[0], -1.0], ctx)
@@ -208,13 +216,15 @@ def test_rosenbrock_mixed() raises:
     assert_almost_equal(Float64(x[1]), 0.24889864139992784, atol=1e-5)
 
 
-def _norm2(p: Static[dtype, 3], ctx: DeviceContext) raises -> Scalar[dtype]:
+def _norm2(
+    p: Static[dtype, 3], ctx: DeviceContext.Unknown
+) raises -> Scalar[dtype]:
     var v = p.to_host()
     return v[0] * v[0] + v[1] * v[1] + v[2] * v[2]
 
 
 def _norm2_grad(
-    p: Static[dtype, 3], ctx: DeviceContext
+    p: Static[dtype, 3], ctx: DeviceContext.Unknown
 ) raises -> Static[dtype, 3]:
     var v = p.to_host()
     return Static[dtype, 3]([2 * v[0], 2 * v[1], 2 * v[2]], ctx)

@@ -25,7 +25,7 @@ comptime n = 37
 comptime m = 101
 
 
-def _knots(ctx: DeviceContext) raises -> Static[f32, n]:
+def _knots(ctx: DeviceContext.Optional) raises -> Static[f32, n]:
     """Strictly ascending, widths varying by a factor of three."""
     var values = List[Scalar[f32]](capacity=n)
     var at = Float32(0)
@@ -35,7 +35,7 @@ def _knots(ctx: DeviceContext) raises -> Static[f32, n]:
     return Static[f32, n](values^, ctx)
 
 
-def _values(ctx: DeviceContext) raises -> Static[f32, n]:
+def _values(ctx: DeviceContext.Optional) raises -> Static[f32, n]:
     """A wiggle with a flat stretch and a jump, so PCHIP's zeroed slopes
     and Akima's vanishing weights are both reached."""
     var values = List[Scalar[f32]](capacity=n)
@@ -49,7 +49,7 @@ def _values(ctx: DeviceContext) raises -> Static[f32, n]:
     return Static[f32, n](values^, ctx)
 
 
-def _points(ctx: DeviceContext) raises -> Static[f32, m]:
+def _points(ctx: DeviceContext.Optional) raises -> Static[f32, m]:
     var values = List[Scalar[f32]](capacity=m)
     for i in range(m):
         values.append(Float32(-0.2) + Float32(i) * 0.075)
@@ -65,7 +65,7 @@ def _assert_close(got: List[Scalar[f32]], want: List[Scalar[f32]]) raises:
 
 def _check_cubic(name: StaticString) raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var xg = _knots(gpu)
     var yg = _values(gpu)
     var xc = _knots(cpu)
@@ -92,7 +92,7 @@ def test_small_cubic_splines_build_from_device_knots() raises:
     """Four knots is the smallest not-a-knot system the device folds;
     three and two are SciPy's special cases, which stay on the host."""
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var xs: List[Scalar[f32]] = [0.0, 0.5, 1.5, 2.0]
     var ys: List[Scalar[f32]] = [1.0, -1.0, 2.0, 0.5]
     var xg = Static[f32, 4](xs.copy(), gpu)
@@ -117,7 +117,7 @@ def test_small_cubic_splines_build_from_device_knots() raises:
 
 def test_pchip_builds_on_the_device() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var xg = _knots(gpu)
     var yg = _values(gpu)
     var xc = _knots(cpu)
@@ -136,7 +136,7 @@ def test_pchip_builds_on_the_device() raises:
 
 def test_akima_builds_on_the_device() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var xg = _knots(gpu)
     var yg = _values(gpu)
     var xc = _knots(cpu)
@@ -151,7 +151,7 @@ def test_akima_builds_on_the_device() raises:
 
 def test_hermite_builds_on_the_device() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var xg = _knots(gpu)
     var yg = _values(gpu)
     var dg = _values(gpu)

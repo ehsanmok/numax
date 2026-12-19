@@ -16,14 +16,14 @@ from numax.core.tensor import Static, flip, repeat, roll, rot90, tile
 comptime f32 = DType.float32
 
 
-def _grid(ctx: DeviceContext) raises -> Static[f32, 3, 4]:
+def _grid(ctx: DeviceContext.Optional) raises -> Static[f32, 3, 4]:
     var values = List[Scalar[f32]](capacity=12)
     for i in range(12):
         values.append(Float32(i) - 5.0)
     return Static[f32, 3, 4](values^, ctx)
 
 
-def _line(ctx: DeviceContext) raises -> Static[f32, 7]:
+def _line(ctx: DeviceContext.Optional) raises -> Static[f32, 7]:
     var values = List[Scalar[f32]](capacity=7)
     for i in range(7):
         values.append(Float32(i * i))
@@ -38,7 +38,7 @@ def _assert_same(got: List[Scalar[f32]], want: List[Scalar[f32]]) raises:
 
 def test_roll_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     for shift in range(-5, 6):
         var d = roll[axis=1, gpu=True](_grid(gpu), shift)
         assert_false(d.on_host())
@@ -53,12 +53,12 @@ def test_flip_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
     var d = flip[gpu=True](_line(gpu))
     assert_false(d.on_host())
-    _assert_same(d.to_host(), flip(_line(DeviceContext(api="cpu"))).to_host())
+    _assert_same(d.to_host(), flip(_line(DeviceContext.cpu())).to_host())
 
 
 def test_repeat_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = repeat[axis=1, gpu=True](_grid(gpu), 3)
     assert_false(d.on_host())
     assert_equal(d.dim_at(1), 12)
@@ -71,7 +71,7 @@ def test_repeat_on_the_device_matches_the_host() raises:
 
 def test_tile_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = tile[gpu=True](_grid(gpu), 2, 3)
     assert_false(d.on_host())
     assert_equal(d.dim_at(0), 6)
@@ -83,7 +83,7 @@ def test_rot90_on_the_device_matches_the_host() raises:
     """All four quarter turns of a non-square matrix, so an odd turn's
     swapped extents are exercised."""
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var one = rot90[k=1, gpu=True](_grid(gpu))
     assert_false(one.on_host())
     _assert_same(one.to_host(), rot90[k=1](_grid(cpu)).to_host())

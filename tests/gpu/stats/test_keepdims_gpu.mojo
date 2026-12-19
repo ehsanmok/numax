@@ -13,7 +13,7 @@ from numax.stats import argmax, max, sum
 comptime f32 = DType.float32
 
 
-def _m(ctx: DeviceContext) raises -> Static[f32, 64, 48]:
+def _m(ctx: DeviceContext.Optional) raises -> Static[f32, 64, 48]:
     var values = List[Scalar[f32]](capacity=64 * 48)
     for i in range(64 * 48):
         values.append(Float32((i * 37) % 101) - 50.0)
@@ -22,7 +22,7 @@ def _m(ctx: DeviceContext) raises -> Static[f32, 64, 48]:
 
 def test_keepdims_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var k = max[axis=1, keepdims=True, gpu=True](_m(gpu))
     assert_false(k.on_host())
     assert_equal(k.dim_at(0), 64)

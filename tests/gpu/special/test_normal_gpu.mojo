@@ -33,7 +33,7 @@ def _log_expit[w: Int](x: SIMD[f32, w]) -> SIMD[f32, w]:
     return log_expit(Plain[f32, w](x)).v
 
 
-def _values(ctx: DeviceContext) raises -> Static[f32, n]:
+def _values(ctx: DeviceContext.Optional) raises -> Static[f32, n]:
     var values = List[Scalar[f32]](capacity=n)
     for i in range(n):
         values.append(Float32(i) * (60.0 / Float32(n - 1)) - 30.0)
@@ -42,7 +42,7 @@ def _values(ctx: DeviceContext) raises -> Static[f32, n]:
 
 def _check[
     step: def[w: Int](SIMD[f32, w]) thin -> SIMD[f32, w]
-](gpu: DeviceContext, cpu: DeviceContext) raises:
+](gpu: DeviceContext.Optional, cpu: DeviceContext.Optional) raises:
     var xs = _values(gpu)
     var ys = Static[f32, n](gpu)
     map[step=step, gpu=True](xs, ys)
@@ -57,7 +57,7 @@ def _check[
 
 def test_normal_family_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     _check[_ndtr](gpu, cpu)
     _check[_log_ndtr](gpu, cpu)
     _check[_ndtri](gpu, cpu)

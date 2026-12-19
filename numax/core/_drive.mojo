@@ -54,11 +54,13 @@ No driver calls `ctx.synchronize()`. The launches are stream-ordered and
 
 from std.os import getenv, setenv
 from layout import Coord, TileTensor, coord_to_index_list
-from layout.tile_layout import row_major, TensorLayout
+from layout.layout import row_major, TensorLayout
 from layout.tile_tensor import DefaultEngine
-from max.algorithm.functional import elementwise
+from max.algorithm.functional import elementwise as _max_elementwise
+from linalg.matmul import matmul as _raw_max_matmul
+from linalg.utils import ElementwiseEpilogueFn
 from max.gpu.host import DeviceContext
-from std.io import RawFileDescriptor
+from std.sys import stderr
 from std.sys.info import simd_width_of
 from std.utils import IndexList
 
@@ -91,6 +93,93 @@ def _target[gpu: Bool]() -> StaticString:
 
 
 @always_inline
+def elementwise[
+    FuncType: ImplicitlyCopyable
+    & RegisterPassable
+    & def[width: Int, alignment: Int = 1](Coord) -> None,
+    //,
+    simd_width: Int,
+    target: StaticString = "cpu",
+    _trace_description: StaticString = "elementwise",
+](func: FuncType, shape: Coord, context: DeviceContext) raises:
+    """Target-dispatched wrapper over MAX 26.8's `max.algorithm.elementwise`.
+
+    MAX 26.8 moved target selection from a `target: StaticString` parameter to
+    `DeviceContext`'s compile-time `target` parameter. Because numax's `Tensor`
+    erases `DeviceContext` to `DeviceContext.Unknown` so one tensor type covers
+    both CPU and GPU, this wrapper rebinds the context to `DeviceContext[]` or
+    `DeviceContext.CPU` based on `target`.
+    """
+    comptime if target == "gpu":
+        _max_elementwise[simd_width, _trace_description=_trace_description](
+            func, shape, rebind_var[DeviceContext[]](context)
+        )
+    else:
+        _max_elementwise[simd_width, _trace_description=_trace_description](
+            func, shape, rebind_var[DeviceContext.CPU](context)
+        )
+
+
+@always_inline
+def _max_matmul[
+    transpose_a: Bool = False,
+    transpose_b: Bool = False,
+    target: StaticString = "cpu",
+    use_tf32: Bool = True,
+](
+    c: TileTensor[mut=True, address_space=.generic, ...],
+    a: TileTensor[address_space=.generic, ...],
+    b: TileTensor[address_space=.generic, ...],
+    ctx: DeviceContext,
+) raises:
+    """Target-dispatched wrapper over MAX 26.8's `linalg.matmul.matmul`."""
+    comptime if target == "gpu":
+        _raw_max_matmul[
+            transpose_a=transpose_a,
+            transpose_b=transpose_b,
+            use_tf32=use_tf32,
+        ](c, a, b, rebind_var[DeviceContext[]](ctx))
+    else:
+        _raw_max_matmul[
+            transpose_a=transpose_a,
+            transpose_b=transpose_b,
+            use_tf32=use_tf32,
+        ](c, a, b, rebind_var[DeviceContext.CPU](ctx))
+
+
+@always_inline
+def _max_matmul[
+    EpilogueFnType: ElementwiseEpilogueFn,
+    //,
+    *,
+    transpose_a: Bool = False,
+    transpose_b: Bool = False,
+    target: StaticString = "cpu",
+    use_tf32: Bool = True,
+](
+    c: TileTensor[mut=True, address_space=.generic, ...],
+    a: TileTensor[address_space=.generic, ...],
+    b: TileTensor[address_space=.generic, ...],
+    epilogue_fn: EpilogueFnType,
+    ctx: DeviceContext,
+) raises:
+    """Target-dispatched epilogue wrapper over MAX 26.8's `linalg.matmul.matmul`.
+    """
+    comptime if target == "gpu":
+        _raw_max_matmul[
+            transpose_a=transpose_a,
+            transpose_b=transpose_b,
+            use_tf32=use_tf32,
+        ](c, a, b, epilogue_fn, rebind_var[DeviceContext[]](ctx))
+    else:
+        _raw_max_matmul[
+            transpose_a=transpose_a,
+            transpose_b=transpose_b,
+            use_tf32=use_tf32,
+        ](c, a, b, epilogue_fn, rebind_var[DeviceContext.CPU](ctx))
+
+
+@always_inline
 def _width[dtype: DType, gpu: Bool]() -> Int:
     """Native SIMD width on the host, one element per thread on the device
     -- the same choice `numax.core.functional.map` documents measuring."""
@@ -106,7 +195,7 @@ comptime _FlatLayout = type_of(row_major(Coord(0)))
 comptime _FlatIn[dtype: DType] = TileTensor[
     dtype,
     _FlatLayout,
-    ImmutAnyOrigin,
+    ImmAnyOrigin,
     Engine=DefaultEngine[element_width=1],
 ]
 """A read-only flat view. Immutable because a driver takes its input
@@ -164,7 +253,7 @@ def _flat[
     var v = a.tile()
     return _FlatIn[dtype](
         ptr=v.ptr.unsafe_bitcast[Scalar[dtype]]().unsafe_origin_cast[
-            ImmutAnyOrigin
+            ImmAnyOrigin
         ](),
         layout=row_major(Coord(a.size())),
     )
@@ -179,7 +268,7 @@ def _flat_unchecked[T: TensorLike](a: T) raises -> _FlatIn[T.dtype]:
     _require_contiguous(a)
     var v = a.tile()
     return _FlatIn[T.dtype](
-        ptr=v.ptr.unsafe_origin_cast[ImmutAnyOrigin](),
+        ptr=v.ptr.unsafe_origin_cast[ImmAnyOrigin](),
         layout=row_major(Coord(a.size())),
     )
 
@@ -201,7 +290,7 @@ def _flat_out[T: TensorLike](mut a: T) raises -> _FlatOut[T.dtype]:
 
 
 comptime _DenseIn[dtype: DType, LayoutType: TensorLayout] = TileTensor[
-    dtype, LayoutType, ImmutAnyOrigin, Engine=DefaultEngine[element_width=1]
+    dtype, LayoutType, ImmAnyOrigin, Engine=DefaultEngine[element_width=1]
 ]
 """A read-only view at the tensor's own rank and layout."""
 
@@ -211,13 +300,13 @@ def _dense[T: TensorLike](a: T) raises -> _DenseIn[T.dtype, T.LayoutType]:
 
     The tracked `tile()` already lets a borrowed argument be viewed; this
     is the spelling for a kernel whose parameter is fixed at
-    `ImmutAnyOrigin`, at the tensor's rank rather than `_flat`'s rank 1 --
+    `ImmAnyOrigin`, at the tensor's rank rather than `_flat`'s rank 1 --
     what the axis reductions want, since they need the extents. Strides
     are kept, so a strided `TensorView` reads correctly here.
     """
     var v = a.tile()
     return _DenseIn[T.dtype, T.LayoutType](
-        ptr=v.ptr.unsafe_origin_cast[ImmutAnyOrigin](), layout=v.layout
+        ptr=v.ptr.unsafe_origin_cast[ImmAnyOrigin](), layout=v.layout
     )
 
 
@@ -353,7 +442,7 @@ def _notice[gpu: Bool](name: StaticString) raises:
         )
     if policy == "raise":
         raise Error(message)
-    print(message, file=RawFileDescriptor(2))
+    print(message, file=stderr)
 
 
 # The retained host walks. These are what every routine in the surface

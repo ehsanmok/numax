@@ -15,12 +15,14 @@ comptime f32 = DType.float32
 comptime INF = _inf[DType.float64]()
 
 
-def _hs071(p: Static[f32, 4], ctx: DeviceContext) raises -> Scalar[f32]:
+def _hs071(p: Static[f32, 4], ctx: DeviceContext.Unknown) raises -> Scalar[f32]:
     var v = p.to_host()
     return v[0] * v[3] * (v[0] + v[1] + v[2]) + v[2]
 
 
-def _hs071_grad(p: Static[f32, 4], ctx: DeviceContext) raises -> Static[f32, 4]:
+def _hs071_grad(
+    p: Static[f32, 4], ctx: DeviceContext.Unknown
+) raises -> Static[f32, 4]:
     var v = p.to_host()
     var s = v[0] + v[1] + v[2]
     return Static[f32, 4](
@@ -29,7 +31,9 @@ def _hs071_grad(p: Static[f32, 4], ctx: DeviceContext) raises -> Static[f32, 4]:
     )
 
 
-def _hs071_con(p: Static[f32, 4], ctx: DeviceContext) raises -> Static[f32, 2]:
+def _hs071_con(
+    p: Static[f32, 4], ctx: DeviceContext.Unknown
+) raises -> Static[f32, 2]:
     var v = p.to_host()
     return Static[f32, 2](
         [
@@ -41,7 +45,7 @@ def _hs071_con(p: Static[f32, 4], ctx: DeviceContext) raises -> Static[f32, 2]:
 
 
 def _hs071_con_jac(
-    p: Static[f32, 4], ctx: DeviceContext
+    p: Static[f32, 4], ctx: DeviceContext.Unknown
 ) raises -> Static[f32, 2, 4]:
     var v = p.to_host()
     return Static[f32, 2, 4](

@@ -12,8 +12,8 @@ from numax.stats import Generator, multivariate_normal
 comptime f64 = DType.float64
 
 
-def _cpu() raises -> DeviceContext:
-    return DeviceContext(api="cpu")
+def _cpu() raises -> DeviceContext.CPU:
+    return DeviceContext.cpu()
 
 
 def _mean() raises -> Static[f64, 3]:

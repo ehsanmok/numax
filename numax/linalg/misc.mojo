@@ -19,11 +19,11 @@ from being chosen at run time. `NORM_FRO` and `NORM_INF` are defined in this mod
 and shared by both tiers, so `norm[..., NORM_FRO]` reads the same either way.
 """
 
-from algorithm.rowwise_types import RowCoord
+from numax.core.rowwise import RowCoord
 from layout import Coord, TileTensor, coord_to_index_list
-from layout.tile_layout import row_major
+from layout.layout import row_major
 from layout.tile_tensor import DefaultEngine
-from max.algorithm.functional import elementwise
+from numax.core._drive import elementwise
 from std.math import sqrt as _sqrt
 from std.utils import IndexList
 

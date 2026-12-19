@@ -40,10 +40,10 @@ taken.
 Nothing: MAX has no ODE solver of any kind. **Extend.**
 """
 
-from algorithm.rowwise_types import RowCoord
+from numax.core.rowwise import RowCoord
 from layout import Coord, coord_to_index_list
-from layout.tile_layout import row_major
-from max.algorithm.functional import elementwise
+from layout.layout import row_major
+from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
 from std.math import sqrt
 
@@ -158,7 +158,7 @@ struct _Collocation[dtype: DType](Movable):
 def _collocation[
     dtype: DType,
     fun: def(
-        Dynamic[dtype, 1], Dynamic[dtype, 2], DeviceContext
+        Dynamic[dtype, 1], Dynamic[dtype, 2], DeviceContext.Unknown
     ) raises thin -> Dynamic[dtype, 2],
     gpu: Bool,
 ](
@@ -300,7 +300,7 @@ def _residual_vector[
 def _fun_jac[
     dtype: DType,
     fun: def(
-        Dynamic[dtype, 1], Dynamic[dtype, 2], DeviceContext
+        Dynamic[dtype, 1], Dynamic[dtype, 2], DeviceContext.Unknown
     ) raises thin -> Dynamic[dtype, 2],
     gpu: Bool,
 ](
@@ -392,7 +392,7 @@ def _difference_column[
 def _bc_jac[
     dtype: DType,
     bc: def(
-        Dynamic[dtype, 1], Dynamic[dtype, 1], DeviceContext
+        Dynamic[dtype, 1], Dynamic[dtype, 1], DeviceContext.Unknown
     ) raises thin -> Dynamic[dtype, 1],
     gpu: Bool,
 ](
@@ -708,7 +708,7 @@ def _spline[
 def _rms_residuals[
     dtype: DType,
     fun: def(
-        Dynamic[dtype, 1], Dynamic[dtype, 2], DeviceContext
+        Dynamic[dtype, 1], Dynamic[dtype, 2], DeviceContext.Unknown
     ) raises thin -> Dynamic[dtype, 2],
     gpu: Bool,
 ](
@@ -1042,12 +1042,14 @@ struct BVPResult[dtype: DType, gpu: Bool = False](Movable):
 def solve_bvp[
     X: TensorLike,
     Y: TensorLike,
+    dtype: DType,
+    //,
     fun: def(
-        Dynamic[Y.dtype, 1], Dynamic[Y.dtype, 2], DeviceContext
-    ) raises thin -> Dynamic[Y.dtype, 2],
+        Dynamic[dtype, 1], Dynamic[dtype, 2], DeviceContext.Unknown
+    ) raises thin -> Dynamic[dtype, 2],
     bc: def(
-        Dynamic[Y.dtype, 1], Dynamic[Y.dtype, 1], DeviceContext
-    ) raises thin -> Dynamic[Y.dtype, 1],
+        Dynamic[dtype, 1], Dynamic[dtype, 1], DeviceContext.Unknown
+    ) raises thin -> Dynamic[dtype, 1],
     gpu: Bool = False,
 ](
     x: X,
@@ -1055,11 +1057,12 @@ def solve_bvp[
     tol: Float64 = 1e-3,
     max_nodes: Int = 1000,
     bc_tol: Float64 = -1.0,
-) raises -> BVPResult[Y.dtype, gpu] where (
-    Y.dtype.is_floating_point()
+) raises -> BVPResult[dtype, gpu] where (
+    dtype.is_floating_point()
+    and Y.dtype == dtype
     and Y.LayoutType.rank == 2
     and X.LayoutType.rank == 1
-    and X.dtype == Y.dtype
+    and X.dtype == dtype
 ):
     """Solve the two-point boundary-value problem `y' = fun(x, y)`,
     `bc(y(a), y(b)) = 0`. `scipy.integrate.solve_bvp(fun, bc, x, y, tol,
@@ -1096,7 +1099,6 @@ def solve_bvp[
         If `x` and `y` disagree in size or `x` has fewer than two nodes,
         or `fun`, `bc` or a device operation raises.
     """
-    comptime dtype = Y.dtype
     var btol = tol if bc_tol < 0 else bc_tol
     var xm = rebind_var[Dynamic[dtype, 1]](
         _same_order(x, row_major(_dyn_shape[1](x.size())))
@@ -1107,7 +1109,9 @@ def solve_bvp[
         raise Error(
             "solve_bvp: x has ", xm.size(), " nodes for y's ", m, " columns"
         )
-    var ym = _same_order(y, row_major(_dyn_shape[2](n, m)))
+    var ym = rebind_var[Dynamic[dtype, 2]](
+        _same_order(y, row_major(_dyn_shape[2](n, m)))
+    )
     var status = 0
     var niter = 0
     var rms = _vec[dtype](1, xm.context())

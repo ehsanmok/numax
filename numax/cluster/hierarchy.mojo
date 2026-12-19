@@ -31,8 +31,8 @@ from std.builtin.sort import sort as _std_sort
 from std.math import sqrt as _sqrt
 
 from layout import Coord, coord_to_index_list
-from layout.tile_layout import row_major
-from max.algorithm.functional import elementwise
+from layout.layout import row_major
+from numax.core._drive import elementwise
 
 from ..core.tensorlike import TensorLike
 from ..core.tensor import Dynamic, _dyn_shape, _same_order, asarray

@@ -50,7 +50,7 @@ def _square(ctx: DeviceContext) raises -> Static[dtype, 3, 3]:
 def test_inner_equals_matmul_against_an_explicit_transpose() raises:
     """The independent reference: `inner(a, b)` must equal `a @ b.T` with
     the transpose actually materialized. `inner` never builds one."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = _a(ctx)
     var b = _b(ctx)
     var got = inner(a, b).to_host()
@@ -67,7 +67,7 @@ def test_inner_equals_matmul_against_an_explicit_transpose() raises:
 def test_inner_is_the_gram_matrix_of_the_rows() raises:
     """`inner(a, a)[i, j]` is the dot product of rows `i` and `j`, so the
     result is symmetric and its diagonal is the squared row norms."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = _a(ctx)
     var a2 = _a(ctx)
     var g = inner(a, a2).to_host()
@@ -81,7 +81,7 @@ def test_inner_is_the_gram_matrix_of_the_rows() raises:
 
 
 def test_array_inner_agrees_with_the_tensor_tier() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = Static[dtype, 3, 3](
         [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 10.0], ctx
     )
@@ -106,7 +106,7 @@ def test_array_inner_agrees_with_the_tensor_tier() raises:
 
 
 def test_kron_matches_a_hand_written_loop() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = Static[dtype, 2, 2]([1.0, 2.0, 3.0, 4.0], ctx)
     var b = Static[dtype, 2, 3]([5.0, 6.0, 7.0, 8.0, 9.0, 10.0], ctx)
     var got = kron(a, b).to_host()
@@ -129,7 +129,7 @@ def test_kron_with_the_identity_tiles_the_other_operand() raises:
     """`kron(I(2), b)` is `b` twice down the diagonal and zero elsewhere --
     the property that makes the Kronecker product useful for block
     systems."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var eye2 = Static[dtype, 2, 2]([1.0, 0.0, 0.0, 1.0], ctx)
     var b = Static[dtype, 2, 2]([1.0, 2.0, 3.0, 4.0], ctx)
     var got = kron(eye2, b).to_host()
@@ -142,7 +142,7 @@ def test_kron_with_the_identity_tiles_the_other_operand() raises:
 
 
 def test_array_kron_agrees_with_the_tensor_tier() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = Static[dtype, 2, 2]([1.0, 2.0, 3.0, 4.0], ctx)
     var b = Static[dtype, 2, 2]([5.0, 6.0, 7.0, 8.0], ctx)
     var want = kron(a, b).to_host()
@@ -164,7 +164,7 @@ def test_array_kron_agrees_with_the_tensor_tier() raises:
 
 
 def test_matrix_power_three_equals_two_matmuls() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = _square(ctx)
     var got = matrix_power[power=3](a).to_host()
 
@@ -179,7 +179,7 @@ def test_matrix_power_three_equals_two_matmuls() raises:
 
 
 def test_matrix_power_zero_is_the_identity() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = _square(ctx)
     var got = matrix_power[power=0](a).to_host()
     for i in range(3):
@@ -189,7 +189,7 @@ def test_matrix_power_zero_is_the_identity() raises:
 
 
 def test_matrix_power_one_is_the_matrix() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = _square(ctx)
     var got = matrix_power[power=1](a).to_host()
     var want = _square(ctx).to_host()
@@ -200,7 +200,7 @@ def test_matrix_power_one_is_the_matrix() raises:
 def test_an_even_power_exercises_the_squaring_path() raises:
     """`power = 4` is two squarings and no odd-bit multiply, which is the
     branch a purely odd power never reaches."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = _square(ctx)
     var got = matrix_power[power=4](a).to_host()
 
@@ -217,7 +217,7 @@ def test_an_even_power_exercises_the_squaring_path() raises:
 
 
 def test_array_matrix_power_agrees_with_the_tensor_tier() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = _square(ctx)
     var want = matrix_power[power=5](a).to_host()
 

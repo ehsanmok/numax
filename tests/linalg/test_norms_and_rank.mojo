@@ -43,7 +43,7 @@ def _v(ctx: DeviceContext) raises -> Static[dtype, 4]:
 
 
 def test_vector_two_norm_is_exactly_nrm2() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = _v(ctx)
     var by_norm = norm[ord=2](a)
     var b = _v(ctx)
@@ -52,14 +52,14 @@ def test_vector_two_norm_is_exactly_nrm2() raises:
 
 
 def test_vector_two_norm_value() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = _v(ctx)
     # 9 + 16 + 144 + 1 = 170.
     assert_almost_equal(Float64(norm[ord=2](a)), sqrt_f64(170.0), atol=1e-12)
 
 
 def test_vector_two_norm_is_the_default() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = _v(ctx)
     var defaulted = Float64(norm(a))
     var b = _v(ctx)
@@ -68,13 +68,13 @@ def test_vector_two_norm_is_the_default() raises:
 
 
 def test_vector_one_norm() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = _v(ctx)
     assert_almost_equal(Float64(norm[ord=1](a)), 20.0, atol=1e-12)
 
 
 def test_vector_infinity_norms() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = _v(ctx)
     assert_almost_equal(Float64(norm[ord=NORM_INF](a)), 12.0, atol=1e-12)
     var b = _v(ctx)
@@ -84,7 +84,7 @@ def test_vector_infinity_norms() raises:
 def test_the_matrix_overload_still_resolves() raises:
     """Rank selects the overload, so a 2x2 must still reach the matrix
     `norm` and get its Frobenius default rather than the vector one."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var m = Static[dtype, 2, 2]([3.0, 0.0, 0.0, 4.0], ctx)
     assert_almost_equal(Float64(norm(m)), 5.0, atol=1e-12)
 

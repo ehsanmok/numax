@@ -22,7 +22,7 @@ def _close(got: List[Float32], want: List[Float32]) raises:
 
 def test_window_fills_on_the_device_match_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var t = tukey[f32, n](0.4, True, gpu)
     assert_false(t.on_host())
     _close(t.to_host(), tukey[f32, n](0.4, True, cpu).to_host())

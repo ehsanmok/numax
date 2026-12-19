@@ -32,7 +32,7 @@ def _close(got: List[Float32], want: List[Float32], tol: Float64) raises:
 
 def test_fftn_and_ifftn_on_the_device() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = fftn[gpu=True](
         (Static[f32, 4, 6, 8](_values(192), gpu), zeros[f32, 4, 6, 8](gpu))
     )
@@ -48,7 +48,7 @@ def test_fftn_and_ifftn_on_the_device() raises:
 
 def test_rfftn_and_irfftn_on_the_device() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = rfftn[gpu=True](Static[f32, 4, 4, 5](_values(80), gpu))
     var h = rfftn(Static[f32, 4, 4, 5](_values(80), cpu))
     _close(d[0].to_host(), h[0].to_host(), 1e-3)

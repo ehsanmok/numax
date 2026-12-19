@@ -11,7 +11,7 @@ from numax.core.tensor import Static, copy
 comptime f32 = DType.float32
 
 
-def _grid(ctx: DeviceContext) raises -> Static[f32, 64, 32]:
+def _grid(ctx: DeviceContext.Optional) raises -> Static[f32, 64, 32]:
     var values = List[Scalar[f32]](capacity=64 * 32)
     for i in range(64 * 32):
         values.append(Float32(i % 97))
@@ -20,7 +20,7 @@ def _grid(ctx: DeviceContext) raises -> Static[f32, 64, 32]:
 
 def test_device_slices_stay_on_the_device() raises:
     var a = _grid(DeviceContext())
-    var h = _grid(DeviceContext(api="cpu"))
+    var h = _grid(DeviceContext.cpu())
     var v = a[8:40]
     assert_false(v.on_host())
     var twice = v * 2.0
@@ -45,7 +45,7 @@ def test_a_static_block_of_a_device_tensor_copies_on_the_device() raises:
     from numax.core.tensorlike import TensorView
 
     var a = _grid(DeviceContext())
-    var h = _grid(DeviceContext(api="cpu"))
+    var h = _grid(DeviceContext.cpu())
     var v = TensorView(a.tile().tile[4, 8](2, 1), a.context())
     var hv = TensorView(h.tile().tile[4, 8](2, 1), h.context())
     var got = copy(v)

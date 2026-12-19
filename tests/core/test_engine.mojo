@@ -13,7 +13,7 @@ path already under test rather than a hand-computed table.
 """
 
 from layout import Coord, TileTensor
-from layout.tile_layout import row_major
+from layout.layout import row_major
 from max.gpu.host import DeviceContext
 from std.testing import (
     TestSuite,
@@ -102,7 +102,7 @@ def test_runtime_zip_to_agrees_with_the_static_one() raises:
 
 
 def test_runtime_map_threaded_agrees_with_the_serial_walk() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var xs = _ramp(1000)
     var serial = List[Scalar[dtype]](length=1000, fill=0)
     var threaded = List[Scalar[dtype]](length=1000, fill=0)

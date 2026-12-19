@@ -14,7 +14,7 @@ Run with `pixi run bench-elementwise`.
 """
 
 from layout import TileTensor
-from layout.tile_layout import row_major
+from layout.layout import row_major
 from max.gpu.host import DeviceContext
 from std.sys.info import simd_width_of
 from std.time import perf_counter_ns
@@ -81,7 +81,7 @@ def run[log2n: Int](ctx: DeviceContext) raises:
 
 
 def main() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     print("dtype =", dtype, " SIMD width =", width, " ctx =", ctx.api())
     print("n\tmap M elem/s\tmap_threaded M elem/s\tspeedup\tmax |diff|")
     run[16](ctx)

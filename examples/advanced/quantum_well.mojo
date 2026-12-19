@@ -128,7 +128,7 @@ def main() raises:
     )
 
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     print("\n256 wells at once, on", gpu.api(), "and on the CPU")
 
     # The frequency sweep, on both devices, and the sweep of Newton

@@ -80,10 +80,10 @@ from std.math import sqrt as _sqrt
 from std.sys.info import simd_width_of
 
 from layout import Coord, TileTensor, coord_to_index_list
-from layout.tile_layout import row_major, TensorLayout
+from layout.layout import row_major, TensorLayout
 from layout.tile_tensor import DefaultEngine
-from linalg.matmul import matmul as _max_matmul
-from max.algorithm.functional import elementwise
+from numax.core._drive import _max_matmul
+from numax.core._drive import elementwise
 
 from ..core.tensorlike import TensorLike, dim, is_row_major
 from ..core.sorting import argsort, take
@@ -162,7 +162,7 @@ def _normal_two_sided(z: Float64) -> Float64:
 comptime _BlockIn[dtype: DType] = TileTensor[
     dtype,
     type_of(row_major(Coord(0, 0))),
-    ImmutAnyOrigin,
+    ImmAnyOrigin,
     Engine=DefaultEngine[element_width=1],
 ]
 """`_Block` for a matmul input, which is read and may come from a borrow."""

@@ -13,7 +13,7 @@ place.
 """
 
 from layout import Coord, TileTensor
-from layout.tile_layout import row_major
+from layout.layout import row_major
 from max.gpu.host import DeviceContext
 from std.testing import TestSuite, assert_almost_equal, assert_equal
 
@@ -46,8 +46,8 @@ def _pivot_matrix[n: Int]() raises -> List[Scalar[dtype]]:
     return values^
 
 
-def _cpu() raises -> DeviceContext:
-    return DeviceContext(api="cpu")
+def _cpu() raises -> DeviceContext.CPU:
+    return DeviceContext.cpu()
 
 
 def _spd(n: Int) -> List[Scalar[dtype]]:

@@ -31,7 +31,7 @@ comptime f64 = DType.float64
 
 def _m() raises -> Static[f64, 2, 3]:
     return Static[f64, 2, 3](
-        [3.0, 1.0, 2.0, 6.0, 5.0, 5.0], DeviceContext(api="cpu")
+        [3.0, 1.0, 2.0, 6.0, 5.0, 5.0], DeviceContext.cpu()
     )
 
 
@@ -95,7 +95,7 @@ def test_kept_middle_axis_of_rank_three() raises:
             11.0,
             12.0,
         ],
-        DeviceContext(api="cpu"),
+        DeviceContext.cpu(),
     )
     var k = sum[axis=1, keepdims=True](t)
     assert_equal(k.dim_at(0), 2)

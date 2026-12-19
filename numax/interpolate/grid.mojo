@@ -30,10 +30,10 @@ weights, and nothing in numax asks for it yet. Say so rather than
 generalize speculatively.
 """
 
-from algorithm.rowwise_types import RowCoord
+from numax.core.rowwise import RowCoord
 from layout import Coord, coord_to_index_list
-from layout.tile_layout import row_major
-from max.algorithm.functional import elementwise
+from layout.layout import row_major
+from numax.core._drive import elementwise
 from std.utils.numerics import nan as _nan
 
 from ..core.rowwise import reduce_all

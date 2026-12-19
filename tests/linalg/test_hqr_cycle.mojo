@@ -22,7 +22,7 @@ comptime n = 1024
 
 
 def _cluster() raises -> Static[f32, n, n]:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = zeros[f32, n, n](ctx)
     var host = a.to_host()
     for i in range(n):

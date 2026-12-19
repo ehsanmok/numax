@@ -28,8 +28,8 @@ structuring element over an `N`-d binary array. **Extend.**
 """
 
 from layout import Coord, coord_to_index_list
-from layout.tile_layout import row_major
-from max.algorithm.functional import elementwise
+from layout.layout import row_major
+from numax.core._drive import elementwise
 from std.math import sqrt as _sqrt
 
 from ..core.tensorlike import TensorLike
@@ -74,6 +74,7 @@ def _shaped[
     return Dynamic[dtype, rank](
         flat._buffer,
         row_major(_dyn_shape_from[rank](extents)),
+        flat._ctx,
         flat.host_addressable,
     )
 
@@ -92,7 +93,7 @@ def _morph[
     var count = src.size()
     var out = Dynamic[dtype, 1](row_major(_dyn_shape[1](count)), ctx)
     var strides = _strides(dims, rank)
-    var sp = src.tile().ptr.unsafe_origin_cast[ImmutAnyOrigin]()
+    var sp = src.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
     var op = out.tile()
     var neighbors = 1
     for _ in range(rank):

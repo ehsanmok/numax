@@ -36,13 +36,13 @@ to MAX, and leave the `Array` tier to the thing only it can do: run
 `FloatLike`-generically, per SIMD lane, inside a kernel body.
 """
 
-from algorithm.rowwise_types import RowCoord
+from numax.core.rowwise import RowCoord
 from layout import Coord, TileTensor, coord_to_index_list
-from layout.tile_layout import TensorLayout, row_major
+from layout.layout import TensorLayout, row_major
 from layout.tile_tensor import DefaultEngine
 from linalg.bmm import batched_matmul as _max_batched_matmul
-from linalg.matmul import matmul as _max_matmul
-from max.algorithm.functional import elementwise
+from numax.core._drive import _max_matmul
+from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
 from std.math import sqrt as _sqrt
 from std.sys.info import simd_width_of
@@ -131,7 +131,7 @@ def dot[
     def times[
         w: Int
     ](tile: SIMD[A.dtype, w], idx: RowCoord[1]) {var rhs} -> SIMD[A.dtype, w]:
-        return tile * rhs.load[w](idx.coord)
+        return tile * rhs.load[w](idx)
 
     reduce_all[monoid="sum", gpu=gpu](
         _mut_view(a), out.tile(), times, n, Optional(ctx)
@@ -449,7 +449,7 @@ def matvec[
     comptime lanes = simd_width_of[A.dtype]()
     var ctx = a.context()
     var xv = _mut_view_as[A.dtype](x)
-    var x_col = TileTensor(xv.ptr_at_offset(Coord(0)), row_major(Coord(k, 1)))
+    var x_col = TileTensor(xv.ptr_at_offset(Coord(0)), row_major[k, 1]())
 
     # The padding below works around the *CPU* GEMV's over-read, sized by
     # the host's SIMD width; the device GEMV neither needs it nor should be
@@ -460,9 +460,7 @@ def matvec[
     comptime if gpu or (m % lanes == 0 and k % lanes == 0):
         var result = Static[A.dtype, m](ctx)
         var yv = result.tile()
-        var y_col = TileTensor(
-            yv.ptr_at_offset(Coord(0)), row_major(Coord(m, 1))
-        )
+        var y_col = TileTensor(yv.ptr_at_offset(Coord(0)), row_major[m, 1]())
         _max_matmul[target="gpu" if gpu else "cpu"](
             y_col, _mut_view(a), x_col, ctx
         )
@@ -1095,9 +1093,20 @@ def batched_matmul[
     var ctx = a.context()
     var result = Static[A.dtype, batch, m, n](ctx)
     var c = result.tile()
-    _max_batched_matmul[target="gpu" if gpu else "cpu"](
-        c, _mut_view(a), _mut_view_as[A.dtype](b), context=ctx
-    )
+    comptime if gpu:
+        _max_batched_matmul(
+            c,
+            _mut_view(a),
+            _mut_view_as[A.dtype](b),
+            context=Optional(rebind_var[DeviceContext[]](ctx)),
+        )
+    else:
+        _max_batched_matmul(
+            c,
+            _mut_view(a),
+            _mut_view_as[A.dtype](b),
+            context=Optional(rebind_var[DeviceContext.CPU](ctx)),
+        )
     ctx.synchronize()
     return result^
 
@@ -1342,6 +1351,7 @@ def tensordot[
         return Dynamic[A.dtype, rank](
             out._buffer.copy(),
             row_major(_dyn_shape_from[rank](extents_1)),
+            out._ctx,
             out.on_host(),
         )
 
@@ -1355,6 +1365,7 @@ def tensordot[
     return Dynamic[A.dtype, rank](
         c._buffer.copy(),
         row_major(_dyn_shape_from[rank](extents)),
+        c._ctx,
         c.on_host(),
     )
 

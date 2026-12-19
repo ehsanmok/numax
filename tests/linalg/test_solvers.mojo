@@ -20,8 +20,8 @@ from numax.linalg import (
 comptime f64 = DType.float64
 
 
-def _cpu() raises -> DeviceContext:
-    return DeviceContext(api="cpu")
+def _cpu() raises -> DeviceContext.CPU:
+    return DeviceContext.cpu()
 
 
 def _a() raises -> Static[f64, 3, 3]:

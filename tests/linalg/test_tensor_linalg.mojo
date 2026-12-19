@@ -65,8 +65,8 @@ from numax.linalg.misc import NORM_FRO, NORM_INF
 comptime P = Plain[DType.float64, 1]
 
 
-def _cpu() raises -> DeviceContext:
-    return DeviceContext(api="cpu")
+def _cpu() raises -> DeviceContext.CPU:
+    return DeviceContext.cpu()
 
 
 def test_matmul_matches_hand_computed_product() raises:

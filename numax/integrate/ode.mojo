@@ -30,7 +30,7 @@ body is the upgrade; nothing in the signatures changes when it lands.
 """
 
 from layout import Coord
-from max.algorithm.functional import elementwise
+from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
 from std.sys.info import simd_width_of
 
@@ -115,7 +115,7 @@ def _axpy_into[
 def rk4_system[
     T: TensorLike,
     f: def(
-        Scalar[T.dtype], Static[T.dtype, dim[T, 0]], DeviceContext
+        Scalar[T.dtype], Static[T.dtype, dim[T, 0]], DeviceContext.Unknown
     ) raises thin -> Static[T.dtype, dim[T, 0]],
     num_steps: Int = 100,
     gpu: Bool = False,
@@ -250,7 +250,7 @@ struct _Stages[dtype: DType, n: Int](Movable where dtype.is_floating_point()):
 def _dopri5_stages[
     T: TensorLike,
     f: def(
-        Scalar[T.dtype], Static[T.dtype, dim[T, 0]], DeviceContext
+        Scalar[T.dtype], Static[T.dtype, dim[T, 0]], DeviceContext.Unknown
     ) raises thin -> Static[T.dtype, dim[T, 0]],
     gpu: Bool = False,
 ](t: Float64, y_in: T, h: Float64) raises -> _Stages[T.dtype, dim[T, 0]] where (
@@ -321,7 +321,7 @@ def _dopri5_stages[
 def dopri5_step[
     T: TensorLike,
     f: def(
-        Scalar[T.dtype], Static[T.dtype, dim[T, 0]], DeviceContext
+        Scalar[T.dtype], Static[T.dtype, dim[T, 0]], DeviceContext.Unknown
     ) raises thin -> Static[T.dtype, dim[T, 0]],
     gpu: Bool = False,
 ](t: Float64, y_in: T, h: Float64) raises -> Step[T.dtype, dim[T, 0]] where (
@@ -346,7 +346,7 @@ def dopri5_step[
 def dopri5[
     T: TensorLike,
     f: def(
-        Scalar[T.dtype], Static[T.dtype, dim[T, 0]], DeviceContext
+        Scalar[T.dtype], Static[T.dtype, dim[T, 0]], DeviceContext.Unknown
     ) raises thin -> Static[T.dtype, dim[T, 0]],
     num_steps: Int = 100,
     gpu: Bool = False,
@@ -386,7 +386,7 @@ def dopri5[
     var y = _same_order(y0, Static[dtype, n]._static_layout())
     for step in range(num_steps):
         var t = t0 + Float64(step) * h
-        var stepped = dopri5_step[f=f, gpu=gpu](t, y, h)
+        var stepped = dopri5_step[Static[dtype, n], f=f, gpu=gpu](t, y, h)
         y = copy(stepped.y)
     return y^
 

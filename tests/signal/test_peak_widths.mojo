@@ -27,7 +27,7 @@ def _x() raises -> Static[f64, 60]:
     for i in range(60):
         var t = Float64(i)
         values.append(sin(0.4 * t) * (1 + 0.1 * t) + 0.3 * cos(1.7 * t))
-    return Static[f64, 60](values^, DeviceContext(api="cpu"))
+    return Static[f64, 60](values^, DeviceContext.cpu())
 
 
 def _close(got: List[Float64], want: List[Float64]) raises:

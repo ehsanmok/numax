@@ -32,12 +32,12 @@ def _sample_y(i: Int) -> Float64:
     return 2.0 * _exp(0.5 * Float64(i))
 
 
-def _cpu() raises -> DeviceContext:
-    return DeviceContext(api="cpu")
+def _cpu() raises -> DeviceContext.CPU:
+    return DeviceContext.cpu()
 
 
 def _exp_residuals(
-    p: Static[dtype, 2], ctx: DeviceContext
+    p: Static[dtype, 2], ctx: DeviceContext.Unknown
 ) raises -> Static[dtype, 4]:
     """`a * exp(b x) - y` at the four sample points."""
     var h = p.to_host()
@@ -50,7 +50,7 @@ def _exp_residuals(
 
 
 def _exp_jacobian(
-    p: Static[dtype, 2], ctx: DeviceContext
+    p: Static[dtype, 2], ctx: DeviceContext.Unknown
 ) raises -> Static[dtype, 4, 2]:
     """`d/da = exp(b x)`, `d/db = a x exp(b x)`."""
     var h = p.to_host()
@@ -64,7 +64,7 @@ def _exp_jacobian(
 
 
 def _linear_residuals(
-    p: Static[dtype, 2], ctx: DeviceContext
+    p: Static[dtype, 2], ctx: DeviceContext.Unknown
 ) raises -> Static[dtype, 4]:
     """`c + m x - y` against four points on `y = 1 + 2x`. Linear, so
     Levenberg-Marquardt should land in a single accepted step."""
@@ -80,7 +80,7 @@ def _linear_residuals(
 
 
 def _linear_jacobian(
-    p: Static[dtype, 2], ctx: DeviceContext
+    p: Static[dtype, 2], ctx: DeviceContext.Unknown
 ) raises -> Static[dtype, 4, 2]:
     var out = List[Scalar[dtype]](capacity=8)
     for i in range(4):
@@ -148,7 +148,7 @@ def test_least_squares_reports_failure_rather_than_raising() raises:
 
 
 def _model(
-    x: Static[dtype, 4], p: Static[dtype, 2], ctx: DeviceContext
+    x: Static[dtype, 4], p: Static[dtype, 2], ctx: DeviceContext.Unknown
 ) raises -> Static[dtype, 4]:
     var xs = x.to_host()
     var h = p.to_host()
@@ -161,7 +161,7 @@ def _model(
 
 
 def _model_jacobian(
-    x: Static[dtype, 4], p: Static[dtype, 2], ctx: DeviceContext
+    x: Static[dtype, 4], p: Static[dtype, 2], ctx: DeviceContext.Unknown
 ) raises -> Static[dtype, 4, 2]:
     var xs = x.to_host()
     var h = p.to_host()

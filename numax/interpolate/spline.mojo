@@ -69,8 +69,8 @@ at arbitrary points, only fixed-grid image resizes. An **extend**.
 """
 
 from layout import Coord, coord_to_index_list
-from max.algorithm.functional import elementwise
-from algorithm.rowwise_types import RowCoord
+from numax.core._drive import elementwise
+from numax.core.rowwise import RowCoord
 from max.gpu.host import DeviceContext
 from std.sys import has_accelerator
 from std.utils.numerics import nan as _nan

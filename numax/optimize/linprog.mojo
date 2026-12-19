@@ -49,8 +49,8 @@ Nothing: MAX has no optimizer of any kind. The dense products delegate to
 from std.math import inf as _inf, isnan as _isnan, sqrt as _sqrt
 
 from layout import Coord, coord_to_index_list
-from layout.tile_layout import row_major
-from max.algorithm.functional import elementwise
+from layout.layout import row_major
+from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
 
 from ..core._drive import _check_device, _notice

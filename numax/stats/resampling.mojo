@@ -47,8 +47,8 @@ from std.builtin.sort import sort as _std_sort
 from std.random.philox import Random
 
 from layout import Coord, coord_to_index_list
-from layout.tile_layout import row_major
-from max.algorithm.functional import elementwise
+from layout.layout import row_major
+from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
 
 from ..core._drive import _check_device, _notice
@@ -97,6 +97,7 @@ def _as_rows[
     return Dynamic[dtype, 2](
         flat._buffer,
         row_major(_dyn_shape[2](rows, cols)),
+        flat._ctx,
         flat.host_addressable,
     )
 
@@ -303,9 +304,10 @@ struct BootstrapResult[dtype: DType](Movable):
 
 
 def _bootstrap[
+    dtype: DType,
     T: TensorLike,
-    statistic: def[gpu: Bool](Dynamic[T.dtype, 2]) raises thin -> Dynamic[
-        T.dtype, 1
+    statistic: def[gpu: Bool](Dynamic[dtype, 2]) raises thin -> Dynamic[
+        dtype, 1
     ],
     gpu: Bool,
 ](
@@ -315,11 +317,10 @@ def _bootstrap[
     confidence_level: Float64,
     method: StaticString,
     alternative: StaticString,
-) raises -> BootstrapResult[T.dtype]:
-    comptime dtype = T.dtype
+) raises -> BootstrapResult[dtype] where (T.dtype == dtype):
     var ctx = data.context()
     var n = data.size()
-    var x = _as_vector(data)
+    var x = rebind_var[Dynamic[dtype, 1]](_as_vector(data))
     var idx = _resample_indices[gpu](rng._advance(), n_resamples, n, ctx)
     var resampled = take[axis=0, gpu=gpu](x, idx)
     var theta_b = statistic[gpu](_as_rows(resampled^, n_resamples, n))
@@ -352,7 +353,9 @@ def _bootstrap[
 
     var theta_hat = 0.0
     if method != "percentile":
-        var observed = statistic[gpu](_as_rows(_as_vector(data), 1, n))
+        var observed = statistic[gpu](
+            _as_rows(rebind_var[Dynamic[dtype, 1]](_as_vector(data)), 1, n)
+        )
         theta_hat = _host_values(observed)[0]
 
     if method == "BCa":
@@ -409,8 +412,10 @@ def _bootstrap[
 
 def bootstrap[
     T: TensorLike,
-    statistic: def[gpu: Bool](Dynamic[T.dtype, 2]) raises thin -> Dynamic[
-        T.dtype, 1
+    dtype: DType,
+    //,
+    statistic: def[gpu: Bool](Dynamic[dtype, 2]) raises thin -> Dynamic[
+        dtype, 1
     ],
     gpu: Bool = False,
 ](
@@ -420,7 +425,9 @@ def bootstrap[
     confidence_level: Float64 = 0.95,
     method: StaticString = "BCa",
     alternative: StaticString = "two-sided",
-) raises -> BootstrapResult[T.dtype] where T.dtype.is_floating_point():
+) raises -> BootstrapResult[dtype] where (
+    T.dtype == dtype and T.dtype.is_floating_point()
+):
     """A bootstrap confidence interval for `statistic` of one sample.
     `scipy.stats.bootstrap((data,), statistic, vectorized=True)`.
 
@@ -490,12 +497,12 @@ def bootstrap[
     if not (confidence_level > 0.0 and confidence_level < 1.0):
         raise Error("bootstrap: confidence_level must lie in (0, 1)")
     if _check_device[T, gpu](data):
-        return _bootstrap[T, statistic, gpu](
+        return _bootstrap[dtype, T, statistic, gpu](
             data, rng, n_resamples, confidence_level, method, alternative
         )
     _notice[gpu]("bootstrap")
-    var host = asarray(data.to_host())
-    return _bootstrap[Dynamic[T.dtype, 1], statistic, False](
+    var host = rebind_var[Dynamic[dtype, 1]](asarray(data.to_host()))
+    return _bootstrap[dtype, Dynamic[dtype, 1], statistic, False](
         host, rng, n_resamples, confidence_level, method, alternative
     )
 
@@ -719,9 +726,11 @@ def _permutation_test[
 def permutation_test[
     X: TensorLike,
     Y: TensorLike,
+    dtype: DType,
+    //,
     statistic: def[gpu: Bool](
-        Dynamic[X.dtype, 2], Dynamic[X.dtype, 2]
-    ) raises thin -> Dynamic[X.dtype, 1],
+        Dynamic[dtype, 2], Dynamic[dtype, 2]
+    ) raises thin -> Dynamic[dtype, 1],
     gpu: Bool = False,
 ](
     x: X,
@@ -730,8 +739,8 @@ def permutation_test[
     permutation_type: StaticString = "independent",
     n_resamples: Int = 9999,
     alternative: StaticString = "two-sided",
-) raises -> PermutationTestResult[X.dtype] where (
-    X.dtype == Y.dtype and X.dtype.is_floating_point()
+) raises -> PermutationTestResult[dtype] where (
+    X.dtype == dtype and X.dtype == Y.dtype and X.dtype.is_floating_point()
 ):
     """A permutation test of `statistic` on two samples.
     `scipy.stats.permutation_test((x, y), statistic, vectorized=True)`.
@@ -827,14 +836,14 @@ def permutation_test[
     if n_resamples < 1:
         raise Error("permutation_test: n_resamples must be at least 1")
     if _check_device[X, gpu](x) and _check_device[Y, gpu](y):
-        var xv = _as_vector(x)
-        var yv = rebind_var[Dynamic[X.dtype, 1]](_as_vector(y))
-        return _permutation_test[X.dtype, statistic, gpu](
+        var xv = rebind_var[Dynamic[dtype, 1]](_as_vector(x))
+        var yv = rebind_var[Dynamic[dtype, 1]](_as_vector(y))
+        return _permutation_test[dtype, statistic, gpu](
             xv, yv, rng, kind, n_resamples, alternative
         )
     _notice[gpu]("permutation_test")
-    var hx = asarray(x.to_host())
-    var hy = rebind_var[Dynamic[X.dtype, 1]](asarray(y.to_host()))
-    return _permutation_test[X.dtype, statistic, False](
+    var hx = rebind_var[Dynamic[dtype, 1]](asarray(x.to_host()))
+    var hy = rebind_var[Dynamic[dtype, 1]](asarray(y.to_host()))
+    return _permutation_test[dtype, statistic, False](
         hx, hy, rng, kind, n_resamples, alternative
     )

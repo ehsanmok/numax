@@ -5,7 +5,7 @@ and solved there at `float32`, against the host run at the same
 
 from std.testing import TestSuite, assert_almost_equal
 
-from layout.tile_layout import row_major
+from layout.layout import row_major
 from max.gpu.host import DeviceContext
 
 from numax.core.tensor import Dynamic, _dyn_shape
@@ -14,7 +14,7 @@ from numax.linalg import cholesky, det, lstsq, matvec, solve
 comptime f32 = DType.float32
 
 
-def _matrix(n: Int, ctx: DeviceContext) raises -> Dynamic[f32, 2]:
+def _matrix(n: Int, ctx: DeviceContext.Optional) raises -> Dynamic[f32, 2]:
     var values = List[Scalar[f32]](capacity=n * n)
     for i in range(n):
         for j in range(n):
@@ -25,7 +25,7 @@ def _matrix(n: Int, ctx: DeviceContext) raises -> Dynamic[f32, 2]:
     return Dynamic[f32, 2](row_major(_dyn_shape[2](n, n)), values^, ctx)
 
 
-def _vector(n: Int, ctx: DeviceContext) raises -> Dynamic[f32, 1]:
+def _vector(n: Int, ctx: DeviceContext.Optional) raises -> Dynamic[f32, 1]:
     var values = List[Scalar[f32]](capacity=n)
     for i in range(n):
         values.append(Scalar[f32](Float64(i) - 1.5))
@@ -37,7 +37,7 @@ def test_dynamic_matvec_gpu_matches_host() raises:
     takes the direct call."""
     var n = 70
     var gpu_ctx = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var yd = matvec[gpu=True](_matrix(n, gpu_ctx), _vector(n, gpu_ctx))
     var yh = matvec(_matrix(n, cpu), _vector(n, cpu))
     var d = yd.to_host()
@@ -50,7 +50,7 @@ def test_dynamic_solve_gpu_matches_host() raises:
     """`n = 70`: two panels and a remainder, on the device and the host."""
     var n = 70
     var gpu_ctx = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var xd = solve[gpu=True](_matrix(n, gpu_ctx), _vector(n, gpu_ctx))
     var xh = solve(_matrix(n, cpu), _vector(n, cpu))
     var d = xd.to_host()
@@ -66,7 +66,7 @@ def test_dynamic_cholesky_gpu_matches_host() raises:
     """`n = 70` on the device against the host at `float32`."""
     var n = 70
     var gpu_ctx = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var ld = cholesky[gpu=True](_matrix(n, gpu_ctx)).to_host()
     var lh = cholesky(_matrix(n, cpu)).to_host()
     for e in range(n * n):
@@ -76,9 +76,9 @@ def test_dynamic_cholesky_gpu_matches_host() raises:
 def test_dynamic_lstsq_gpu_matches_host() raises:
     """A `70 x 40` least-squares solve on the device against the host."""
     var gpu_ctx = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
 
-    def tall(ctx: DeviceContext) raises -> Dynamic[f32, 2]:
+    def tall(ctx: DeviceContext.Optional) raises -> Dynamic[f32, 2]:
         var values = List[Scalar[f32]](capacity=70 * 40)
         for i in range(70):
             for j in range(40):

@@ -13,14 +13,14 @@ comptime f32 = DType.float32
 comptime m = 256
 
 
-def _points(ctx: DeviceContext) raises -> Static[f32, m, 4]:
+def _points(ctx: DeviceContext.Optional) raises -> Static[f32, m, 4]:
     var values = List[Scalar[f32]](capacity=m * 4)
     for i in range(m * 4):
         values.append(Float32((i * 37) % 23) * 0.2 - 2.2)
     return Static[f32, m, 4](values^, ctx)
 
 
-def _cov(ctx: DeviceContext) raises -> Static[f32, 4, 4]:
+def _cov(ctx: DeviceContext.Optional) raises -> Static[f32, 4, 4]:
     return Static[f32, 4, 4](
         [
             2.0,
@@ -46,7 +46,7 @@ def _cov(ctx: DeviceContext) raises -> Static[f32, 4, 4]:
 
 def test_logpdf_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var mean_g = Static[f32, 4]([0.5, -0.5, 0.0, 1.0], gpu)
     var mean_c = Static[f32, 4]([0.5, -0.5, 0.0, 1.0], cpu)
     var d = multivariate_normal.logpdf[gpu=True](

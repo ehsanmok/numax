@@ -16,7 +16,7 @@ from numax.linalg import solve_banded, solveh_banded
 comptime f32 = DType.float32
 
 
-def _band[n: Int](ctx: DeviceContext) raises -> Static[f32, 3, n]:
+def _band[n: Int](ctx: DeviceContext.Optional) raises -> Static[f32, 3, n]:
     """Rows: superdiagonal (column-aligned, `ab[0, 0]` unused), diagonal,
     subdiagonal (`ab[2, n - 1]` unused); the diagonal dominates."""
     var values = List[Scalar[f32]](capacity=3 * n)
@@ -33,7 +33,7 @@ def _band[n: Int](ctx: DeviceContext) raises -> Static[f32, 3, n]:
     return Static[f32, 3, n](values^, ctx)
 
 
-def _rhs[n: Int](ctx: DeviceContext) raises -> Static[f32, n]:
+def _rhs[n: Int](ctx: DeviceContext.Optional) raises -> Static[f32, n]:
     var values = List[Scalar[f32]](capacity=n)
     for j in range(n):
         values.append(Float32((j * 17) % 23) / 23.0 - 0.4)
@@ -42,7 +42,7 @@ def _rhs[n: Int](ctx: DeviceContext) raises -> Static[f32, n]:
 
 def _check[n: Int]() raises where n >= 1:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = solve_banded[l=1, u=1, gpu=True](_band[n](gpu), _rhs[n](gpu))
     assert_false(d.on_host())
     var got = d.to_host()
@@ -59,7 +59,9 @@ def test_tridiagonal_solve_banded_on_the_device_matches_the_host() raises:
     _check[1000]()
 
 
-def _spd[n: Int](ctx: DeviceContext, lower: Bool) raises -> Static[f32, 2, n]:
+def _spd[
+    n: Int
+](ctx: DeviceContext.Optional, lower: Bool) raises -> Static[f32, 2, n]:
     """A symmetric positive definite tridiagonal band -- off-diagonals of
     either sign up to `0.45` against a diagonal of at least `2` -- in
     `solveh_banded`'s upper (diagonal in row 1) or lower (diagonal in
@@ -83,7 +85,7 @@ def _spd[n: Int](ctx: DeviceContext, lower: Bool) raises -> Static[f32, 2, n]:
 
 def _check_spd[n: Int, lower: Bool]() raises where n >= 1:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = solveh_banded[u=1, lower=lower, gpu=True](
         _spd[n](gpu, lower), _rhs[n](gpu)
     )

@@ -34,7 +34,7 @@ comptime dtype = DType.float64
 
 
 def _rosenbrock(
-    p: Static[dtype, 2], ctx: DeviceContext
+    p: Static[dtype, 2], ctx: DeviceContext.Unknown
 ) raises -> Scalar[dtype]:
     """`(1 - x)^2 + 100 (y - x^2)^2`, minimum `(1, 1)`."""
     var v = p.to_host()
@@ -44,7 +44,7 @@ def _rosenbrock(
 
 
 def _rosenbrock_jac(
-    p: Static[dtype, 2], ctx: DeviceContext
+    p: Static[dtype, 2], ctx: DeviceContext.Unknown
 ) raises -> Static[dtype, 2]:
     var v = p.to_host()
     var x = Float64(v[0])
@@ -63,7 +63,9 @@ def _rosenbrock_array[U: FloatLike](v: Array[U, 2]) -> U:
     return a * a + U.constant(100.0) * b * b
 
 
-def _bowl(p: Static[dtype, 3], ctx: DeviceContext) raises -> Scalar[dtype]:
+def _bowl(
+    p: Static[dtype, 3], ctx: DeviceContext.Unknown
+) raises -> Scalar[dtype]:
     """`(x-1)^2 + 2(y+2)^2 + 3(z-3)^2`, minimum `(1, -2, 3)`."""
     var v = p.to_host()
     var a = Float64(v[0]) - 1.0
@@ -73,7 +75,7 @@ def _bowl(p: Static[dtype, 3], ctx: DeviceContext) raises -> Scalar[dtype]:
 
 
 def _bowl_jac(
-    p: Static[dtype, 3], ctx: DeviceContext
+    p: Static[dtype, 3], ctx: DeviceContext.Unknown
 ) raises -> Static[dtype, 3]:
     var v = p.to_host()
     var entries = List[Scalar[dtype]](capacity=3)
@@ -92,7 +94,7 @@ def _bowl_start(ctx: DeviceContext) raises -> Static[dtype, 3]:
 
 
 def test_bfgs_minimizes_rosenbrock() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var start = _rosenbrock_start(ctx)
     var result = minimize[f=_rosenbrock, jac=_rosenbrock_jac](start)
 
@@ -103,7 +105,7 @@ def test_bfgs_minimizes_rosenbrock() raises:
 
 
 def test_cg_minimizes_rosenbrock() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var start = _rosenbrock_start(ctx)
     var result = minimize[
         f=_rosenbrock, jac=_rosenbrock_jac, method="cg", gpu=False
@@ -116,7 +118,7 @@ def test_cg_minimizes_rosenbrock() raises:
 
 
 def test_bfgs_minimizes_a_quadratic_bowl() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var start = _bowl_start(ctx)
     var result = minimize[f=_bowl, jac=_bowl_jac](start)
 
@@ -128,7 +130,7 @@ def test_bfgs_minimizes_a_quadratic_bowl() raises:
 
 
 def test_cg_minimizes_a_quadratic_bowl() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var start = _bowl_start(ctx)
     var result = minimize[f=_bowl, jac=_bowl_jac, method="cg"](start)
 
@@ -140,7 +142,7 @@ def test_cg_minimizes_a_quadratic_bowl() raises:
 
 
 def test_starting_at_the_minimum_converges_immediately() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var start = Static[dtype, 3]([1.0, -2.0, 3.0], ctx)
     var result = minimize[f=_bowl, jac=_bowl_jac](start)
 
@@ -151,7 +153,7 @@ def test_starting_at_the_minimum_converges_immediately() raises:
 def test_the_two_tiers_agree() raises:
     """The `Array` tier reads its gradient off `Gradient`; this tier is
     handed the same derivative as `jac`. Same algorithm, same answer."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var start = _rosenbrock_start(ctx)
     var tensor_side = minimize[f=_rosenbrock, jac=_rosenbrock_jac](start)
 
@@ -172,7 +174,7 @@ def test_the_context_survives_a_whole_run() raises:
     thing keeping the `DeviceContext` alive across the loop, so a driver
     that reassigned the tensor it took the context from would fault here
     rather than fail an assertion."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var start = _bowl_start(ctx)
     var result = minimize[f=_bowl, jac=_bowl_jac](start, max_iter=150)
 
@@ -184,7 +186,7 @@ def test_the_context_survives_a_whole_run() raises:
 
 
 def test_grad_norm_is_the_quantity_that_converged() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var start = _bowl_start(ctx)
     var result = minimize[f=_bowl, jac=_bowl_jac](start)
     assert_true(result.converged)
@@ -192,7 +194,7 @@ def test_grad_norm_is_the_quantity_that_converged() raises:
 
 
 def test_a_tight_iteration_cap_reports_failure() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var start = _rosenbrock_start(ctx)
     var result = minimize[f=_rosenbrock, jac=_rosenbrock_jac](start, max_iter=2)
     assert_true(not result.converged)
@@ -200,7 +202,7 @@ def test_a_tight_iteration_cap_reports_failure() raises:
 
 
 def test_an_unknown_method_raises() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var start = _rosenbrock_start(ctx)
     var raised = False
     try:
@@ -217,7 +219,7 @@ def test_an_unknown_method_raises() raises:
 def test_minimize_starts_from_a_view() raises:
     """`x0` through the `TensorLike` bound: the callbacks still see an
     owned `Static`, and the answer is the one the tensor start gives."""
-    var start = Static[dtype, 2]([-1.2, 1.0], DeviceContext(api="cpu"))
+    var start = Static[dtype, 2]([-1.2, 1.0], DeviceContext.cpu())
     var result = minimize[f=_rosenbrock, jac=_rosenbrock_jac](
         TensorView(start.tile())
     )

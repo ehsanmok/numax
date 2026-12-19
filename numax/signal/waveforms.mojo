@@ -22,7 +22,7 @@ from std.math import cos as _cos, floor as _floor
 from std.utils.numerics import nan as _nan
 
 from layout import Coord
-from layout.tile_layout import TensorLayout
+from layout.layout import TensorLayout
 
 from ..core.libm import exp as _exp, log as _log
 from ..core.tensorlike import TensorLike, is_row_major

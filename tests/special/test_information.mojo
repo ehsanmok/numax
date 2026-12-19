@@ -139,7 +139,7 @@ def test_logsumexp_over_a_tensor_matches_scipy_and_the_array_tier() raises:
     """The `Tensor` overload through MAX's `OnlineLogSumExp` monoid: SciPy's
     value on sixteen samples, the deep-negative case, and agreement with
     the `Array` overload on the same data."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var values = List[Scalar[dtype]](capacity=16)
     var packed = Array[P, 16](fill=pv(0.0))
     for i in range(16):

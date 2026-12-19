@@ -17,7 +17,7 @@ comptime n = 512
 
 
 def _decay(
-    t: Scalar[f32], y: Static[f32, n], ctx: DeviceContext
+    t: Scalar[f32], y: Static[f32, n], ctx: DeviceContext.Unknown
 ) raises -> Static[f32, n]:
     return multiply[gpu=True](y, Scalar[f32](-2.0))
 

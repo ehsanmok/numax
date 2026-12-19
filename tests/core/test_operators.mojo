@@ -11,7 +11,7 @@ element, and that a comparison returns a `bool` tensor of `a`'s shape.
 
 from std.testing import TestSuite, assert_equal, assert_raises, assert_true
 
-from layout.tile_layout import row_major
+from layout.layout import row_major
 
 from max.gpu.host import DeviceContext
 
@@ -33,13 +33,13 @@ comptime f64 = DType.float64
 
 def _a() raises -> Static[f64, 2, 3]:
     return Static[f64, 2, 3](
-        [1.0, -2.0, 3.5, 0.0, 4.0, -0.5], DeviceContext(api="cpu")
+        [1.0, -2.0, 3.5, 0.0, 4.0, -0.5], DeviceContext.cpu()
     )
 
 
 def _b() raises -> Static[f64, 2, 3]:
     return Static[f64, 2, 3](
-        [2.0, -2.0, 1.0, 0.5, 4.0, 3.0], DeviceContext(api="cpu")
+        [2.0, -2.0, 1.0, 0.5, 4.0, 3.0], DeviceContext.cpu()
     )
 
 
@@ -71,10 +71,10 @@ def test_reflected_operators_put_the_scalar_on_the_left() raises:
 
 def test_power_operators() raises:
     var p = Static[f64, 2, 3](
-        [1.0, 2.0, 0.5, 3.0, 1.5, 0.25], DeviceContext(api="cpu")
+        [1.0, 2.0, 0.5, 3.0, 1.5, 0.25], DeviceContext.cpu()
     )
     var q = Static[f64, 2, 3](
-        [1.0, 2.0, 0.5, 3.0, 1.5, 0.25], DeviceContext(api="cpu")
+        [1.0, 2.0, 0.5, 3.0, 1.5, 0.25], DeviceContext.cpu()
     )
     _same((p**q).to_host(), power(p, q).to_host())
     _same((p**2.0).to_host(), power(p, 2.0).to_host())
@@ -120,7 +120,7 @@ def test_matmul_operator_is_matmul() raises:
     var a = _a()
     var b = Static[f64, 3, 4](
         [1.0, 0.5, -1.0, 2.0, 0.0, 3.0, 1.5, -2.0, 4.0, 1.0, 0.25, 0.5],
-        DeviceContext(api="cpu"),
+        DeviceContext.cpu(),
     )
     var product = a @ b
     assert_equal(product.dim[0](), 2)
@@ -150,8 +150,8 @@ def test_the_static_broadcast_check_is_numpys_rule() raises:
 def test_broadcastable_static_shapes_still_compile_and_agree() raises:
     """A row and a vector against a matrix take the mixed overload, which
     the check lets through, and agree with the free function."""
-    var row = Static[f64, 1, 3]([10.0, 20.0, 30.0], DeviceContext(api="cpu"))
-    var vec = Static[f64, 3]([1.0, 2.0, 3.0], DeviceContext(api="cpu"))
+    var row = Static[f64, 1, 3]([10.0, 20.0, 30.0], DeviceContext.cpu())
+    var vec = Static[f64, 3]([1.0, 2.0, 3.0], DeviceContext.cpu())
     _same((_a() + row).to_host(), add(_a(), row).to_host())
     _same((_a() * vec).to_host(), multiply(_a(), vec).to_host())
     _same_mask((_a() > vec).to_host(), greater(_a(), vec).to_host())
@@ -163,7 +163,7 @@ def test_a_run_time_shape_mismatch_still_raises() raises:
     var d = Dynamic[f64, 2](
         row_major(_dyn_shape[2](4, 5)),
         List[Scalar[f64]](length=20, fill=1.0),
-        DeviceContext(api="cpu"),
+        DeviceContext.cpu(),
     )
     with assert_raises(contains="do not broadcast"):
         _ = _a() + d

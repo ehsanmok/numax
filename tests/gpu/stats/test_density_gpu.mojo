@@ -14,7 +14,7 @@ comptime f32 = DType.float32
 comptime n = 600
 
 
-def _x(ctx: DeviceContext) raises -> Static[f32, n]:
+def _x(ctx: DeviceContext.Optional) raises -> Static[f32, n]:
     var values = List[Scalar[f32]](capacity=n)
     for i in range(n):
         values.append(Float32((i * 37) % 41) * 0.25 - 3.0)
@@ -23,7 +23,7 @@ def _x(ctx: DeviceContext) raises -> Static[f32, n]:
 
 def test_density_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     assert_almost_equal(
         median_abs_deviation[gpu=True](_x(gpu)), median_abs_deviation(_x(cpu))
     )

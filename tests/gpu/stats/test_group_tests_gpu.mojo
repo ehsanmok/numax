@@ -14,7 +14,7 @@ comptime n = 400
 
 
 def _group(
-    ctx: DeviceContext, seed: Int, shift: Float32
+    ctx: DeviceContext.Optional, seed: Int, shift: Float32
 ) raises -> Static[f32, n]:
     var values = List[Scalar[f32]](capacity=n)
     for i in range(n):
@@ -24,7 +24,7 @@ def _group(
 
 def test_group_tests_on_the_device_match_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = kruskal[gpu=True](
         _group(gpu, 1, 0.0), _group(gpu, 7, 0.3), _group(gpu, 11, -0.2)
     )

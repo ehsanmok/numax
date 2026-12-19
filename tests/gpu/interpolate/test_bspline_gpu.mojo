@@ -15,14 +15,14 @@ comptime n = 33
 comptime q = 100
 
 
-def _x(ctx: DeviceContext) raises -> Static[f32, n]:
+def _x(ctx: DeviceContext.Optional) raises -> Static[f32, n]:
     var values = List[Scalar[f32]](capacity=n)
     for i in range(n):
         values.append(Float32(i) * 0.2 + 0.03 * sin(Float32(i)))
     return Static[f32, n](values^, ctx)
 
 
-def _y(ctx: DeviceContext) raises -> Static[f32, n]:
+def _y(ctx: DeviceContext.Optional) raises -> Static[f32, n]:
     var values = List[Scalar[f32]](capacity=n)
     for i in range(n):
         var x = Float32(i) * 0.2 + 0.03 * sin(Float32(i))
@@ -30,7 +30,7 @@ def _y(ctx: DeviceContext) raises -> Static[f32, n]:
     return Static[f32, n](values^, ctx)
 
 
-def _q(ctx: DeviceContext) raises -> Static[f32, q]:
+def _q(ctx: DeviceContext.Optional) raises -> Static[f32, q]:
     var values = List[Scalar[f32]](capacity=q)
     for i in range(q):
         values.append(Float32(i) * 0.067 - 0.2)
@@ -39,7 +39,7 @@ def _q(ctx: DeviceContext) raises -> Static[f32, q]:
 
 def test_bspline_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = make_interp_spline[k=3, gpu=True](_x(gpu), _y(gpu))
     var h = make_interp_spline[k=3](_x(cpu), _y(cpu))
     assert_false(d.c.on_host())

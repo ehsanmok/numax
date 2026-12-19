@@ -16,7 +16,7 @@ comptime f32 = DType.float32
 comptime n = 256
 
 
-def _x(ctx: DeviceContext) raises -> Static[f32, n]:
+def _x(ctx: DeviceContext.Optional) raises -> Static[f32, n]:
     var values = List[Scalar[f32]](capacity=n)
     for i in range(n):
         values.append(Float32((i * 37) % 23) * 0.25 - 2.5)
@@ -25,7 +25,7 @@ def _x(ctx: DeviceContext) raises -> Static[f32, n]:
 
 def test_norms_on_the_device_match_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = fft[gpu=True, norm="ortho"]((_x(gpu), zeros[f32, n](gpu)))
     assert_false(d[0].on_host())
     var h = fft[norm="ortho"]((_x(cpu), zeros[f32, n](cpu)))
@@ -43,7 +43,7 @@ def test_norms_on_the_device_match_the_host() raises:
 
 def test_hfft_round_trip_on_the_device() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var back = hfft[gpu=True](ihfft[gpu=True](_x(gpu)))
     assert_false(back.on_host())
     var got = back.to_host()

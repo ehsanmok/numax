@@ -18,7 +18,7 @@ comptime f32 = DType.float32
 comptime n = 1024
 
 
-def _data(ctx: DeviceContext, shift: Float32) raises -> Static[f32, n]:
+def _data(ctx: DeviceContext.Optional, shift: Float32) raises -> Static[f32, n]:
     var values = List[Scalar[f32]](capacity=n)
     for i in range(n):
         values.append(Float32((i * 37) % 53) * 0.1 + shift)
@@ -27,7 +27,7 @@ def _data(ctx: DeviceContext, shift: Float32) raises -> Static[f32, n]:
 
 def test_ptp_average_and_moment_on_the_device() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     assert_equal(ptp[gpu=True](_data(gpu, 0)), ptp(_data(cpu, 0)))
     assert_almost_equal(
         average[gpu=True](_data(gpu, 1)), average(_data(cpu, 1)), rtol=1e-5
@@ -48,7 +48,7 @@ def test_ptp_average_and_moment_on_the_device() raises:
 
 def test_zscore_on_the_device() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = zscore[gpu=True](_data(gpu, 3), 1)
     assert_false(d.on_host())
     var got = d.to_host()

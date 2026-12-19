@@ -76,24 +76,29 @@ def _squared_norm(values: List[Float64], n: Int) -> Float64:
 
 def root[
     T: TensorLike,
-    f: def(Static[T.dtype, dim[T, 0]], DeviceContext) raises thin -> Static[
-        T.dtype, dim[T, 0]
+    dtype: DType,
+    n: Int,
+    //,
+    f: def(Static[dtype, n], DeviceContext.Unknown) raises thin -> Static[
+        dtype, n
     ],
-    jac: def(Static[T.dtype, dim[T, 0]], DeviceContext) raises thin -> Static[
-        T.dtype, dim[T, 0], dim[T, 0]
+    jac: def(Static[dtype, n], DeviceContext.Unknown) raises thin -> Static[
+        dtype, n, n
     ],
     method: StaticString = "newton",
     gpu: Bool = False,
 ](
     x0: T, tol: Optional[Float64] = None, max_iter: Optional[Int] = None
-) raises -> RootResult[T.dtype, dim[T, 0]] where (
+) raises -> RootResult[dtype, n] where (
     (
-        T.dtype.is_floating_point()
-        and dim[T, 0] >= 1
+        dtype.is_floating_point()
+        and T.dtype == dtype
+        and dim[T, 0] == n
+        and n >= 1
         # `least_squares` restates its own clauses and the prover does not carry
         # a caller's into a callee's parameter list, so they are spelled here.
-        and dim[T, 0] >= dim[T, 0]
-        and dim[T, 0] + dim[T, 0] >= dim[T, 0]
+        and n >= n
+        and n + n >= n
     )
     and T.LayoutType.rank == 1
     and T.LayoutType.all_dims_known
@@ -131,10 +136,10 @@ def root[
         If `method` is neither `"newton"` nor `"lm"`, or if `f`, `jac`, or
         the linear solve raises.
     """
-    comptime dtype = T.dtype
-    comptime n = dim[T, 0]
     var ctx = x0.context()
-    var start = Static[dtype, n](x0.to_host(), ctx)
+    var start = Static[dtype, n](
+        rebind_var[List[Scalar[dtype]]](x0.to_host()), ctx
+    )
     var tolerance = tol.value() if tol else 1e-10
     var limit = max_iter.value() if max_iter else 100
 

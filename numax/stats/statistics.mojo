@@ -111,13 +111,12 @@ from std.utils.numerics import inf as _inf, nan as _nan, neg_inf as _neg_inf
 
 from std.utils import IndexList
 
-from algorithm.rowwise_types import RowCoord
+from numax.core.rowwise import RowCoord
 from layout import Coord, TileTensor, coord_to_index_list
-from layout.tile_layout import row_major, TensorLayout
-from max.algorithm.functional import elementwise
+from layout.layout import row_major, TensorLayout
+from numax.core._drive import elementwise
 from layout.tile_tensor import DefaultEngine
-from nn.argmaxmin import argmax as _nn_argmax, argmin as _nn_argmin
-from nn.argmaxmin_gpu import argmaxmin_gpu as _nn_argmaxmin_gpu
+from max.gpu.host import DeviceContext
 from nn.cumsum import cumsum as _nn_cumsum
 
 from ..core.tensorlike import TensorLike, dim, is_row_major
@@ -152,6 +151,7 @@ from ..core.numeric import FloatLike
 from ..core.rowwise import (
     argmax_all,
     argmin_all,
+    argn_rows,
     max_axis,
     mean_variance_axis,
     min_axis,
@@ -766,7 +766,7 @@ def _welford[
     var ctx = xs.context()
     var n = xs.size()
     var flat = TileTensor(
-        xs.tile().ptr.unsafe_origin_cast[ImmutAnyOrigin](), row_major(Coord(n))
+        xs.tile().ptr.unsafe_origin_cast[ImmAnyOrigin](), row_major(Coord(n))
     )
     var mean_out = Static[dtype, 1](ctx)
     var var_out = Static[dtype, 1](ctx)
@@ -1326,10 +1326,7 @@ def argmax[
         var n = xs.size()
         var values = xs.to_host()
         var flat = TileTensor(values, row_major(Coord(n)))
-        var out_storage = List[Scalar[DType.int64]](length=1, fill=0)
-        var out = TileTensor(out_storage, row_major[1]())
-        _nn_argmax(flat, 0, out)
-        return Int(out[0])
+        return argmax_all[dtype, gpu=False](flat, DeviceContext.cpu())
     return argmax_all[dtype, gpu](_flat(xs), xs.context())
 
 
@@ -1360,10 +1357,7 @@ def argmin[
         var n = xs.size()
         var values = xs.to_host()
         var flat = TileTensor(values, row_major(Coord(n)))
-        var out_storage = List[Scalar[DType.int64]](length=1, fill=0)
-        var out = TileTensor(out_storage, row_major[1]())
-        _nn_argmin(flat, 0, out)
-        return Int(out[0])
+        return argmin_all[dtype, gpu=False](flat, DeviceContext.cpu())
     return argmin_all[dtype, gpu](_flat(xs), xs.context())
 
 
@@ -1395,7 +1389,7 @@ def _argn_axis_device[
     )
     var inp = TileTensor(moved.tile().ptr, row_major(Coord(rows, length)))
     var out = TileTensor(result.tile().ptr, row_major(Coord(rows, 1)))
-    _nn_argmaxmin_gpu[T.dtype, DType.int64, largest](ctx, inp, out)
+    argn_rows[T.dtype, largest, gpu=True](inp, out, rows, length, ctx)
     ctx.synchronize()
     _ = moved^
     return result^
@@ -1448,16 +1442,13 @@ def _argn_axis[
         for d in range(rank):
             in_extents.append(xs.dim_at(d))
             keep_extents.append(1 if d == axis else xs.dim_at(d))
-        var inp = TileTensor(
-            values, row_major(_dyn_shape_from[rank](in_extents))
+        var rows = len(out)
+        var length = xs.dim_at(axis)
+        var inp = TileTensor(values, row_major(Coord(rows, length)))
+        var keep = TileTensor(out, row_major(Coord(rows, 1)))
+        argn_rows[T.dtype, largest, gpu=False](
+            inp, keep, rows, length, DeviceContext.cpu()
         )
-        var keep = TileTensor(
-            out, row_major(_dyn_shape_from[rank](keep_extents))
-        )
-        comptime if largest:
-            _nn_argmax(inp, axis, keep)
-        else:
-            _nn_argmin(inp, axis, keep)
     else:
         var split = _axis_split[axis=axis](xs)
         var outer = split[0]

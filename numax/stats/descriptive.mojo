@@ -21,7 +21,7 @@ from std.builtin.sort import sort as _sort
 from std.math import exp as _exp, log as _log, sqrt as _sqrt
 from std.utils.numerics import inf as _inf
 
-from layout.tile_layout import TensorLayout
+from layout.layout import TensorLayout
 
 from ..core._drive import _check_device, _notice
 from ..core.elementwise import (

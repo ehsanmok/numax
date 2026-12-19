@@ -26,7 +26,7 @@ numax's (`numax.linalg.eigen`), and the products are `linalg.matmul`.
 """
 
 from layout import Coord, coord_to_index_list
-from max.algorithm.functional import elementwise
+from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
 from std.math import exp as _exp
 
@@ -61,7 +61,7 @@ def _trsyl[
     ctx.synchronize()
     for k in range(m):
         comptime if gpu:
-            ctx.enqueue_function[
+            rebind_var[DeviceContext[]](ctx).enqueue_function[
                 trsyl_column[
                     dtype,
                     RLayout=type_of(rv).LayoutType,

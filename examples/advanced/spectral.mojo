@@ -54,7 +54,7 @@ comptime dtype = DType.float64
 comptime n = 4
 
 
-def symmetric(ctx: DeviceContext) raises -> Static[dtype, n, n]:
+def symmetric(ctx: DeviceContext.Optional) raises -> Static[dtype, n, n]:
     """A symmetric matrix with a positive spectrum, built fresh per call:
     every entry point below takes its argument `mut` and factors in place.
     """
@@ -81,7 +81,7 @@ def symmetric(ctx: DeviceContext) raises -> Static[dtype, n, n]:
     )
 
 
-def general(ctx: DeviceContext) raises -> Static[dtype, n, n]:
+def general(ctx: DeviceContext.Optional) raises -> Static[dtype, n, n]:
     """A nonsymmetric matrix with two complex conjugate pairs, `1 +- 2.449i`
     and `2 +- 2i` -- the case a real Schur form keeps in `2 x 2` blocks
     rather than splitting."""
@@ -135,7 +135,7 @@ def exp_of[T: FloatLike](x: T) -> T:
 
 
 def main() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
 
     print("Symmetric: eigvalsh and eigh")
     print("----------------------------")

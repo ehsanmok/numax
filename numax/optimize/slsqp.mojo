@@ -57,8 +57,10 @@ struct NonlinearConstraint[
     dtype: DType,
     n: Int,
     m: Int,
-    fun: def(Static[dtype, n], DeviceContext) raises thin -> Static[dtype, m],
-    jac: def(Static[dtype, n], DeviceContext) raises thin -> Static[
+    fun: def(Static[dtype, n], DeviceContext.Unknown) raises thin -> Static[
+        dtype, m
+    ],
+    jac: def(Static[dtype, n], DeviceContext.Unknown) raises thin -> Static[
         dtype, m, n
     ],
 ](Copyable, Movable):
@@ -112,7 +114,7 @@ struct NonlinearConstraint[
 
 def _no_constraint[
     dtype: DType, n: Int
-](x: Static[dtype, n], ctx: DeviceContext) raises -> Static[dtype, 0]:
+](x: Static[dtype, n], ctx: DeviceContext.Unknown) raises -> Static[dtype, 0]:
     """No constraint rows: the nonlinear slot of a problem that has
     none."""
     return zeros[dtype, 0](ctx)
@@ -120,7 +122,9 @@ def _no_constraint[
 
 def _no_constraint_jac[
     dtype: DType, n: Int
-](x: Static[dtype, n], ctx: DeviceContext) raises -> Static[dtype, 0, n]:
+](x: Static[dtype, n], ctx: DeviceContext.Unknown) raises -> Static[
+    dtype, 0, n
+]:
     return zeros[dtype, 0, n](ctx)
 
 
@@ -183,17 +187,25 @@ def _slsqp[
     dtype: DType,
     n: Int,
     m: Int,
-    f: def(Static[dtype, n], DeviceContext) raises thin -> Scalar[dtype],
-    jac: def(Static[dtype, n], DeviceContext) raises thin -> Static[dtype, n],
-    cf: def(Static[dtype, n], DeviceContext) raises thin -> Static[dtype, m],
-    cj: def(Static[dtype, n], DeviceContext) raises thin -> Static[dtype, m, n],
+    f: def(Static[dtype, n], DeviceContext.Unknown) raises thin -> Scalar[
+        dtype
+    ],
+    jac: def(Static[dtype, n], DeviceContext.Unknown) raises thin -> Static[
+        dtype, n
+    ],
+    cf: def(Static[dtype, n], DeviceContext.Unknown) raises thin -> Static[
+        dtype, m
+    ],
+    cj: def(Static[dtype, n], DeviceContext.Unknown) raises thin -> Static[
+        dtype, m, n
+    ],
 ](
     var x: List[Float64],
     nl_lb: List[Float64],
     nl_ub: List[Float64],
     linear: List[LinearConstraint],
     bounds: Optional[Bounds],
-    ctx: DeviceContext,
+    ctx: DeviceContext.Unknown,
     tol: Float64,
     max_iter: Int,
 ) raises -> Tuple[List[Float64], Float64, Float64, Int, Bool]:

@@ -17,14 +17,14 @@ comptime f32 = DType.float32
 comptime n = 500
 
 
-def _x(ctx: DeviceContext) raises -> Static[f32, n]:
+def _x(ctx: DeviceContext.Optional) raises -> Static[f32, n]:
     var values = List[Scalar[f32]](capacity=n)
     for i in range(n):
         values.append(Float32(i) * 0.01 + 3.0)
     return Static[f32, n](values^, ctx)
 
 
-def _y(ctx: DeviceContext) raises -> Static[f32, n]:
+def _y(ctx: DeviceContext.Optional) raises -> Static[f32, n]:
     """A line plus a deterministic wiggle, so `r` is well inside (-1, 1)
     and the p-value is not zero."""
     var values = List[Scalar[f32]](capacity=n)
@@ -37,7 +37,7 @@ def _y(ctx: DeviceContext) raises -> Static[f32, n]:
 
 def test_pearsonr_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = pearsonr[gpu=True](_x(gpu), _y(gpu))
     var h = pearsonr(_x(cpu), _y(cpu))
     assert_almost_equal(d.statistic, h.statistic, rtol=1e-4)
@@ -46,7 +46,7 @@ def test_pearsonr_on_the_device_matches_the_host() raises:
 
 def test_linregress_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = linregress[gpu=True](_x(gpu), _y(gpu))
     var h = linregress(_x(cpu), _y(cpu))
     assert_almost_equal(d.slope, h.slope, rtol=1e-4)

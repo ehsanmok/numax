@@ -76,7 +76,7 @@ def _write_numpy_bytes(
         out.append(b)
     var f = open(path, "w")
     f.write_bytes(Span(out))
-    f.close()
+    f^.close()
 
 
 def _f32_payload() -> List[UInt8]:
@@ -115,12 +115,12 @@ def _i32_payload() -> List[UInt8]:
 def _read_all(path: String) raises -> List[UInt8]:
     var f = open(path, "r")
     var data = f.read_bytes()
-    f.close()
+    f^.close()
     return data^
 
 
 def test_numpy_load_reads_a_numpy_written_rank_1_float32_file() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var path = String(_TMP, "_read_f32.npy")
     _write_numpy_bytes(path, _NUMPY_F32_HEADER, _f32_payload())
 
@@ -132,7 +132,7 @@ def test_numpy_load_reads_a_numpy_written_rank_1_float32_file() raises:
 
 
 def test_numpy_load_reads_a_numpy_written_rank_2_int32_file() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var path = String(_TMP, "_read_i32.npy")
     _write_numpy_bytes(path, _NUMPY_I32_HEADER, _i32_payload())
 
@@ -145,7 +145,7 @@ def test_numpy_load_reads_a_numpy_written_rank_2_int32_file() raises:
 
 def test_numpy_save_output_is_byte_identical_to_numpy_save() raises:
     """The whole interop claim: same prelude, same dict, same padding."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var vals = [1.5, -2.25, 3.0, 0.125]
     var storage = List[Scalar[DType.float32]](capacity=4)
     for i in range(4):
@@ -167,7 +167,7 @@ def test_numpy_save_output_is_byte_identical_to_numpy_save() raises:
 
 def test_numpy_save_writes_numpys_rank_2_header_shape() raises:
     """Rank 2 drops the rank-1 trailing comma: `(2, 3)`, not `(2, 3,)`."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var storage = List[Scalar[DType.float64]](capacity=6)
     for i in range(6):
         storage.append(Scalar[DType.float64](i))
@@ -184,7 +184,7 @@ def test_numpy_save_writes_numpys_rank_2_header_shape() raises:
 
 
 def test_npy_round_trips_through_numax() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var storage = List[Scalar[DType.float32]](capacity=6)
     for i in range(6):
         storage.append(Scalar[DType.float32](Float64(i) * 0.5 - 1.0))
@@ -201,7 +201,7 @@ def test_npy_round_trips_through_numax() raises:
 
 
 def test_numpy_load_raises_on_fortran_order() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var path = String(_TMP, "_fortran.npy")
     var payload = List[UInt8]()
     for _ in range(24):
@@ -217,7 +217,7 @@ def test_numpy_load_raises_on_fortran_order() raises:
 
 
 def test_numpy_load_raises_on_big_endian_descr() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var path = String(_TMP, "_big_endian.npy")
     _write_numpy_bytes(path, _NUMPY_BIG_ENDIAN_HEADER, _f32_payload())
 
@@ -230,7 +230,7 @@ def test_numpy_load_raises_on_big_endian_descr() raises:
 
 
 def test_numpy_load_raises_on_dtype_mismatch() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var path = String(_TMP, "_dtype_mismatch.npy")
     _write_numpy_bytes(path, _NUMPY_F32_HEADER, _f32_payload())
 
@@ -243,7 +243,7 @@ def test_numpy_load_raises_on_dtype_mismatch() raises:
 
 
 def test_numpy_load_raises_on_shape_mismatch() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var path = String(_TMP, "_shape_mismatch.npy")
     _write_numpy_bytes(path, _NUMPY_F32_HEADER, _f32_payload())
 
@@ -256,11 +256,11 @@ def test_numpy_load_raises_on_shape_mismatch() raises:
 
 
 def test_numpy_load_raises_on_a_non_npy_file() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var path = String(_TMP, "_not_npy.npy")
     var f = open(path, "w")
     f.write_bytes(String("PK\x03\x04 this is a zip, i.e. an .npz").as_bytes())
-    f.close()
+    f^.close()
 
     var raised = False
     try:
@@ -273,7 +273,7 @@ def test_numpy_load_raises_on_a_non_npy_file() raises:
 def test_load_dyn_takes_the_shape_from_the_file() raises:
     # The shape is in the header, so a caller who does not know it does not
     # have to name it -- only the rank, which is compile-time either way.
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var storage = List[Scalar[DType.float32]](capacity=6)
     for i in range(6):
         storage.append(Scalar[DType.float32](Float64(i) * 0.25))
@@ -292,7 +292,7 @@ def test_load_dyn_takes_the_shape_from_the_file() raises:
 
 
 def test_load_dyn_raises_on_a_rank_the_file_does_not_have() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var xs = Static[DType.float32, 4](ctx)
     var path = String(_TMP, "_infer_rank.npy")
     numpy.save(xs, path)

@@ -258,14 +258,14 @@ def test_continuous_families_match_scipy() raises:
 
 
 def test_tensor_overloads_agree_with_the_scalar_ones() raises:
-    var x = Static[f64, 4]([0.5, 1.0, 2.0, 4.0], DeviceContext(api="cpu"))
+    var x = Static[f64, 4]([0.5, 1.0, 2.0, 4.0], DeviceContext.cpu())
     var got = weibull_min.cdf(x, 1.8, 2.5).to_host()
     var want = [0.5, 1.0, 2.0, 4.0]
     for i in range(4):
         _near(
             Float64(got[i]), _v(weibull_min.cdf(_P(want[i]), _P(1.8), _P(2.5)))
         )
-    var q = Static[f64, 3]([0.1, 0.5, 0.9], DeviceContext(api="cpu"))
+    var q = Static[f64, 3]([0.1, 0.5, 0.9], DeviceContext.cpu())
     var ppf = cauchy.ppf(q, 0.5, 2.0).to_host()
     var qs = [0.1, 0.5, 0.9]
     for i in range(3):

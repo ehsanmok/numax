@@ -13,8 +13,8 @@ from numax.linalg import ldl, matmul
 comptime f64 = DType.float64
 
 
-def _cpu() raises -> DeviceContext:
-    return DeviceContext(api="cpu")
+def _cpu() raises -> DeviceContext.CPU:
+    return DeviceContext.cpu()
 
 
 def _close(got: List[Float64], want: List[Float64]) raises:

@@ -16,7 +16,7 @@ comptime n = 1000
 
 def test_waveforms_on_the_device_match_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = sawtooth[gpu=True](linspace[n, f32](-10.0, 10.0, ctx=gpu), 0.3)
     assert_false(d.on_host())
     var got = d.to_host()

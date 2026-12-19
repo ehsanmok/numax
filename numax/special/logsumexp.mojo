@@ -29,7 +29,7 @@ so `logsumexp([-1000, -1000.5])` is `-999.526` rather than `log(0)`.
 from std.collections import Array
 from std.math import log as _log
 
-from algorithm.rowwise_types import RowCoord
+from numax.core.rowwise import RowCoord, _rowwise_launch
 from algorithm import rowwise
 from builtin_kernels.monoids import OnlineLogSumExp
 from layout import Coord, TileTensor
@@ -101,10 +101,15 @@ def logsumexp[
         If the launch or the device-to-host copy of the result fails.
     """
     comptime n = dim[T, 0]
-    comptime target = "gpu" if gpu else "cpu"
-    comptime simd_width = rowwise.pick_simd_width[
-        OnlineLogSumExp[T.dtype, 1], target, 64, T.dtype
-    ]()
+    comptime simd_width = (
+        rowwise.pick_simd_width[
+            OnlineLogSumExp[T.dtype, 1], DeviceContext[].target, 64, T.dtype
+        ]()
+    ) if gpu else (
+        rowwise.pick_simd_width[
+            OnlineLogSumExp[T.dtype, 1], DeviceContext.CPU.target, 64, T.dtype
+        ]()
+    )
     var ctx = xs.context()
     var out = Static[T.dtype, 1](ctx)
     var src = xs.tile()
@@ -124,9 +129,9 @@ def logsumexp[
         def load[
             width: Int, alignment: Int
         ](idx: RowCoord[1]) {var src} -> SIMD[T.dtype, width]:
-            return src.load[width](idx.coord)
+            return src.load[width](idx)
 
-        var row = rowwise.Row[params, T.dtype, T.dtype, 0, 1, is_cached=False](
+        var row = rowwise.Row[params, T.dtype, T.dtype, 0, 1, keep_tile=False](
             row_coords, n, c, load
         )
         var state = row.reduce[OnlineLogSumExp[T.dtype, params.simd_width]](
@@ -140,11 +145,7 @@ def logsumexp[
 
         row.emit(write)
 
-    rowwise.launch[
-        axis=0,
-        simd_width=simd_width,
-        target=target,
-        num_phases=1,
-        associative=True,
-    ](body, Coord(IndexList[1](n)), Optional(ctx))
+    _rowwise_launch[axis=0, simd_width=simd_width, gpu=gpu](
+        body, Coord(IndexList[1](n)), Optional(ctx)
+    )
     return out.to_host()[0]

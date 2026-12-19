@@ -19,7 +19,7 @@ comptime dtype = DType.float64
 
 
 def _t[n: Int](values: List[Float64]) raises -> Static[dtype, n]:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var out = List[Scalar[dtype]](capacity=n)
     for i in range(n):
         out.append(Scalar[dtype](values[i]))

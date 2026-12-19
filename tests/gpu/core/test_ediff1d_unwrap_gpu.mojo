@@ -19,7 +19,7 @@ comptime f32 = DType.float32
 comptime n = 700
 
 
-def _phase(ctx: DeviceContext) raises -> Static[f32, n]:
+def _phase(ctx: DeviceContext.Optional) raises -> Static[f32, n]:
     # A steadily winding phase, wrapped into `[-pi, pi)`.
     var values = List[Scalar[f32]](capacity=n)
     var pi = 3.141592653589793
@@ -32,7 +32,7 @@ def _phase(ctx: DeviceContext) raises -> Static[f32, n]:
 
 def test_ediff1d_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = ediff1d[gpu=True](
         _phase(gpu), to_end=Float32(9.0), to_begin=Float32(-9.0)
     )
@@ -48,7 +48,7 @@ def test_ediff1d_on_the_device_matches_the_host() raises:
 
 def test_unwrap_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = unwrap[gpu=True](_phase(gpu))
     assert_false(d.on_host())
     var got = d.to_host()

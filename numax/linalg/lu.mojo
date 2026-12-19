@@ -30,9 +30,9 @@ zero pivot; `cond` on the original matrix is the check.
 """
 
 from layout import Coord, TileTensor, coord_to_index_list
-from layout.tile_layout import row_major
-from linalg.matmul import matmul as _max_matmul
-from max.algorithm.functional import elementwise
+from layout.layout import row_major
+from numax.core._drive import _max_matmul
+from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
 from std.math import log as _log
 from std.sys.info import align_of
@@ -147,7 +147,7 @@ struct LU[dtype: DType, n: Int, gpu: Bool = False](
         self.sign = sign
 
     def to_tensor_factored(
-        mut self, ctx: Optional[DeviceContext] = None
+        mut self, ctx: DeviceContext.Optional = DeviceContext.NoneValue
     ) raises -> Static[Self.dtype, Self.n, Self.n]:
         """The packed `L`/`U` as a tensor, for inspection or reuse.
 
@@ -242,7 +242,7 @@ struct LU[dtype: DType, n: Int, gpu: Bool = False](
         )
 
         comptime if Self.gpu:
-            ctx.enqueue_function[
+            rebind_var[DeviceContext[]](ctx).enqueue_function[
                 laswp[
                     Self.dtype,
                     XLayout=type_of(xv).LayoutType,
@@ -643,15 +643,15 @@ def lu_factor[
                 sv.ptr_at_offset(Coord(0, 0)), row_major(Coord(m, m))
             )
 
-            @__parameter
             @always_inline
-            @__copy_capture(wv, base)
             def subtract[
                 _dtype: DType,
                 width: SIMDLength,
                 *,
                 alignment: Int = align_of[SIMD[_dtype, width]](),
-            ](idx: Coord, value: SIMD[_dtype, width]) capturing -> None:
+            ](idx: Coord, value: SIMD[_dtype, width]) {
+                var wv, var base
+            } -> None:
                 var at = Coord(base + Int(idx[0]), base + Int(idx[1]))
                 if _vector_aligned[_dtype, width](
                     Int(wv.ptr), Int(wv.layout.stride[0]().value()), at
@@ -668,8 +668,8 @@ def lu_factor[
                         - rebind[SIMD[T.dtype, width]](value),
                     )
 
-            _max_matmul[elementwise_lambda_fn=subtract, target=_target[gpu]()](
-                product, left, right, ctx
+            _max_matmul[target=_target[gpu]()](
+                product, left, right, subtract, ctx
             )
 
         k += nb
@@ -1094,7 +1094,7 @@ struct DynamicLU[dtype: DType, gpu: Bool](
         var xv = x.tile()
         var pv = self.pivots.tile()
         comptime if Self.gpu:
-            ctx.enqueue_function[
+            rebind_var[DeviceContext[]](ctx).enqueue_function[
                 laswp[
                     Self.dtype,
                     XLayout=type_of(xv).LayoutType,
@@ -1272,15 +1272,15 @@ def _lu_factor_runtime[
                 sv.ptr_at_offset(Coord(0, 0)), row_major(Coord(m, m))
             )
 
-            @__parameter
             @always_inline
-            @__copy_capture(wv, start)
             def subtract[
                 _dtype: DType,
                 width: SIMDLength,
                 *,
                 alignment: Int = align_of[SIMD[_dtype, width]](),
-            ](idx: Coord, value: SIMD[_dtype, width]) capturing -> None:
+            ](idx: Coord, value: SIMD[_dtype, width]) {
+                var wv, var start
+            } -> None:
                 var at = Coord(start + Int(idx[0]), start + Int(idx[1]))
                 if _vector_aligned[_dtype, width](
                     Int(wv.ptr), Int(wv.layout.stride[0]().value()), at
@@ -1296,8 +1296,8 @@ def _lu_factor_runtime[
                         - rebind[SIMD[dtype, width]](value),
                     )
 
-            _max_matmul[elementwise_lambda_fn=subtract, target=_target[gpu]()](
-                product, left, right, ctx
+            _max_matmul[target=_target[gpu]()](
+                product, left, right, subtract, ctx
             )
         k += nb
     ctx.synchronize()

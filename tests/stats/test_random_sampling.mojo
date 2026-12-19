@@ -20,8 +20,8 @@ from numax.stats import Generator
 comptime f64 = DType.float64
 
 
-def _cpu() raises -> DeviceContext:
-    return DeviceContext(api="cpu")
+def _cpu() raises -> DeviceContext.CPU:
+    return DeviceContext.cpu()
 
 
 def test_permutation_holds_every_index_once() raises:

@@ -16,7 +16,7 @@ def _g(values: List[Float64]) raises -> Static[f64, 6]:
     var v = List[Scalar[f64]](capacity=6)
     for i in range(6):
         v.append(values[i])
-    return Static[f64, 6](v^, DeviceContext(api="cpu"))
+    return Static[f64, 6](v^, DeviceContext.cpu())
 
 
 def test_group_tests_match_scipy() raises:

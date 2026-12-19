@@ -39,7 +39,7 @@ comptime dtype = DType.float32
 
 
 def main() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     print("--- Plain-only, over Tensor ---")
     var xs = full[dtype, 6](0, ctx=ctx)
     var vals = [3.0, 1.0, 9.0, 2.0, 7.0, 2.0]

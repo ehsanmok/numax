@@ -15,7 +15,7 @@ land within noise of each other. Run with `pixi run bench`.
 """
 
 from layout import TileTensor
-from layout.tile_layout import row_major, TensorLayout
+from layout.layout import row_major, TensorLayout
 from layout.tile_tensor import DefaultEngine
 from std.algorithm.functional import vectorize
 from std.math import exp

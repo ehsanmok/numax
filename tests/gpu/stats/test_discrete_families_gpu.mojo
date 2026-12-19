@@ -25,7 +25,7 @@ def _close(got: List[Float32], want: List[Float32]) raises:
 
 def test_pmf_and_cdf_on_the_device_match_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var kg = arange_n[16, f32](ctx=gpu)
     var kc = arange_n[16, f32](ctx=cpu)
     var d = nbinom.pmf[gpu=True](kg, 3.5, 0.4)

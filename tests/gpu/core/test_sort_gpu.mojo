@@ -17,7 +17,7 @@ comptime f32 = DType.float32
 comptime n = 1500
 
 
-def _shuffled(ctx: DeviceContext) raises -> Static[f32, n]:
+def _shuffled(ctx: DeviceContext.Optional) raises -> Static[f32, n]:
     var values = List[Scalar[f32]](capacity=n)
     for i in range(n):
         values.append(Float32((i * 7919) % n) * 0.5 - 100.0)
@@ -26,7 +26,7 @@ def _shuffled(ctx: DeviceContext) raises -> Static[f32, n]:
 
 def test_argsort_and_sort_on_the_device_match_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = argsort[gpu=True](_shuffled(gpu))
     assert_false(d.on_host())
     var got = d.to_host()
@@ -43,7 +43,7 @@ def test_argsort_and_sort_on_the_device_match_the_host() raises:
 
 def test_partition_argpartition_and_take_on_the_device() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var p = partition[gpu=True](_shuffled(gpu), 700).to_host()
     var hp = partition(_shuffled(cpu), 700).to_host()
     assert_equal(p[700], hp[700])
@@ -71,7 +71,7 @@ def test_ties_and_nan_sort_exactly_as_on_the_host() raises:
     """Heavy ties at a non-power-of-two length, plus NaNs, which NumPy
     sorts last: the device indices equal the host's, one for one."""
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var nan = Float32.MAX * 2 - Float32.MAX * 2
     var values = List[Scalar[f32]](capacity=777)
     for i in range(777):

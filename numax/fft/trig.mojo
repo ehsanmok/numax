@@ -60,9 +60,9 @@ last, the way `fftn` does.
 from std.math import cos as _cos, sin as _sin, sqrt as _sqrt
 
 from layout import Coord, coord_to_index_list
-from max.algorithm.functional import elementwise
+from numax.core._drive import elementwise
 
-from layout.tile_layout import TensorLayout
+from layout.layout import TensorLayout
 
 from ..core.tensor import Static, Tensor
 from ..core.tensorlike import TensorLike

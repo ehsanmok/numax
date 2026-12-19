@@ -23,7 +23,7 @@ comptime f32 = DType.float32
 comptime n = 3000
 
 
-def _with_nans(ctx: DeviceContext) raises -> Static[f32, n]:
+def _with_nans(ctx: DeviceContext.Optional) raises -> Static[f32, n]:
     var nan = Float32.MAX * 2 - Float32.MAX * 2
     var values = List[Scalar[f32]](capacity=n)
     for i in range(n):
@@ -31,7 +31,7 @@ def _with_nans(ctx: DeviceContext) raises -> Static[f32, n]:
     return Static[f32, n](values^, ctx)
 
 
-def _small(ctx: DeviceContext) raises -> Static[f32, 20]:
+def _small(ctx: DeviceContext.Optional) raises -> Static[f32, 20]:
     var nan = Float32.MAX * 2 - Float32.MAX * 2
     var values = List[Scalar[f32]](capacity=20)
     for i in range(20):
@@ -41,7 +41,7 @@ def _small(ctx: DeviceContext) raises -> Static[f32, 20]:
 
 def test_select_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = select[gpu=True](
         isnan[gpu=True](_with_nans(gpu)), _with_nans(gpu), _small_fill(gpu)
     )
@@ -54,7 +54,7 @@ def test_select_on_the_device_matches_the_host() raises:
             assert_equal(got[i], want[i])
 
 
-def _small_fill(ctx: DeviceContext) raises -> Static[f32, n]:
+def _small_fill(ctx: DeviceContext.Optional) raises -> Static[f32, n]:
     var values = List[Scalar[f32]](capacity=n)
     for i in range(n):
         values.append(Float32(-i))
@@ -63,7 +63,7 @@ def _small_fill(ctx: DeviceContext) raises -> Static[f32, n]:
 
 def test_the_nan_reductions_on_the_device_match_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     assert_almost_equal(
         nansum[gpu=True](_with_nans(gpu)), nansum(_with_nans(cpu)), rtol=1e-5
     )
@@ -89,7 +89,7 @@ def test_the_broadcasting_select_on_the_device() raises:
     """A `(3, 1)` mask, a `(3, 4)` `x` and a `(1, 4)` `y`: every operand
     stretched on some axis."""
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var mask_values: List[Scalar[DType.bool]] = [True, False, True]
     var x_values = List[Scalar[f32]](capacity=12)
     for i in range(12):

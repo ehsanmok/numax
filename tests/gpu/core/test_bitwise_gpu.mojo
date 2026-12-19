@@ -25,14 +25,14 @@ comptime i32 = DType.int32
 comptime n = 257
 
 
-def _values(ctx: DeviceContext, seed: Int) raises -> Static[i32, n]:
+def _values(ctx: DeviceContext.Optional, seed: Int) raises -> Static[i32, n]:
     var values = List[Scalar[i32]](capacity=n)
     for i in range(n):
         values.append(Int32(((i * 7919 + seed) % 2003) - 1001))
     return Static[i32, n](values^, ctx)
 
 
-def _counts(ctx: DeviceContext) raises -> Static[i32, n]:
+def _counts(ctx: DeviceContext.Optional) raises -> Static[i32, n]:
     var values = List[Scalar[i32]](capacity=n)
     for i in range(n):
         values.append(Int32(i % 20))
@@ -41,7 +41,7 @@ def _counts(ctx: DeviceContext) raises -> Static[i32, n]:
 
 def test_bitwise_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = bitwise_and[gpu=True](_values(gpu, 1), _values(gpu, 5))
     assert_false(d.on_host())
     var got = d.to_host()
@@ -62,7 +62,7 @@ def test_bitwise_on_the_device_matches_the_host() raises:
 
 def test_shifts_on_the_device_match_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var left = left_shift[gpu=True](_values(gpu, 3), _counts(gpu)).to_host()
     var want_left = left_shift(_values(cpu, 3), _counts(cpu)).to_host()
     var right = right_shift[gpu=True](_values(gpu, 3), _counts(gpu)).to_host()
@@ -74,7 +74,7 @@ def test_shifts_on_the_device_match_the_host() raises:
 
 def test_gcd_and_lcm_on_the_device_match_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var g = gcd[gpu=True](_values(gpu, 2), _values(gpu, 11))
     assert_false(g.on_host())
     var got = g.to_host()

@@ -9,10 +9,10 @@ from std.testing import TestSuite, assert_almost_equal, assert_equal
 from std.testing import assert_false
 
 from layout import Coord, coord_to_index_list
-from layout.tile_layout import row_major
-from max.algorithm.functional import elementwise
+from layout.layout import row_major
 from max.gpu.host import DeviceContext
 
+from numax.core._drive import elementwise
 from numax.core.tensor import Dynamic, Static, _dyn_shape
 from numax.integrate import solve_bvp
 
@@ -20,7 +20,7 @@ comptime f32 = DType.float32
 
 
 def bratu(
-    x: Dynamic[f32, 1], y: Dynamic[f32, 2], ctx: DeviceContext
+    x: Dynamic[f32, 1], y: Dynamic[f32, 2], ctx: DeviceContext.Unknown
 ) raises -> Dynamic[f32, 2]:
     var m = y.dim[1]()
     var out = Dynamic[f32, 2](row_major(_dyn_shape[2](2, m)), ctx)
@@ -42,7 +42,7 @@ def bratu(
 
 
 def ends_zero(
-    ya: Dynamic[f32, 1], yb: Dynamic[f32, 1], ctx: DeviceContext
+    ya: Dynamic[f32, 1], yb: Dynamic[f32, 1], ctx: DeviceContext.Unknown
 ) raises -> Dynamic[f32, 1]:
     var out = Dynamic[f32, 1](row_major(_dyn_shape[1](2)), ctx)
     var ap = ya.tile()
@@ -63,7 +63,7 @@ def ends_zero(
 
 
 def _problem(
-    ctx: DeviceContext,
+    ctx: DeviceContext.Optional,
 ) raises -> Tuple[Dynamic[f32, 1], Dynamic[f32, 2]]:
     var x = Dynamic[f32, 1](row_major(_dyn_shape[1](5)), ctx)
     x.copy_from_host([0.0, 0.25, 0.5, 0.75, 1.0])
@@ -74,7 +74,7 @@ def _problem(
 
 def test_bvp_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var dp = _problem(gpu)
     var d = solve_bvp[fun=bratu, bc=ends_zero, gpu=True](dp[0], dp[1])
     var hp = _problem(cpu)

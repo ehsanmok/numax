@@ -19,8 +19,8 @@ from numax.stats import max, min
 comptime f64 = DType.float64
 
 
-def _cpu() raises -> DeviceContext:
-    return DeviceContext(api="cpu")
+def _cpu() raises -> DeviceContext.CPU:
+    return DeviceContext.cpu()
 
 
 def test_whole_tensor_extremes_of_only_infinities() raises:

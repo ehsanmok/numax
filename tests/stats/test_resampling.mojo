@@ -47,8 +47,8 @@ def _dot[
     return sum[axis=1, gpu=gpu](multiply[gpu=gpu](a, b))
 
 
-def _cpu() raises -> DeviceContext:
-    return DeviceContext(api="cpu")
+def _cpu() raises -> DeviceContext.CPU:
+    return DeviceContext.cpu()
 
 
 def _big_x() raises -> Static[f64, 30]:

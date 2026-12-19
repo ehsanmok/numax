@@ -12,7 +12,7 @@ from std.testing import (
     assert_raises,
 )
 
-from layout.tile_layout import row_major
+from layout.layout import row_major
 
 from numax.core.tensor import Dynamic, Static, _dyn_shape
 from numax.linalg import eigh, eigvals, eigvalsh, schur, svd, svdvals

@@ -47,7 +47,7 @@ def _as_array[n: Int](values: Array[Float64, n]) -> Array[P, n]:
 
 
 def test_expm_of_a_diagonal_matrix() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = Static[dtype, 3, 3](
         [0.5, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 2.0], ctx
     )
@@ -68,7 +68,7 @@ def test_expm_of_a_diagonal_matrix() raises:
 
 
 def test_expm_of_zero_is_the_identity() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var entries = List[Scalar[dtype]](length=9, fill=0)
     var a = Static[dtype, 3, 3](entries^, ctx)
     var got = expm(a).to_host()
@@ -81,7 +81,7 @@ def test_expm_of_zero_is_the_identity() raises:
 def test_expm_of_a_nilpotent_matrix_is_a_finite_sum() raises:
     """`N` strictly upper triangular with `N^3 == 0`, so
     `expm(N) == I + N + N^2/2` exactly."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = Static[dtype, 3, 3](
         [0.0, 1.0, 2.0, 0.0, 0.0, 3.0, 0.0, 0.0, 0.0], ctx
     )
@@ -104,7 +104,7 @@ def test_expm_of_a_nilpotent_matrix_is_a_finite_sum() raises:
 
 def test_expm_of_the_rotation_generator_is_a_rotation() raises:
     """`[[0, -t], [t, 0]]` exponentiates to the rotation by `t`, exactly."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var t = 0.7
     var a = Static[dtype, 2, 2]([0.0, -t, t, 0.0], ctx)
     var got = expm(a).to_host()
@@ -118,7 +118,7 @@ def test_expm_a_times_expm_minus_a_is_the_identity() raises:
     """The group identity. A wrong answer does not satisfy it by
     accident, and it exercises the scaling path on a matrix whose norm
     forces several squarings."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var values = [3.0, -7.0, 2.0, 1.0, 4.0, -5.0, 6.0, 0.5, -2.0]
     var entries = List[Scalar[dtype]](capacity=9)
     for i in range(9):
@@ -142,7 +142,7 @@ def test_expm_a_times_expm_minus_a_is_the_identity() raises:
 def test_expm_scales_for_a_large_norm() raises:
     """`||a||_1` well past the Pade threshold, so several squarings run.
     Checked against the diagonal closed form, which stays exact."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = Static[dtype, 2, 2]([20.0, 0.0, 0.0, -15.0], ctx)
     var got = expm(a).to_host()
     assert_almost_equal(Float64(got[0]) / exp_f64(20.0), 1.0, atol=1e-11)
@@ -153,7 +153,7 @@ def test_expm_scales_for_a_large_norm() raises:
 
 
 def test_array_expm_agrees_with_the_tensor_tier() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var values = [0.3, -0.7, 0.2, 0.1, 0.4, -0.5, 0.6, 0.05, -0.2]
     var entries = List[Scalar[dtype]](capacity=9)
     for i in range(9):

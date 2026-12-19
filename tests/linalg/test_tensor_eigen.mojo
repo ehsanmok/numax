@@ -50,7 +50,7 @@ comptime P = Plain[dtype, 1]
 def _hilbert[n: Int]() raises -> Static[dtype, n, n]:
     """A symmetric matrix with distinct eigenvalues spanning many orders of
     magnitude -- the reduction has to keep every one of them."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = zeros[dtype, n, n](ctx)
     var host = a.to_host()
     for i in range(n):
@@ -227,7 +227,7 @@ def _symmetric_hash[n: Int]() raises -> Static[dtype, n, n]:
     """A deterministic symmetric matrix of any size, well enough spread
     that every column of the reduction has a reflector to form -- the
     Hilbert matrices above are too small for a multi-panel run."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = zeros[dtype, n, n](ctx)
     var host = a.to_host()
     for i in range(n):
@@ -386,7 +386,7 @@ def test_sytrd_leaves_an_already_tridiagonal_matrix_alone() raises:
     """Every column is already reduced, so every `tau` is zero and the
     identity-reflector branch runs for all of them."""
     comptime n = 5
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = zeros[dtype, n, n](ctx)
     var host = a.to_host()
     for i in range(n):
@@ -412,7 +412,7 @@ def test_sytrd_leaves_an_already_tridiagonal_matrix_alone() raises:
 def test_sytrd_at_the_sizes_with_nothing_to_do() raises:
     """`n < 3` has no reflector to form at all; the loop body never runs
     and `q()` returns the identity."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
 
     var one = zeros[dtype, 1, 1](ctx)
     one[0] = 7
@@ -434,7 +434,7 @@ def test_sytrd_at_the_sizes_with_nothing_to_do() raises:
 
 
 def test_eigvalsh_of_a_diagonal_matrix_is_its_diagonal_ascending() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = zeros[dtype, 4, 4](ctx)
     var host = a.to_host()
     host[0] = 3
@@ -495,7 +495,7 @@ def test_eigvalsh_agrees_with_the_array_tier_as_a_multiset() raises:
 def test_eigvalsh_sums_to_the_trace_and_multiplies_to_the_determinant() raises:
     # Two similarity invariants on a matrix with a known determinant: the
     # 3x3 [[2,1,0],[1,3,1],[0,1,4]] has trace 9 and det 2*11 - 1*4 = 18.
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = zeros[dtype, 3, 3](ctx)
     var host = a.to_host()
     var entries = [2.0, 1.0, 0.0, 1.0, 3.0, 1.0, 0.0, 1.0, 4.0]
@@ -515,7 +515,7 @@ def test_eigvalsh_sums_to_the_trace_and_multiplies_to_the_determinant() raises:
 
 def test_eigvalsh_handles_a_matrix_with_repeated_eigenvalues() raises:
     # A rank-one perturbation of the identity: 1 (twice) and 1 + 3 = 4.
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = zeros[dtype, 3, 3](ctx)
     var host = a.to_host()
     for i in range(3):
@@ -598,7 +598,7 @@ def test_eigh_values_are_ascending_and_equal_eigvalsh() raises:
 
 
 def test_eigh_of_a_diagonal_matrix_returns_permuted_identity_vectors() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = zeros[dtype, 3, 3](ctx)
     var host = a.to_host()
     host[0] = 3
@@ -693,7 +693,7 @@ def test_eigh_at_n_one_and_two() raises:
     # The sizes where the sweep never rotates (`n == 1`) and where it
     # rotates on the one index there is (`n == 2`), at both ends of the
     # `block` range.
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a1 = zeros[dtype, 1, 1](ctx)
     a1.copy_from_host([Scalar[dtype](3.5)])
     var r1 = eigh(a1)
@@ -728,7 +728,7 @@ def test_eigh_at_n_one_and_two() raises:
 
 
 def _tall() raises -> Static[dtype, 5, 3]:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     return Static[dtype, 5, 3](
         [
             1.0,
@@ -805,7 +805,7 @@ def test_gebrd_q_and_p_are_orthogonal() raises:
 def _rect[m: Int, n: Int]() raises -> Static[dtype, m, n]:
     """A deterministic `m x n` with no symmetry, so `Q` and `P` are both
     non-trivial at every column."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = zeros[dtype, m, n](ctx)
     var host = a.to_host()
     for i in range(m):
@@ -947,7 +947,7 @@ def _rect_hash[m: Int, n: Int]() raises -> Static[dtype, m, n]:
     differ only in the diagonal term, the trailing columns reduce to a
     single entry, and `gebd2_col`'s already-reduced branch leaves a sign
     the two panel widths do not have to agree on."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = zeros[dtype, m, n](ctx)
     var host = a.to_host()
     for i in range(m):
@@ -1258,7 +1258,7 @@ def test_svd_at_n_one_two_three() raises:
     # The de-interleave reads a `2n x 2n` source into an `n x n`
     # destination, and a cross-shape `elementwise` is exactly where small
     # extents have misbehaved before -- so the three smallest are pinned.
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var one = Static[dtype, 3, 1]([2.0, 1.0, 2.0], ctx)
     _svd_round_trip[3, 1](one)
     var s1 = svdvals(one).to_host()
@@ -1278,7 +1278,7 @@ def test_svdvals_finds_a_rank_deficient_matrix() raises:
     # Column 1 is twice column 0, so the rank is 2 and the smallest singular
     # value is zero to rounding: scipy.linalg.svdvals gives
     # [12.269416474076381, 1.2088918006435092, 7.4e-16].
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = Static[dtype, 4, 3](
         [1.0, 2.0, 1.0, 2.0, 4.0, 0.0, 3.0, 6.0, 1.0, 4.0, 8.0, 0.0], ctx
     )
@@ -1289,7 +1289,7 @@ def test_svdvals_finds_a_rank_deficient_matrix() raises:
 
 
 def _rank_two() raises -> Static[dtype, 4, 3]:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     return Static[dtype, 4, 3](
         [1.0, 2.0, 1.0, 2.0, 4.0, 0.0, 3.0, 6.0, 1.0, 4.0, 8.0, 0.0], ctx
     )
@@ -1420,7 +1420,7 @@ def test_cond_of_a_singular_matrix_is_infinite_or_huge() raises:
     # numpy.linalg.cond([[1, 2], [2, 4]]) is about 2.8e16; the smallest
     # singular value is zero to rounding, so the ratio is at the floor of
     # what float64 can express or past it.
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = Static[dtype, 2, 2]([1.0, 2.0, 2.0, 4.0], ctx)
     assert_equal(Float64(cond(a)) > 1e15, True)
 
@@ -1485,7 +1485,7 @@ def test_lstsq_svd_returns_the_minimum_norm_solution_when_rank_deficient() raise
 def _rank_deficient() raises -> Static[dtype, 3, 3]:
     """Column 2 is column 0 plus column 1, so the rank is 2 and the null
     space is spanned by (1, 1, -1)."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = zeros[dtype, 3, 3](ctx)
     var host = a.to_host()
     var values = [1.0, 0.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 2.0]
@@ -1585,7 +1585,7 @@ def main() raises:
 
 
 def _general[n: Int](values: List[Float64]) raises -> Static[dtype, n, n]:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = zeros[dtype, n, n](ctx)
     var host = a.to_host()
     for i in range(n * n):
@@ -1725,7 +1725,7 @@ def _square_hash[n: Int]() raises -> Static[dtype, n, n]:
     to agree on. `_rect_hash` records the same trap on the rectangular
     side.
     """
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = zeros[dtype, n, n](ctx)
     var host = a.to_host()
     for i in range(n):
@@ -2060,7 +2060,7 @@ def _general_hash[n: Int]() raises -> Static[dtype, n, n]:
     """A deterministic nonsymmetric matrix of any size, with a spectrum
     spread enough that the Francis chase runs its full length rather than
     deflating after a step or two."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = zeros[dtype, n, n](ctx)
     var host = a.to_host()
     for i in range(n):
@@ -2169,7 +2169,7 @@ def test_schur_at_n_one_and_two() raises:
     # The sizes where the chase never runs (`n == 1`), where it deflates
     # straight into the real `2 x 2` split, and where the block is a
     # complex pair that survives to the end.
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a1 = zeros[dtype, 1, 1](ctx)
     a1.copy_from_host([Scalar[dtype](3.5)])
     var r1 = schur(a1)

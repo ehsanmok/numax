@@ -31,9 +31,9 @@ for the reason its own docstring gives.
 """
 
 from layout import Coord, TileTensor
-from layout.tile_layout import TensorLayout
+from layout.layout import TensorLayout
 from layout.tile_tensor import DefaultEngine
-from builtin_kernels.rowwise_softmax import softmax as nn_softmax
+from nn.softmax import softmax_inline as nn_softmax
 from std.sys.info import simd_width_of
 
 from max.gpu.host import DeviceContext
@@ -183,7 +183,7 @@ def softmax[
         Engine=DefaultEngine[element_width=1],
     ],
     axis: Int = Int(RowsLayout.rank) - 1,
-    ctx: Optional[DeviceContext] = None,
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises where dtype.is_floating_point():
     """**Tier 2.** Softmax along `axis`, delegated to MAX's `nn.softmax`.
 
@@ -224,9 +224,7 @@ def softmax[
     """
 
     @always_inline
-    def load[
-        width: Int, alignment: Int
-    ](coord: Coord) {var xs} -> SIMD[dtype, width]:
+    def load[width: Int](coord: Coord) {var xs} -> SIMD[dtype, width]:
         return xs.load[width](coord)
 
     if axis != Int(RowsLayout.rank) - 1:
@@ -235,9 +233,27 @@ def softmax[
             " answers wrongly on another on the host and raises on a device"
         )
     var shape = xs.layout.shape_coord()
-    nn_softmax[dtype, Int(RowsLayout.rank), target=target](
-        load, shape, xs.dim(axis), ys, axis, ctx
-    )
+    comptime if target == "gpu":
+        nn_softmax[dtype, simd_width_of[dtype]()](
+            load,
+            shape,
+            ys,
+            axis,
+            Optional(rebind_var[DeviceContext[]](ctx.value())),
+        )
+    else:
+        if ctx:
+            nn_softmax[dtype, simd_width_of[dtype]()](
+                load,
+                shape,
+                ys,
+                axis,
+                Optional(rebind_var[DeviceContext.CPU](ctx.value())),
+            )
+        else:
+            nn_softmax[dtype, simd_width_of[dtype]()](
+                load, shape, ys, axis, DeviceContext.NoneValue
+            )
 
 
 def softmax[

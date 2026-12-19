@@ -22,7 +22,7 @@ def _tetragamma[w: Int](x: SIMD[f32, w]) -> SIMD[f32, w]:
     return polygamma(2, Plain[f32, w](x)).v
 
 
-def _values(ctx: DeviceContext) raises -> Static[f32, n]:
+def _values(ctx: DeviceContext.Optional) raises -> Static[f32, n]:
     # From -3.97 to 12 in steps of 1/16, offset by 1/32 so no point
     # lands on a pole.
     var values = List[Scalar[f32]](capacity=n)
@@ -33,7 +33,7 @@ def _values(ctx: DeviceContext) raises -> Static[f32, n]:
 
 def _check[
     step: def[w: Int](SIMD[f32, w]) thin -> SIMD[f32, w]
-](gpu: DeviceContext, cpu: DeviceContext) raises:
+](gpu: DeviceContext.Optional, cpu: DeviceContext.Optional) raises:
     var ys = Static[f32, n](gpu)
     map[step=step, gpu=True](_values(gpu), ys)
     assert_false(ys.on_host())
@@ -47,7 +47,7 @@ def _check[
 
 def test_polygamma_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     _check[_trigamma](gpu, cpu)
     _check[_tetragamma](gpu, cpu)
 

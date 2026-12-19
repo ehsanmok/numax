@@ -18,10 +18,10 @@ MAX has nothing for this; **extend**.
 
 from std.builtin.sort import sort as _sort
 
-from algorithm.rowwise_types import RowCoord
+from numax.core.rowwise import RowCoord
 from layout import Coord, coord_to_index_list
-from layout.tile_layout import row_major
-from max.algorithm.functional import elementwise
+from layout.layout import row_major
+from numax.core._drive import elementwise
 
 from ..core._drive import _check_device, _flat_out, _flat_unchecked, _notice
 from ..core.rowwise import reduce_all
@@ -439,7 +439,7 @@ struct PeakWidths[dtype: DType](Movable):
 def _peak_width[
     dtype: DType
 ](
-    xp: UnsafePointer[Scalar[dtype], MutAnyOrigin],
+    xp: Pointer[Scalar[dtype], MutAnyOrigin],
     n: Int,
     peak: Int,
     rel_height: Scalar[dtype],
@@ -564,7 +564,7 @@ def peak_widths[
                     var k = coord_to_index_list(coord)[0]
                     var peak = Int(pp[unsafe_offset=k])
                     var got = _peak_width[dtype](
-                        rebind[UnsafePointer[Scalar[dtype], MutAnyOrigin]](xp),
+                        rebind[Pointer[Scalar[dtype], MutAnyOrigin]](xp),
                         n,
                         peak,
                         level,
@@ -673,7 +673,7 @@ def argrelextrema[
             ](coord: Coord) {var dp, var fp}:
                 var i = coord_to_index_list(coord)[0]
                 var keep = _is_extremum[dtype, comparator, mode](
-                    rebind[UnsafePointer[Scalar[dtype], MutAnyOrigin]](dp),
+                    rebind[Pointer[Scalar[dtype], MutAnyOrigin]](dp),
                     n,
                     i,
                     order,
@@ -697,9 +697,7 @@ def argrelextrema[
 @always_inline
 def _is_extremum[
     dtype: DType, comparator: StaticString, mode: StaticString
-](
-    xp: UnsafePointer[Scalar[dtype], MutAnyOrigin], n: Int, i: Int, order: Int
-) -> Bool:
+](xp: Pointer[Scalar[dtype], MutAnyOrigin], n: Int, i: Int, order: Int) -> Bool:
     """`_boolrelextrema` at one sample: the comparison against every
     neighbor within `order`, the neighbor's index clipped or wrapped."""
     var here = xp[i]

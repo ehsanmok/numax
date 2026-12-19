@@ -26,7 +26,7 @@ comptime f32 = DType.float32
 comptime n = 300
 
 
-def _xs(ctx: DeviceContext, shift: Float32) raises -> Static[f32, n]:
+def _xs(ctx: DeviceContext.Optional, shift: Float32) raises -> Static[f32, n]:
     var values = List[Scalar[f32]](capacity=n)
     for i in range(n):
         if i % 50 == 7:
@@ -53,7 +53,7 @@ def _close(got: Float32, want: Float32) raises:
 
 def test_logaddexp_pair_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = logaddexp[gpu=True](_xs(gpu, 0.0), _xs(gpu, 1.5))
     assert_false(d.on_host())
     var got = d.to_host()
@@ -67,7 +67,7 @@ def test_logaddexp_pair_on_the_device_matches_the_host() raises:
 
 def test_sinc_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var got = sinc[gpu=True](_xs(gpu, 0.0)).to_host()
     var want = sinc(_xs(cpu, 0.0)).to_host()
     for i in range(n):
@@ -76,7 +76,7 @@ def test_sinc_on_the_device_matches_the_host() raises:
 
 def test_heaviside_and_nan_to_num_on_the_device_are_exact() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var h0g = Static[f32, 1]([0.5], gpu)
     var h0c = Static[f32, 1]([0.5], cpu)
     var step = heaviside[gpu=True](_xs(gpu, 0.0), h0g).to_host()

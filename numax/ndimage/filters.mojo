@@ -41,8 +41,8 @@ from std.collections import Array
 from std.math import exp as _exp
 
 from layout import Coord, coord_to_index_list
-from layout.tile_layout import row_major
-from max.algorithm.functional import elementwise
+from layout.layout import row_major
+from numax.core._drive import elementwise
 
 from ..core.tensorlike import TensorLike
 from ..core.tensor import (
@@ -146,6 +146,7 @@ def _shaped[
     return Dynamic[dtype, rank](
         flat._buffer,
         row_major(_dyn_shape_from[rank](extents)),
+        flat._ctx,
         flat.host_addressable,
     )
 
@@ -169,8 +170,8 @@ def _correlate_flat[
     var out = Dynamic[dtype, 1](row_major(_dyn_shape[1](count)), ctx)
     var strides = _strides(dims, rank)
     var wstrides = _strides(wdims, rank)
-    var sp = src.tile().ptr.unsafe_origin_cast[ImmutAnyOrigin]()
-    var wp = weights.tile().ptr.unsafe_origin_cast[ImmutAnyOrigin]()
+    var sp = src.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
+    var wp = weights.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
     var op = out.tile()
 
     @always_inline
@@ -288,7 +289,7 @@ def _flip[
     var ctx = w.context()
     var n = w.size()
     var out = Dynamic[dtype, 1](row_major(_dyn_shape[1](n)), ctx)
-    var wp = w.tile().ptr.unsafe_origin_cast[ImmutAnyOrigin]()
+    var wp = w.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
     var op = out.tile()
 
     @always_inline

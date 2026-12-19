@@ -20,7 +20,7 @@ comptime rows = 17
 comptime cols = 16
 
 
-def _matrix(ctx: DeviceContext) raises -> Static[f32, n, n]:
+def _matrix(ctx: DeviceContext.Optional) raises -> Static[f32, n, n]:
     var values = List[Scalar[f32]](capacity=n * n)
     for i in range(n * n):
         values.append(Float32(i))
@@ -29,7 +29,7 @@ def _matrix(ctx: DeviceContext) raises -> Static[f32, n, n]:
 
 def test_pack_block_from_an_odd_corner_on_the_device() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var a = _matrix(gpu)
     var dst = zeros[f32, rows, cols](gpu)
     pack_block[target="gpu"](a.tile(), dst.tile(), 3, 5, rows, cols, gpu)

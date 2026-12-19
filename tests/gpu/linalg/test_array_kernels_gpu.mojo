@@ -14,9 +14,9 @@ from std.collections import Array
 from std.testing import TestSuite, assert_almost_equal
 
 from layout import Coord, coord_to_index_list
-from max.algorithm.functional import elementwise
 from max.gpu.host import DeviceContext
 
+from numax.core._drive import elementwise
 from numax.core.numeric import FloatLike
 from numax.core.plain import Plain
 from numax.core.tensor import Static
@@ -97,7 +97,7 @@ def _run[target: StaticString](ctx: DeviceContext) raises -> List[Scalar[f32]]:
 
 def test_array_tier_runs_inside_a_device_kernel() raises:
     var d = _run["gpu"](DeviceContext())
-    var h = _run["cpu"](DeviceContext(api="cpu"))
+    var h = _run["cpu"](DeviceContext.cpu())
     for i in range(len(h)):
         assert_almost_equal(Float64(d[i]), Float64(h[i]), atol=1e-4, rtol=1e-4)
 

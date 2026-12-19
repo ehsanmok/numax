@@ -28,7 +28,7 @@ comptime dtype = DType.float64
 
 
 def _matrix[n: Int](values: List[Float64]) raises -> Static[dtype, n, n]:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = zeros[dtype, n, n](ctx)
     var host = a.to_host()
     for i in range(n * n):

@@ -30,10 +30,10 @@ the fused lane is one pass where the two would be two, and the Lloyd loop
 is numax's. **Extend.**
 """
 
-from algorithm.rowwise_types import RowCoord
+from numax.core.rowwise import RowCoord
 from layout import Coord, coord_to_index_list
-from layout.tile_layout import row_major
-from max.algorithm.functional import elementwise
+from layout.layout import row_major
+from numax.core._drive import elementwise
 from std.math import sqrt as _sqrt
 from std.random.philox import Random
 
@@ -135,8 +135,8 @@ def _vq[
     var c = book.dim[0]()
     var code = Dynamic[DType.int64, 1](row_major(_dyn_shape[1](n)), ctx)
     var dist = Dynamic[dtype, 1](row_major(_dyn_shape[1](n)), ctx)
-    var op = obs.tile().ptr.unsafe_origin_cast[ImmutAnyOrigin]()
-    var bp = book.tile().ptr.unsafe_origin_cast[ImmutAnyOrigin]()
+    var op = obs.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
+    var bp = book.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
     var cp = code.tile()
     var dp = dist.tile()
 
@@ -209,9 +209,9 @@ def _update[
     var c = old.dim[0]()
     var means = Dynamic[dtype, 2](row_major(_dyn_shape[2](c, k)), ctx)
     var members = Dynamic[DType.int64, 1](row_major(_dyn_shape[1](c)), ctx)
-    var op = obs.tile().ptr.unsafe_origin_cast[ImmutAnyOrigin]()
-    var cp = code.tile().ptr.unsafe_origin_cast[ImmutAnyOrigin]()
-    var gp = old.tile().ptr.unsafe_origin_cast[ImmutAnyOrigin]()
+    var op = obs.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
+    var cp = code.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
+    var gp = old.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
     var mp = means.tile()
     var hp = members.tile()
 
@@ -255,7 +255,7 @@ def _keep_rows[
         idx.append(0)
     var ip = asarray(idx^, ctx)
     var out = Dynamic[dtype, 2](row_major(_dyn_shape[2](rows, k)), ctx)
-    var bp = book.tile().ptr.unsafe_origin_cast[ImmutAnyOrigin]()
+    var bp = book.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
     var ipp = ip.tile()
     var op = out.tile()
 

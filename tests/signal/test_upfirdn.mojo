@@ -27,11 +27,11 @@ def _x() raises -> Static[f64, 30]:
     var values = List[Scalar[f64]](capacity=30)
     for i in range(30):
         values.append(sin(0.2 * Float64(i)) + 0.05 * Float64(i))
-    return Static[f64, 30](values^, DeviceContext(api="cpu"))
+    return Static[f64, 30](values^, DeviceContext.cpu())
 
 
 def _h() raises -> Static[f64, 5]:
-    return Static[f64, 5]([0.2, 0.5, 1.0, 0.5, 0.2], DeviceContext(api="cpu"))
+    return Static[f64, 5]([0.2, 0.5, 1.0, 0.5, 0.2], DeviceContext.cpu())
 
 
 def test_upfirdn_matches_scipy() raises:

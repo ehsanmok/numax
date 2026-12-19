@@ -23,9 +23,9 @@ matrix does not require it. That is a theorem, not luck.
 """
 
 from layout import Coord, TileTensor, coord_to_index_list
-from layout.tile_layout import TensorLayout, row_major
-from linalg.matmul import matmul as _max_matmul
-from max.algorithm.functional import elementwise
+from layout.layout import TensorLayout, row_major
+from numax.core._drive import _max_matmul
+from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
 from std.sys.info import align_of
 from std.utils import IndexList
@@ -91,7 +91,7 @@ def _potrf_blocked[
         var nb = min(block, n - k)
 
         comptime if gpu:
-            ctx.enqueue_function[
+            rebind_var[DeviceContext[]](ctx).enqueue_function[
                 potrf_diag[
                     dtype,
                     ALayout=type_of(wv).LayoutType,
@@ -187,17 +187,15 @@ def _potrf_blocked[
                         )
                         continue
 
-                    @__parameter
                     @always_inline
-                    @__copy_capture(wv, r0, c0)
                     def subtract[
                         _dtype: DType,
                         width: SIMDLength,
                         *,
                         alignment: Int = align_of[SIMD[_dtype, width]](),
-                    ](
-                        idx: Coord, value: SIMD[_dtype, width]
-                    ) capturing -> None:
+                    ](idx: Coord, value: SIMD[_dtype, width]) {
+                        var wv, var r0, var c0
+                    } -> None:
                         var at = Coord(r0 + Int(idx[0]), c0 + Int(idx[1]))
                         if _vector_aligned[_dtype, width](
                             Int(wv.ptr), Int(wv.layout.stride[0]().value()), at
@@ -220,9 +218,8 @@ def _potrf_blocked[
 
                     _max_matmul[
                         transpose_b=True,
-                        elementwise_lambda_fn=subtract,
                         target=_target[gpu](),
-                    ](product, left, right, ctx)
+                    ](product, left, right, subtract, ctx)
 
         k += nb
     ctx.synchronize()

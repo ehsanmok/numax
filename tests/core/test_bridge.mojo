@@ -20,7 +20,8 @@ from std.testing import (
 
 from max.gpu.host import DeviceContext
 
-from layout.tile_layout import row_major
+from layout import Coord
+from layout.layout import row_major
 from linalg.matmul import matmul as max_matmul
 from nn.reshape import reshape as nn_reshape
 from std.utils import IndexList
@@ -47,7 +48,7 @@ comptime P = Plain[dtype]
 def _matrix() raises -> Static[dtype, 2, 2]:
     """`[[4, 2], [2, 3]]` -- symmetric positive definite, so it has a
     Cholesky factor and a determinant of 8."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var values = List[Scalar[dtype]](capacity=4)
     for v in [4.0, 2.0, 2.0, 3.0]:
         values.append(Scalar[dtype](v))
@@ -55,7 +56,7 @@ def _matrix() raises -> Static[dtype, 2, 2]:
 
 
 def test_rank_1_round_trips() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var values = List[Scalar[dtype]](capacity=3)
     for v in [1.5, -2.0, 0.25]:
         values.append(Scalar[dtype](v))
@@ -68,7 +69,7 @@ def test_rank_1_round_trips() raises:
 
 
 def test_rank_2_round_trips_row_major() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = _matrix()
     var back = to_tensor[dtype, 2, 2](to_array[P](a), ctx)
     for i in range(4):
@@ -78,7 +79,7 @@ def test_rank_2_round_trips_row_major() raises:
 def test_a_tensor_can_be_factored_and_lowered_back() raises:
     # The composition the seam exists for: a tensor goes into numax.linalg
     # and the factor comes back as a tensor.
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = _matrix()
     var lower = cholesky[P, 2](to_array[P](a))
     var factor = to_tensor[dtype, 2, 2](lower, ctx)
@@ -93,7 +94,7 @@ def test_a_tensor_can_be_factored_and_lowered_back() raises:
 
 
 def test_the_identity_lifts_to_a_determinant_of_one() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var i3 = eye[3](ctx)
     assert_almost_equal(det[P, 3](to_array[P](i3)).v, Scalar[dtype](1.0))
 
@@ -119,7 +120,7 @@ def _cholesky_at[eps: Float64]() raises -> Array[P, 4]:
 def test_lowering_a_dual_cholesky_matches_a_finite_difference() raises:
     # The composition the Dual overload exists for: one factorization
     # carries the factor and its derivative, and both come back as tensors.
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var seeded = to_array[Dual[P]](_matrix())
     seeded[0] = Dual[P](P.constant(4.0), P.one())
 
@@ -140,7 +141,7 @@ def test_lowering_a_dual_cholesky_matches_a_finite_difference() raises:
 def test_lowering_a_gradient_pins_the_partial_order() raises:
     # The partials are rank 1 in (variable, element) row-major order, so
     # variable j's whole gradient is the contiguous run at j * n.
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var lifted = to_array[Gradient[P, 2]](_matrix())
     lifted[0] = Gradient[P, 2].variable(4.0, 0)
     lifted[3] = Gradient[P, 2].variable(3.0, 1)
@@ -164,7 +165,7 @@ def test_lowering_a_gradient_pins_the_partial_order() raises:
 
 def test_lowering_a_gradient_det_carries_both_cofactors() raises:
     # det([[a, 2], [2, b]]) = a b - 4, so the gradient is (b, a) = (3, 4).
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var lifted = to_array[Gradient[P, 2]](_matrix())
     lifted[0] = Gradient[P, 2].variable(4.0, 0)
     lifted[3] = Gradient[P, 2].variable(3.0, 1)
@@ -217,7 +218,7 @@ def test_widening_a_shape_and_naming_it_again_is_the_identity() raises:
 
 
 def test_naming_the_wrong_shape_raises_rather_than_reading_past_the_end() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = zeros_dyn[dtype, 2](2, 3, ctx=ctx)
     var raised = False
     try:
@@ -228,7 +229,7 @@ def test_naming_the_wrong_shape_raises_rather_than_reading_past_the_end() raises
 
 
 def test_a_named_run_time_shape_matches_the_static_tensor_element_for_element() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var built_dynamic = zeros_dyn[dtype, 2](2, 3, ctx=ctx)
     var built_static = zeros[dtype, 2, 3](ctx)
     for i in range(6):
@@ -246,7 +247,7 @@ def test_a_named_run_time_shape_matches_the_static_tensor_element_for_element() 
 def test_a_rank_3_tensor_lifts_and_lowers() raises:
     # The case the old rank-1-and-square pair of overloads could not
     # express at all: an Array is flat, so only the element count matters.
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = zeros[dtype, 2, 3, 2](ctx)
     for i in range(12):
         a[i] = Scalar[dtype](i) - 3.0
@@ -260,11 +261,11 @@ def test_one_matrix_multiplied_through_both_layers_agrees() raises:
     # MAX's matmul takes a TileTensor of raw dtype; numax's takes an Array
     # of a FloatLike. The same matrix reaches both through this seam, and
     # the answers have to be the same one.
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = _matrix()
     var b = _matrix()
     var through_max = zeros[dtype, 2, 2](ctx)
-    max_matmul[target="cpu"](through_max.tile(), a.tile(), b.tile())
+    max_matmul(through_max.tile(), a.tile(), b.tile(), ctx)
     ctx.synchronize()
 
     var through_numax = to_tensor[dtype, 2, 2](
@@ -283,12 +284,12 @@ def test_a_max_kernels_output_view_feeds_a_numax_walk() raises:
     # whose strides are not the row-major pattern a static walk requires.
     # Nothing in numax could consume that before the strided walker; now it
     # goes straight in, and the result lands in an ordinary numax tensor.
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = zeros[dtype, 2, 3](ctx)
     for i in range(6):
         a[i] = Scalar[dtype](i)
 
-    var reshaped = nn_reshape[output_rank=2](a.tile(), IndexList[2](3, 2))
+    var reshaped = nn_reshape(a.tile(), Coord(3, 2))
     assert_equal(type_of(reshaped).all_dims_known, False)
 
     var out = zeros_dyn[dtype, 2](3, 2, ctx=ctx)

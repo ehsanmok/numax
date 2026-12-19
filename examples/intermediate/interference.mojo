@@ -73,7 +73,7 @@ def fringe_phase[T: FloatLike](gap: T) -> T:
 
 
 def main() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
 
     var axis_x = linspace[cols](0.15, 10.0, ctx=ctx)
     var axis_y = linspace[rows](-4.0, 4.0, ctx=ctx)

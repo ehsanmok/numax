@@ -46,11 +46,11 @@ from std.math import (
     isnan as _std_isnan,
 )
 
-from algorithm.rowwise_types import RowCoord
+from .rowwise import RowCoord
 from layout import Coord, coord_to_index_list
-from layout.tile_layout import row_major
-from max.algorithm.functional import elementwise
-from layout.tile_layout import TensorLayout
+from layout.layout import row_major
+from ._drive import elementwise
+from layout.layout import TensorLayout
 
 from .tensorlike import TensorLike, is_row_major
 from .rowwise import reduce_all

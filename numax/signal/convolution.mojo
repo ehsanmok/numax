@@ -54,7 +54,7 @@ without changing the answer.
 """
 
 from layout import Coord, coord_to_index_list
-from max.algorithm.functional import elementwise
+from numax.core._drive import elementwise
 
 from ..core._drive import _check_device, _notice
 from ..core.tensorlike import TensorLike, TensorView, dim, is_row_major
@@ -499,8 +499,8 @@ def _conv2d[
 
     @always_inline
     def value(
-        a: UnsafePointer[Scalar[dtype], MutAnyOrigin],
-        k: UnsafePointer[Scalar[dtype], MutAnyOrigin],
+        a: Pointer[Scalar[dtype], MutAnyOrigin],
+        k: Pointer[Scalar[dtype], MutAnyOrigin],
         i: Int,
         j: Int,
         fill: Scalar[dtype],
@@ -537,8 +537,8 @@ def _conv2d[
             var f = coord_to_index_list(coord)[0]
             op[unsafe_offset=f] = rebind[Scalar[A.dtype]](
                 value(
-                    rebind[UnsafePointer[Scalar[dtype], MutAnyOrigin]](ap),
-                    rebind[UnsafePointer[Scalar[dtype], MutAnyOrigin]](kp),
+                    rebind[Pointer[Scalar[dtype], MutAnyOrigin]](ap),
+                    rebind[Pointer[Scalar[dtype], MutAnyOrigin]](kp),
                     f // cols,
                     f % cols,
                     fill,

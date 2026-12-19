@@ -24,7 +24,7 @@ comparing against a benchmark that pays a synchronize per call. Run with
 """
 
 from layout import TileTensor
-from layout.tile_layout import row_major
+from layout.layout import row_major
 from max.gpu.host import DeviceContext
 from std.sys.info import simd_width_of
 from std.time import perf_counter_ns
@@ -192,7 +192,7 @@ def main() raises:
     print("dtype =", dtype, " SIMD width =", width)
     print("\nCPU (map_threaded)")
     print("n\tchained M elem/s\tfused M elem/s\tspeedup\tmax |diff|")
-    var cpu_ctx = DeviceContext(api="cpu")
+    var cpu_ctx = DeviceContext.cpu()
     run_cpu[20](cpu_ctx)
     run_cpu[22](cpu_ctx)
     run_cpu[24](cpu_ctx)

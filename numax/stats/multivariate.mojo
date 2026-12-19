@@ -19,7 +19,7 @@ solve are `numax.linalg`'s, which are MAX's `matmul` underneath.
 from std.math import log as _std_log
 
 from layout import Coord, coord_to_index_list
-from max.algorithm.functional import elementwise
+from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
 
 from ..core.tensorlike import TensorLike, dim, is_row_major

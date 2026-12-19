@@ -27,7 +27,7 @@ comptime f32 = DType.float32
 
 def _grid[
     r: Int, c: Int
-](ctx: DeviceContext, base: Int) raises -> Static[f32, r, c]:
+](ctx: DeviceContext.Optional, base: Int) raises -> Static[f32, r, c]:
     var values = List[Scalar[f32]](capacity=r * c)
     for i in range(r * c):
         values.append(Float32(base + i))
@@ -42,7 +42,7 @@ def _assert_same(got: List[Scalar[f32]], want: List[Scalar[f32]]) raises:
 
 def test_concatenate_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = concatenate[axis=1, gpu=True](
         _grid[3, 4](gpu, 0), _grid[3, 2](gpu, 100)
     )
@@ -67,7 +67,7 @@ def test_stack_on_the_device_matches_the_host() raises:
     """Every insertion axis of a rank-2 pair, spelled out: the `where`
     prover cannot see `axis <= rank` through a `comptime for`."""
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d0 = stack[axis=0, gpu=True](_grid[3, 4](gpu, 0), _grid[3, 4](gpu, 100))
     assert_false(d0.on_host())
     _assert_same(
@@ -90,7 +90,7 @@ def test_stack_on_the_device_matches_the_host() raises:
 
 def test_split_and_array_split_on_the_device_match_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = split[axis=1, gpu=True](_grid[3, 5](gpu, 0), 2)
     var h = split[axis=1](_grid[3, 5](cpu, 0), 2)
     assert_false(d[0].on_host())
@@ -105,7 +105,7 @@ def test_split_and_array_split_on_the_device_match_the_host() raises:
 
 def test_slice_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var starts: List[Int] = [1, 2]
     var stops: List[Int] = [3, 5]
     var d = slice[gpu=True](_grid[4, 6](gpu, 0), starts.copy(), stops.copy())
@@ -117,7 +117,9 @@ def test_slice_on_the_device_matches_the_host() raises:
     )
 
 
-def _line[n: Int](ctx: DeviceContext, base: Int) raises -> Static[f32, n]:
+def _line[
+    n: Int
+](ctx: DeviceContext.Optional, base: Int) raises -> Static[f32, n]:
     var values = List[Scalar[f32]](capacity=n)
     for i in range(n):
         values.append(Float32(base + i))
@@ -128,7 +130,7 @@ def test_the_fixed_shape_joins_on_the_device_match_the_host() raises:
     """`vstack`, `hstack`, `dstack` and the rank-1 `concatenate`/`stack`,
     whose shapes stay in the type."""
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var v = vstack[gpu=True](_grid[2, 4](gpu, 0), _grid[3, 4](gpu, 100))
     assert_false(v.on_host())
     _assert_same(
@@ -157,7 +159,7 @@ def test_the_fixed_shape_and_run_time_splits_on_the_device() raises:
     """The rank-1 `split[at]` and the flat `_dyn` forms, which flatten a
     matrix first."""
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = split[at=3, gpu=True](_line[8](gpu, 0))
     var h = split[at=3](_line[8](cpu, 0))
     assert_false(d[1].on_host())

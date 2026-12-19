@@ -14,8 +14,8 @@ Nothing: MAX has neither. **Extend.**
 from std.math import exp as _exp, sqrt as _sqrt
 
 from layout import Coord, coord_to_index_list
-from layout.tile_layout import row_major
-from max.algorithm.functional import elementwise
+from layout.layout import row_major
+from numax.core._drive import elementwise
 
 from ..core._drive import _check_device, _notice
 from ..core.sorting import unique_counts

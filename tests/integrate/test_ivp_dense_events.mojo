@@ -15,19 +15,19 @@ from numax.integrate import solve_ivp
 comptime dtype = DType.float64
 
 
-def _cpu() raises -> DeviceContext:
-    return DeviceContext(api="cpu")
+def _cpu() raises -> DeviceContext.CPU:
+    return DeviceContext.cpu()
 
 
 def oscillator(
-    t: Scalar[dtype], y: Static[dtype, 2], ctx: DeviceContext
+    t: Scalar[dtype], y: Static[dtype, 2], ctx: DeviceContext.Unknown
 ) raises -> Static[dtype, 2]:
     var h = y.to_host()
     return Static[dtype, 2]([h[1], -h[0]], ctx)
 
 
 def falling(
-    t: Scalar[dtype], y: Static[dtype, 2], ctx: DeviceContext
+    t: Scalar[dtype], y: Static[dtype, 2], ctx: DeviceContext.Unknown
 ) raises -> Static[dtype, 2]:
     """Height and velocity under `g = 9.81`."""
     var h = y.to_host()
@@ -35,13 +35,13 @@ def falling(
 
 
 def height(
-    t: Scalar[dtype], y: Static[dtype, 2], ctx: DeviceContext
+    t: Scalar[dtype], y: Static[dtype, 2], ctx: DeviceContext.Unknown
 ) raises -> Scalar[dtype]:
     return y.to_host()[0]
 
 
 def position(
-    t: Scalar[dtype], y: Static[dtype, 2], ctx: DeviceContext
+    t: Scalar[dtype], y: Static[dtype, 2], ctx: DeviceContext.Unknown
 ) raises -> Scalar[dtype]:
     return y.to_host()[0]
 

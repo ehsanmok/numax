@@ -43,7 +43,7 @@ from std.math import (
     sqrt as _sqrt,
 )
 from layout import Coord, coord_to_index_list
-from max.algorithm.functional import elementwise
+from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
 
 from ..core.tensor import _DEVICE_FILL, Static
@@ -57,8 +57,10 @@ comptime _TWO_PI = 6.283185307179586
 comptime _PI = 3.141592653589793
 
 
-def _context(ctx: Optional[DeviceContext]) raises -> DeviceContext:
-    return ctx.value() if ctx else DeviceContext(api="cpu")
+def _context(ctx: DeviceContext.Optional) raises -> DeviceContext.Unknown:
+    return rebind_var[DeviceContext.Unknown](
+        ctx.value()
+    ) if ctx else rebind_var[DeviceContext.Unknown](DeviceContext.cpu())
 
 
 def _denominator(n: Int, sym: Bool) -> Float64:
@@ -69,7 +71,7 @@ def _denominator(n: Int, sym: Bool) -> Float64:
     return Float64(n - 1) if sym else Float64(n)
 
 
-def _on_device[dtype: DType](ctx: Optional[DeviceContext]) raises -> Bool:
+def _on_device[dtype: DType](ctx: DeviceContext.Optional) raises -> Bool:
     """Whether a window for `ctx` fills on the device: `_DEVICE_FILL`
     allows it and the context is a GPU."""
     comptime if _DEVICE_FILL[dtype]:
@@ -155,7 +157,7 @@ def _cosine_window[
     a1: Float64,
     a2: Float64,
     sym: Bool,
-    ctx: Optional[DeviceContext],
+    ctx: DeviceContext.Optional,
 ) raises -> Static[dtype, n] where dtype.is_floating_point():
     """`a0 - a1 cos(2 pi i / d) + a2 cos(4 pi i / d)`, the generalized
     cosine window Hann, Hamming and Blackman are all instances of."""
@@ -176,9 +178,9 @@ def _cosine_window[
 
 def boxcar[
     dtype: DType, n: Int
-](sym: Bool = True, ctx: Optional[DeviceContext] = None) raises -> Static[
-    dtype, n
-] where (dtype.is_floating_point() and n > 0):
+](
+    sym: Bool = True, ctx: DeviceContext.Optional = DeviceContext.NoneValue
+) raises -> Static[dtype, n] where (dtype.is_floating_point() and n > 0):
     """The rectangular window: all ones. `scipy.signal.windows.boxcar`.
     `sym` is accepted for uniformity and changes nothing.
 
@@ -209,9 +211,9 @@ def boxcar[
 
 def hann[
     dtype: DType, n: Int
-](sym: Bool = True, ctx: Optional[DeviceContext] = None) raises -> Static[
-    dtype, n
-] where (dtype.is_floating_point() and n > 0):
+](
+    sym: Bool = True, ctx: DeviceContext.Optional = DeviceContext.NoneValue
+) raises -> Static[dtype, n] where (dtype.is_floating_point() and n > 0):
     """The Hann window, `0.5 - 0.5 cos(2 pi i / d)`.
     `scipy.signal.windows.hann(n, sym)`.
 
@@ -239,9 +241,9 @@ def hann[
 
 def hamming[
     dtype: DType, n: Int
-](sym: Bool = True, ctx: Optional[DeviceContext] = None) raises -> Static[
-    dtype, n
-] where (dtype.is_floating_point() and n > 0):
+](
+    sym: Bool = True, ctx: DeviceContext.Optional = DeviceContext.NoneValue
+) raises -> Static[dtype, n] where (dtype.is_floating_point() and n > 0):
     """The Hamming window, `0.54 - 0.46 cos(2 pi i / d)`.
     `scipy.signal.windows.hamming(n, sym)`. The classic `0.54/0.46`
     coefficients, matching NumPy and SciPy, rather than the exactly optimal
@@ -267,9 +269,9 @@ def hamming[
 
 def blackman[
     dtype: DType, n: Int
-](sym: Bool = True, ctx: Optional[DeviceContext] = None) raises -> Static[
-    dtype, n
-] where (dtype.is_floating_point() and n > 0):
+](
+    sym: Bool = True, ctx: DeviceContext.Optional = DeviceContext.NoneValue
+) raises -> Static[dtype, n] where (dtype.is_floating_point() and n > 0):
     """The Blackman window, `0.42 - 0.5 cos(2 pi i / d) + 0.08 cos(4 pi i
     / d)`. `scipy.signal.windows.blackman(n, sym)`: -58 dB sidelobes for a
     main lobe half again as wide as Hann's.
@@ -294,9 +296,9 @@ def blackman[
 
 def bartlett[
     dtype: DType, n: Int
-](sym: Bool = True, ctx: Optional[DeviceContext] = None) raises -> Static[
-    dtype, n
-] where (dtype.is_floating_point() and n > 0):
+](
+    sym: Bool = True, ctx: DeviceContext.Optional = DeviceContext.NoneValue
+) raises -> Static[dtype, n] where (dtype.is_floating_point() and n > 0):
     """The Bartlett (triangular, zero-ended) window, `1 - |2i/d - 1|`.
     `scipy.signal.windows.bartlett(n, sym)`.
 
@@ -356,7 +358,9 @@ def _bessel_i0[
 def kaiser[
     dtype: DType, n: Int
 ](
-    beta: Float64, sym: Bool = True, ctx: Optional[DeviceContext] = None
+    beta: Float64,
+    sym: Bool = True,
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises -> Static[dtype, n] where (dtype.is_floating_point() and n > 0):
     """The Kaiser window, `I_0(beta sqrt(1 - (2i/d - 1)^2)) / I_0(beta)`.
     `scipy.signal.windows.kaiser(n, beta, sym)`.
@@ -402,7 +406,7 @@ def kaiser[
 
 def _cosine5_window[
     dtype: DType, n: Int
-](a: List[Float64], sym: Bool, ctx: Optional[DeviceContext]) raises -> Static[
+](a: List[Float64], sym: Bool, ctx: DeviceContext.Optional) raises -> Static[
     dtype, n
 ] where dtype.is_floating_point():
     """`sum_k (-1)^k a_k cos(2 pi k i / d)` over up to five terms,
@@ -428,9 +432,9 @@ def _cosine5_window[
 
 def flattop[
     dtype: DType, n: Int
-](sym: Bool = True, ctx: Optional[DeviceContext] = None) raises -> Static[
-    dtype, n
-] where (dtype.is_floating_point() and n > 0):
+](
+    sym: Bool = True, ctx: DeviceContext.Optional = DeviceContext.NoneValue
+) raises -> Static[dtype, n] where (dtype.is_floating_point() and n > 0):
     """The flat-top window, a five-term cosine sum whose main lobe is flat
     to within `0.01 dB`, so a tone's amplitude reads correctly off any bin
     it falls in. `scipy.signal.windows.flattop(n, sym)`.
@@ -462,9 +466,9 @@ def flattop[
 
 def nuttall[
     dtype: DType, n: Int
-](sym: Bool = True, ctx: Optional[DeviceContext] = None) raises -> Static[
-    dtype, n
-] where (dtype.is_floating_point() and n > 0):
+](
+    sym: Bool = True, ctx: DeviceContext.Optional = DeviceContext.NoneValue
+) raises -> Static[dtype, n] where (dtype.is_floating_point() and n > 0):
     """Nuttall's minimum four-term Blackman-Harris window, sidelobes near
     `-93 dB`. `scipy.signal.windows.nuttall(n, sym)`.
 
@@ -494,7 +498,7 @@ def tukey[
 ](
     alpha: Float64 = 0.5,
     sym: Bool = True,
-    ctx: Optional[DeviceContext] = None,
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises -> Static[dtype, n] where (dtype.is_floating_point() and n > 0):
     """The Tukey (tapered cosine) window: flat in the middle, a half-Hann
     taper over a fraction `alpha` of the length split between the ends.
@@ -549,7 +553,9 @@ def tukey[
 def gaussian[
     dtype: DType, n: Int
 ](
-    std: Float64, sym: Bool = True, ctx: Optional[DeviceContext] = None
+    std: Float64,
+    sym: Bool = True,
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises -> Static[dtype, n] where (dtype.is_floating_point() and n > 0):
     """The Gaussian window `exp(-((i - (M-1)/2) / std)^2 / 2)`.
     `scipy.signal.windows.gaussian(n, std, sym)`.
@@ -592,7 +598,9 @@ def gaussian[
 def chebwin[
     dtype: DType, n: Int
 ](
-    at: Float64, sym: Bool = True, ctx: Optional[DeviceContext] = None
+    at: Float64,
+    sym: Bool = True,
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises -> Static[dtype, n] where (dtype.is_floating_point() and n > 0):
     """The Dolph-Chebyshev window: every sidelobe at exactly `-at` dB, the
     narrowest main lobe any window of this length can have at that level.
@@ -675,7 +683,7 @@ def get_window[
     name: StaticString,
     beta: Float64 = 0.0,
     fftbins: Bool = True,
-    ctx: Optional[DeviceContext] = None,
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises -> Static[dtype, n] where (dtype.is_floating_point() and n > 0):
     """A window by name. `scipy.signal.get_window(window, n, fftbins)`.
 

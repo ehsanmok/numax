@@ -15,7 +15,7 @@ comptime f32 = DType.float32
 comptime n = 96
 
 
-def _general(ctx: DeviceContext) raises -> Static[f32, n, n]:
+def _general(ctx: DeviceContext.Optional) raises -> Static[f32, n, n]:
     var v = List[Scalar[f32]](capacity=n * n)
     var x = 3
     for _ in range(n * n):
@@ -27,7 +27,7 @@ def _general(ctx: DeviceContext) raises -> Static[f32, n, n]:
 def test_schur_gpu_reconstructs() raises:
     """`Z T Z^T` reproduces `A` from a device-resident `A`."""
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var f = schur[gpu=True](_general(gpu))
     var t = f.t.to_host()
     var z = f.z.to_host()
@@ -51,7 +51,7 @@ def test_schur_gpu_reconstructs() raises:
 def test_eigvals_gpu_matches_host() raises:
     """The same spectrum from a device and a host `A`, as power sums."""
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = eigvals[gpu=True](_general(gpu))
     var h = eigvals(_general(cpu))
     var dre = d.re.to_host()

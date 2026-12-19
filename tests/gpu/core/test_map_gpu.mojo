@@ -18,7 +18,7 @@ def _step[w: Int](x: SIMD[f32, w]) -> SIMD[f32, w]:
     return gaussian(Plain[f32, w](x)).v
 
 
-def _values(ctx: DeviceContext) raises -> Static[f32, n]:
+def _values(ctx: DeviceContext.Optional) raises -> Static[f32, n]:
     var values = List[Scalar[f32]](capacity=n)
     for i in range(n):
         values.append(Float32(i) * 0.01 - 5.0)
@@ -27,7 +27,7 @@ def _values(ctx: DeviceContext) raises -> Static[f32, n]:
 
 def test_map_launches_on_the_device() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var xs = _values(gpu)
     var ys = Static[f32, n](gpu)
     map[step=_step, gpu=True](xs, ys)

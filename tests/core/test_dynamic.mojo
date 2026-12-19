@@ -49,7 +49,7 @@ def _rows() -> Int:
 
 
 def test_a_dynamic_tensor_takes_its_shape_at_run_time() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = zeros_dyn[dtype, 2](_rows(), 3, ctx=ctx)
     assert_equal(a.size(), 12)
     assert_equal(a.dim[0](), 4)
@@ -63,7 +63,7 @@ def test_staticness_is_a_property_of_the_layout_type() raises:
 
 
 def test_elements_round_trip_through_the_host() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = zeros_dyn[dtype, 1](6, ctx=ctx)
     for i in range(6):
         a[i] = Scalar[dtype](i * i)
@@ -73,7 +73,7 @@ def test_elements_round_trip_through_the_host() raises:
 
 
 def test_the_fill_factories_agree_with_their_static_siblings() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var ones = ones_dyn[dtype, 2](2, 3, ctx=ctx)
     var sevens = full_dyn[dtype, 2](7.0, 2, 3, ctx=ctx)
     var blank = empty_dyn[dtype, 2](2, 3, ctx=ctx)
@@ -86,7 +86,7 @@ def test_the_fill_factories_agree_with_their_static_siblings() raises:
 def test_a_transform_gives_the_same_answer_at_either_shape() raises:
     # The claim the layout-generic migration rests on: a kernel written
     # once runs over both, and the two do not disagree.
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var values = List[Scalar[dtype]](capacity=6)
     for i in range(6):
         values.append(Scalar[dtype](i + 1))
@@ -103,7 +103,7 @@ def test_a_transform_gives_the_same_answer_at_either_shape() raises:
 
 
 def test_zeros_like_keeps_a_run_time_shape() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = ones_dyn[dtype, 2](3, 5, ctx=ctx)
     var b = zeros_like(a)
     assert_equal(b.size(), 15)
@@ -123,7 +123,7 @@ def test_naming_a_compile_time_shape_is_required_to_reach_an_array() raises:
 
 
 def test_reshape_dyn_takes_a_computed_shape() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = zeros_dyn[dtype, 1](12, ctx=ctx)
     for i in range(12):
         a[i] = Scalar[dtype](i)
@@ -137,7 +137,7 @@ def test_reshape_dyn_takes_a_computed_shape() raises:
 
 
 def test_reshape_dyn_rejects_a_shape_that_does_not_fit() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = zeros_dyn[dtype, 1](12, ctx=ctx)
     var raised = False
     try:
@@ -148,7 +148,7 @@ def test_reshape_dyn_rejects_a_shape_that_does_not_fit() raises:
 
 
 def test_slice_takes_a_sub_box_at_rank_two() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = zeros_dyn[dtype, 2](4, 6, ctx=ctx)
     for i in range(24):
         a[i] = Scalar[dtype](i)
@@ -163,7 +163,7 @@ def test_slice_takes_a_sub_box_at_rank_two() raises:
 
 
 def test_slice_of_everything_is_the_original() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = zeros_dyn[dtype, 2](3, 4, ctx=ctx)
     for i in range(12):
         a[i] = Scalar[dtype](i * 2)
@@ -174,7 +174,7 @@ def test_slice_of_everything_is_the_original() raises:
 
 
 def test_slice_rejects_bounds_outside_the_tensor() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = zeros_dyn[dtype, 2](3, 4, ctx=ctx)
     var past_the_end = False
     try:
@@ -192,7 +192,7 @@ def test_slice_rejects_bounds_outside_the_tensor() raises:
 
 
 def test_concatenate_and_split_dyn_are_inverses() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = zeros_dyn[dtype, 1](3, ctx=ctx)
     var b = zeros_dyn[dtype, 2](2, 2, ctx=ctx)
     for i in range(3):
@@ -215,7 +215,7 @@ def test_concatenate_and_split_dyn_are_inverses() raises:
 
 
 def test_split_dyn_rejects_a_cut_outside_the_tensor() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = zeros_dyn[dtype, 1](4, ctx=ctx)
     var raised = False
     try:
@@ -226,7 +226,7 @@ def test_split_dyn_rejects_a_cut_outside_the_tensor() raises:
 
 
 def test_dim_at_and_stride_at_read_a_computed_axis() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = zeros_dyn[dtype, 3](2, 3, 4, ctx=ctx)
     var extents = [2, 3, 4]
     var strides = [12, 4, 1]
@@ -236,7 +236,7 @@ def test_dim_at_and_stride_at_read_a_computed_axis() raises:
 
 
 def test_stack_dyn_pairs_two_run_time_lengths() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = zeros_dyn[dtype, 1](3, ctx=ctx)
     var b = zeros_dyn[dtype, 1](3, ctx=ctx)
     for i in range(3):
@@ -252,7 +252,7 @@ def test_stack_dyn_pairs_two_run_time_lengths() raises:
 
 
 def test_stack_dyn_rejects_mismatched_lengths() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var raised = False
     try:
         _ = stack_dyn(
@@ -264,7 +264,7 @@ def test_stack_dyn_rejects_mismatched_lengths() raises:
 
 
 def test_broadcast_to_repeats_a_length_one_axis() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = zeros_dyn[dtype, 2](3, 1, ctx=ctx)
     for i in range(3):
         a[i] = Scalar[dtype](i + 1)
@@ -280,7 +280,7 @@ def test_broadcast_to_repeats_a_length_one_axis() raises:
 def test_broadcast_to_prepends_missing_axes() raises:
     # A rank-1 input aligns with the *trailing* axes, so (3,) fills each
     # row of a (2, 3) rather than each column.
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = zeros_dyn[dtype, 1](3, ctx=ctx)
     for i in range(3):
         a[i] = Scalar[dtype](i + 1)
@@ -292,7 +292,7 @@ def test_broadcast_to_prepends_missing_axes() raises:
 
 
 def test_broadcast_to_rejects_a_mismatched_axis() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = zeros_dyn[dtype, 1](3, ctx=ctx)
     var raised = False
     try:
@@ -303,7 +303,7 @@ def test_broadcast_to_rejects_a_mismatched_axis() raises:
 
 
 def test_broadcast_to_leaves_a_matching_shape_alone() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = zeros_dyn[dtype, 2](2, 3, ctx=ctx)
     for i in range(6):
         a[i] = Scalar[dtype](i + 1)

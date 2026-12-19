@@ -13,7 +13,7 @@ from numax.core.tensor import Static
 comptime f32 = DType.float32
 
 
-def _data(ctx: DeviceContext) raises -> Static[f32, 4, 250]:
+def _data(ctx: DeviceContext.Optional) raises -> Static[f32, 4, 250]:
     var values = List[Scalar[f32]](capacity=1000)
     for i in range(1000):
         values.append(Float32(0) if (i * 7) % 5 < 2 else Float32(i % 11) - 5.0)
@@ -22,7 +22,7 @@ def _data(ctx: DeviceContext) raises -> Static[f32, 4, 250]:
 
 def test_nonzero_and_argwhere_on_the_device() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = nonzero[gpu=True](_data(gpu))
     assert_false(d.on_host())
     var got = d.to_host()
@@ -39,7 +39,7 @@ def test_nonzero_and_argwhere_on_the_device() raises:
 
 def test_extract_and_compress_on_the_device() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var mask = greater[gpu=True](_data(gpu), Static[f32, 4, 250](gpu))
     var host_mask = greater(_data(cpu), Static[f32, 4, 250](cpu))
     var d = extract[gpu=True](mask, _data(gpu))

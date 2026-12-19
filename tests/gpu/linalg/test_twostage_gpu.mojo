@@ -37,7 +37,7 @@ def test_eigvalsh_two_stage_gpu() raises:
     """`n = 300` from a device matrix, against the host."""
     comptime n = 300
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = eigvalsh[gpu=True](Static[f32, n, n](_symmetric(n), gpu)).to_host()
     var h = eigvalsh(Static[f32, n, n](_symmetric(n), cpu)).to_host()
     for i in range(n):
@@ -51,7 +51,7 @@ def test_svdvals_two_stage_gpu() raises:
     for i in range(80 * 64):
         host.append(Scalar[f32](v[i]))
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = svdvals[gpu=True](Static[f32, 80, 64](host.copy(), gpu)).to_host()
     var h = svdvals(Static[f32, 80, 64](host^, cpu)).to_host()
     for i in range(64):

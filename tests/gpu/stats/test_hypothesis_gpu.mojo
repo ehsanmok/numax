@@ -19,7 +19,7 @@ comptime n = 400
 
 
 def _sample(
-    ctx: DeviceContext, shift: Float32, seed: Float64
+    ctx: DeviceContext.Optional, shift: Float32, seed: Float64
 ) raises -> Static[f32, n]:
     var values = List[Scalar[f32]](capacity=n)
     for i in range(n):
@@ -27,7 +27,7 @@ def _sample(
     return Static[f32, n](values^, ctx)
 
 
-def _counts(ctx: DeviceContext, bump: Bool) raises -> Static[f32, 12]:
+def _counts(ctx: DeviceContext.Optional, bump: Bool) raises -> Static[f32, 12]:
     var values = List[Scalar[f32]](capacity=12)
     for i in range(12):
         values.append(
@@ -42,7 +42,7 @@ def _close(d: Float64, h: Float64) raises:
 
 def test_t_tests_on_the_device_match_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     for alternative in [
         StaticString("two-sided"),
         StaticString("less"),
@@ -80,7 +80,7 @@ def test_t_tests_on_the_device_match_the_host() raises:
 
 def test_chisquare_and_anova_on_the_device_match_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d1 = chisquare[gpu=True](_counts(gpu, True))
     var h1 = chisquare(_counts(cpu, True))
     _close(d1.statistic, h1.statistic)

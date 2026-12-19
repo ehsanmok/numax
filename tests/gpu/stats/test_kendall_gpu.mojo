@@ -17,7 +17,7 @@ comptime f32 = DType.float32
 comptime n = 300
 
 
-def _x(ctx: DeviceContext, tied: Bool) raises -> Static[f32, n]:
+def _x(ctx: DeviceContext.Optional, tied: Bool) raises -> Static[f32, n]:
     var values = List[Scalar[f32]](capacity=n)
     for i in range(n):
         if tied:
@@ -27,7 +27,7 @@ def _x(ctx: DeviceContext, tied: Bool) raises -> Static[f32, n]:
     return Static[f32, n](values^, ctx)
 
 
-def _y(ctx: DeviceContext, tied: Bool) raises -> Static[f32, n]:
+def _y(ctx: DeviceContext.Optional, tied: Bool) raises -> Static[f32, n]:
     var values = List[Scalar[f32]](capacity=n)
     for i in range(n):
         if tied:
@@ -39,7 +39,7 @@ def _y(ctx: DeviceContext, tied: Bool) raises -> Static[f32, n]:
 
 def test_kendalltau_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     for tied in [False, True]:
         var d = kendalltau[gpu=True](_x(gpu, tied), _y(gpu, tied))
         var h = kendalltau(_x(cpu, tied), _y(cpu, tied))

@@ -54,7 +54,7 @@ def _as_array(values: Array[Float64, 9]) -> Array[P, 9]:
 
 
 def test_slogdet_reproduces_det() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = _m(ctx)
     var pair = slogdet(a)
 
@@ -66,7 +66,7 @@ def test_slogdet_reproduces_det() raises:
 
 
 def test_slogdet_reports_the_sign_separately() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = _m(ctx)
     var pair = slogdet(a)
 
@@ -80,7 +80,7 @@ def test_slogdet_reports_the_sign_separately() raises:
 def test_a_singular_matrix_gives_sign_zero_and_minus_infinity() raises:
     """NumPy's convention, and the case a `log` would otherwise be handed
     a zero for."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = _singular(ctx)
     var pair = slogdet(a)
 
@@ -93,7 +93,7 @@ def test_slogdet_survives_where_det_overflows() raises:
     determinant of 1e200 -- representable -- but scaled to 40 it is 1e280
     and the product overflows on the way to an answer `slogdet` reports
     exactly."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     comptime n = 200
     var entries = List[Scalar[dtype]](length=n * n, fill=0)
     for i in range(n):
@@ -117,7 +117,7 @@ def test_slogdet_survives_where_det_overflows() raises:
 
 
 def test_the_two_tiers_agree() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = _m(ctx)
     var want = slogdet(a)
 
@@ -138,7 +138,7 @@ def test_the_array_tier_reports_a_singular_matrix_too() raises:
 def test_the_factor_can_be_reused_for_both() raises:
     """`slogdet` free-standing factors; holding the `LU` gives both
     numbers from one factorization."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = _m(ctx)
     var factored = lu_factor(a)
     var pair = factored.slogdet()

@@ -72,9 +72,9 @@ from std.math import sqrt as _sqrt
 from max.gpu.host import DeviceContext
 
 from ..core.tensorlike import TensorLike, TensorView, dim, is_row_major
-from algorithm.rowwise_types import RowCoord
+from numax.core.rowwise import RowCoord
 from layout import Coord, coord_to_index_list
-from max.algorithm.functional import elementwise
+from numax.core._drive import elementwise
 
 from ..core.rowwise import reduce_all
 from ..core._drive import _notice

@@ -14,14 +14,14 @@ comptime f32 = DType.float32
 comptime n = 257
 
 
-def _y(ctx: DeviceContext) raises -> Static[f32, n]:
+def _y(ctx: DeviceContext.Optional) raises -> Static[f32, n]:
     var values = List[Scalar[f32]](capacity=n)
     for i in range(n):
         values.append(sin(Float32(i) * 0.05) + 0.1 * Float32(i % 3))
     return Static[f32, n](values^, ctx)
 
 
-def _x(ctx: DeviceContext) raises -> Static[f32, n]:
+def _x(ctx: DeviceContext.Optional) raises -> Static[f32, n]:
     var values = List[Scalar[f32]](capacity=n)
     for i in range(n):
         values.append(Float32(i) * 0.05 + 0.01 * sin(Float32(i)))
@@ -30,7 +30,7 @@ def _x(ctx: DeviceContext) raises -> Static[f32, n]:
 
 def test_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = cumulative_simpson[gpu=True](_y(gpu), 0.05)
     assert_false(d.on_host())
     var got = d.to_host()

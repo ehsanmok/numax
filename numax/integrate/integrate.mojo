@@ -56,11 +56,11 @@ from .ode import _axpy_into, _dopri5_stages, _Stages
 from .ode import _target as _ode_target
 from ..core.tensorlike import TensorLike, dim
 from ..core.tensor import _same_order, Dynamic, Static, _dyn_shape, copy
-from layout.tile_layout import row_major
+from layout.layout import row_major
 from max.gpu.host import DeviceContext
-from algorithm.rowwise_types import RowCoord
+from numax.core.rowwise import RowCoord
 from layout import Coord, coord_to_index_list
-from max.algorithm.functional import elementwise
+from numax.core._drive import elementwise
 from ..core.rowwise import reduce_all
 from ._array.quadrature import (
     _gauss_legendre_nodes,
@@ -515,7 +515,7 @@ struct IVPResult[dtype: DType, n: Int](Movable where dtype.is_floating_point()):
 def solve_ivp[
     T: TensorLike,
     f: def(
-        Scalar[T.dtype], Static[T.dtype, dim[T, 0]], DeviceContext
+        Scalar[T.dtype], Static[T.dtype, dim[T, 0]], DeviceContext.Unknown
     ) raises thin -> Static[T.dtype, dim[T, 0]],
     gpu: Bool = False,
 ](
@@ -586,7 +586,9 @@ def solve_ivp[
         if abs(h) > abs(t1 - t):
             h = t1 - t
 
-        var stepped = _tensor_dopri5_step[f=f, gpu=gpu](t, y, h)
+        var stepped = _tensor_dopri5_step[Static[dtype, n], f=f, gpu=gpu](
+            t, y, h
+        )
         var ratio = _max_abs_ratio[gpu=gpu](
             y, stepped.y, stepped.y_hat, rtol, atol
         )
@@ -889,7 +891,7 @@ def _interpolate[
     t_old: Float64,
     h: Float64,
     t: Float64,
-    ctx: DeviceContext,
+    ctx: DeviceContext.Unknown,
 ) raises -> Static[dtype, n] where dtype.is_floating_point():
     """The step's continuous extension at `t`: `y_old + h sum_i b_i(x) k_i`,
     seven axpys on the state's device."""
@@ -912,7 +914,7 @@ struct _RowBuffer[dtype: DType, n: Int, gpu: Bool](Movable):
     var rows: Int
     var capacity: Int
 
-    def __init__(out self, ctx: DeviceContext) raises:
+    def __init__(out self, ctx: DeviceContext.Unknown) raises:
         self.capacity = 16
         self.rows = 0
         self.data = Dynamic[Self.dtype, 2](
@@ -960,7 +962,9 @@ struct _RowBuffer[dtype: DType, n: Int, gpu: Bool](Movable):
         ctx.synchronize()
         self.rows += 1
 
-    def columns(mut self, ctx: DeviceContext) raises -> Dynamic[Self.dtype, 2]:
+    def columns(
+        mut self, ctx: DeviceContext.Unknown
+    ) raises -> Dynamic[Self.dtype, 2]:
         """The rows as columns: an `n x rows` matrix, SciPy's `sol.y`
         layout."""
         var count = self.rows
@@ -1005,7 +1009,7 @@ struct DenseOutput[dtype: DType, n: Int, gpu: Bool = False](Movable):
     var _steps: List[Float64]
     var _rows: _RowBuffer[Self.dtype, Self.n, Self.gpu]
 
-    def __init__(out self, ctx: DeviceContext) raises:
+    def __init__(out self, ctx: DeviceContext.Unknown) raises:
         self._starts = List[Float64]()
         self._steps = List[Float64]()
         self._rows = _RowBuffer[Self.dtype, Self.n, Self.gpu](ctx)
@@ -1175,9 +1179,9 @@ struct IVPSolution[dtype: DType, n: Int, gpu: Bool = False](Movable):
 
 def _no_event[
     dtype: DType, n: Int
-](t: Scalar[dtype], y: Static[dtype, n], ctx: DeviceContext) raises -> Scalar[
-    dtype
-]:
+](
+    t: Scalar[dtype], y: Static[dtype, n], ctx: DeviceContext.Unknown
+) raises -> Scalar[dtype]:
     return Scalar[dtype](1)
 
 
@@ -1196,11 +1200,11 @@ def _solve_ivp_recording[
     dtype: DType,
     n: Int,
     f: def(
-        Scalar[dtype], Static[dtype, n], DeviceContext
+        Scalar[dtype], Static[dtype, n], DeviceContext.Unknown
     ) raises thin -> Static[dtype, n],
     has_event: Bool,
     event: def(
-        Scalar[dtype], Static[dtype, n], DeviceContext
+        Scalar[dtype], Static[dtype, n], DeviceContext.Unknown
     ) raises thin -> Scalar[dtype],
     terminal: Bool,
     direction: Int,
@@ -1391,7 +1395,7 @@ def solve_ivp[
     T: TensorLike,
     E: TensorLike,
     f: def(
-        Scalar[T.dtype], Static[T.dtype, dim[T, 0]], DeviceContext
+        Scalar[T.dtype], Static[T.dtype, dim[T, 0]], DeviceContext.Unknown
     ) raises thin -> Static[T.dtype, dim[T, 0]],
     dense_output: Bool = False,
     gpu: Bool = False,
@@ -1473,10 +1477,10 @@ def solve_ivp[
     T: TensorLike,
     E: TensorLike,
     f: def(
-        Scalar[T.dtype], Static[T.dtype, dim[T, 0]], DeviceContext
+        Scalar[T.dtype], Static[T.dtype, dim[T, 0]], DeviceContext.Unknown
     ) raises thin -> Static[T.dtype, dim[T, 0]],
     event: def(
-        Scalar[T.dtype], Static[T.dtype, dim[T, 0]], DeviceContext
+        Scalar[T.dtype], Static[T.dtype, dim[T, 0]], DeviceContext.Unknown
     ) raises thin -> Scalar[T.dtype],
     terminal: Bool = False,
     direction: Int = 0,

@@ -18,8 +18,8 @@ from numax.stats import nanargmax, nanargmin
 comptime f64 = DType.float64
 
 
-def _cpu() raises -> DeviceContext:
-    return DeviceContext(api="cpu")
+def _cpu() raises -> DeviceContext.CPU:
+    return DeviceContext.cpu()
 
 
 def test_nanarg_matches_numpy() raises:

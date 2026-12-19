@@ -48,7 +48,7 @@ from std.sys.info import size_of
 
 from max.gpu.host import DeviceContext
 
-from layout.tile_layout import TensorLayout, row_major
+from layout.layout import TensorLayout, row_major
 from ..core.tensorlike import TensorLike, TensorView, dim, is_row_major
 from ..core.tensor import Dynamic, Static, Tensor, _context, _dyn_shape_from
 
@@ -153,7 +153,7 @@ def _read_npy[
     """
     var f = open(path, "r")
     var data = f.read_bytes()
-    f.close()
+    f^.close()
 
     var magic = _magic_bytes()
     if len(data) < 10:
@@ -339,18 +339,16 @@ struct numpy:
         var nbytes = a.size() * size_of[Scalar[T.dtype]]()
         var values = a.to_host()
         var byte_ptr = values.unsafe_ptr().unsafe_bitcast[UInt8]()
-        var payload = Span[UInt8, origin_of(values)](
-            unsafe_ptr=byte_ptr, length=nbytes
-        )
+        var payload = Span(unsafe_ptr=byte_ptr, length=nbytes)
         f.write_bytes(payload)
-        f.close()
+        f^.close()
 
     @staticmethod
     def load[
         dtype: DType, *dims: Int
-    ](path: String, ctx: Optional[DeviceContext] = None) raises -> Static[
-        dtype, *dims
-    ]:
+    ](
+        path: String, ctx: DeviceContext.Optional = DeviceContext.NoneValue
+    ) raises -> Static[dtype, *dims]:
         """Read a NumPy `.npy` file written by `numpy.save`, onto `ctx`'s
         device, at the shape the caller names.
 
@@ -399,9 +397,9 @@ struct numpy:
     @staticmethod
     def load_dyn[
         dtype: DType, rank: Int
-    ](path: String, ctx: Optional[DeviceContext] = None) raises -> Dynamic[
-        dtype, rank
-    ]:
+    ](
+        path: String, ctx: DeviceContext.Optional = DeviceContext.NoneValue
+    ) raises -> Dynamic[dtype, rank]:
         """Read a NumPy `.npy` file at whatever shape the file says.
 
         The header carries the extents, so a caller who does not already
@@ -491,12 +489,12 @@ def _dict_value(header: String, key: String) raises -> String:
     """
     var needle = String("'", key, "'")
     var start = header.find(needle)
-    if start < 0:
+    if not start:
         raise Error(
             String("numax.io.numpy.load: .npy header has no '", key, "' key")
         )
-    var colon = header.find(":", start)
-    if colon < 0:
+    var colon = header.find(":", start.value())
+    if not colon:
         raise Error(String("numax.io.numpy.load: malformed '", key, "' entry"))
 
     comptime _OPEN_PAREN = UInt8(ord("("))
@@ -514,7 +512,7 @@ def _dict_value(header: String, key: String) raises -> String:
     var bytes = header.as_bytes()
     var out = List[UInt8]()
     var depth = 0
-    for i in range(colon + 1, len(bytes)):
+    for i in range(colon.value() + 1, len(bytes)):
         var c = bytes[i]
         if c == _OPEN_PAREN or c == _OPEN_BRACKET or c == _OPEN_BRACE:
             depth += 1

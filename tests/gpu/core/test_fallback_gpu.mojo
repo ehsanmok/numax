@@ -14,7 +14,7 @@ from numax.core.tensor import Static
 comptime f32 = DType.float32
 
 
-def _pair(ctx: DeviceContext) raises -> Static[f32, 64]:
+def _pair(ctx: DeviceContext.Optional) raises -> Static[f32, 64]:
     var values = List[Scalar[f32]](capacity=64)
     for i in range(64):
         values.append(Float32(i))

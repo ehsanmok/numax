@@ -38,8 +38,8 @@ modes above, or arbitrary coordinates. **Extend.**
 from std.math import floor, pow
 
 from layout import Coord, coord_to_index_list
-from layout.tile_layout import row_major
-from max.algorithm.functional import elementwise
+from layout.layout import row_major
+from numax.core._drive import elementwise
 
 from ..core.tensorlike import TensorLike
 from ..core.tensor import Dynamic, _dyn_shape, _dyn_shape_from, _same_order
@@ -291,6 +291,7 @@ def _shaped[
     return Dynamic[dtype, rank](
         flat._buffer,
         row_major(_dyn_shape_from[rank](extents)),
+        flat._ctx,
         flat.host_addressable,
     )
 
@@ -451,7 +452,7 @@ def _prepad[
     var out = Dynamic[dtype, 1](row_major(_dyn_shape[1](count)), ctx)
     var strides = _strides(dims, rank)
     var pstrides = _strides(padded_dims, rank)
-    var sp = src.tile().ptr.unsafe_origin_cast[ImmutAnyOrigin]()
+    var sp = src.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
     var op = out.tile()
     var fill = Scalar[dtype](cval)
 
@@ -534,8 +535,8 @@ def _evaluate[
     var out = Dynamic[dtype, 1](row_major(_dyn_shape[1](count)), ctx)
     var strides = _strides(dims, rank)
     var ostrides = _strides(out_dims, rank)
-    var cp = coeffs.tile().ptr.unsafe_origin_cast[ImmutAnyOrigin]()
-    var xp = coordinates.tile().ptr.unsafe_origin_cast[ImmutAnyOrigin]()
+    var cp = coeffs.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
+    var xp = coordinates.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
     var op = out.tile()
     var spline = _spline_mode(mode)
     var footprint = 1

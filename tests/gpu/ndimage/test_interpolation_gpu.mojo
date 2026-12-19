@@ -14,14 +14,14 @@ from numax.ndimage import map_coordinates, shift, zoom
 comptime f32 = DType.float32
 
 
-def _img(ctx: DeviceContext) raises -> Static[f32, 24, 19]:
+def _img(ctx: DeviceContext.Optional) raises -> Static[f32, 24, 19]:
     var values = List[Scalar[f32]](capacity=24 * 19)
     for i in range(24 * 19):
         values.append(sin(Float32(i) * 0.21) + 0.2 * sin(Float32(i) * 1.7))
     return Static[f32, 24, 19](values^, ctx)
 
 
-def _coords(ctx: DeviceContext) raises -> Static[f32, 2, 50]:
+def _coords(ctx: DeviceContext.Optional) raises -> Static[f32, 2, 50]:
     var values = List[Scalar[f32]](capacity=100)
     for i in range(50):
         values.append(-1.0 + 26.0 * Float32(i) / 49.0)
@@ -37,7 +37,7 @@ def _close(got: List[Scalar[f32]], want: List[Scalar[f32]]) raises:
 
 def test_interpolation_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = zoom[gpu=True](_img(gpu), 1.7)
     assert_false(d.on_host())
     _close(d.to_host(), zoom(_img(cpu), 1.7).to_host())

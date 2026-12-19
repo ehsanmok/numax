@@ -44,7 +44,7 @@ comptime METHODS: List[StaticString] = [
 
 def _sample[
     n: Int
-](ctx: DeviceContext, with_nan: Bool) raises -> Static[f32, n]:
+](ctx: DeviceContext.Optional, with_nan: Bool) raises -> Static[f32, n]:
     """Scrambled values with repeats (every seventh value is `2.0`), and
     two NaNs when asked."""
     var values = List[Scalar[f32]](capacity=n)
@@ -60,7 +60,7 @@ def _sample[
 
 def _check_all[n: Int]() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     comptime for k in range(len(METHODS)):
         comptime method = METHODS[k]
         for q in [0.0, 0.1, 0.25, 0.5, 0.73, 1.0]:
@@ -81,7 +81,7 @@ def test_every_method_matches_the_host() raises:
 
 def test_median_iqr_and_percentiles_match_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     comptime n = 1000
     assert_equal(
         median[gpu=True](_sample[n](gpu, False)),
@@ -110,7 +110,7 @@ def test_median_iqr_and_percentiles_match_the_host() raises:
 
 def test_vector_quantiles_match_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     comptime n = 777
     var qg = Static[f32, 4]([0.05, 0.5, 0.9, 0.99], gpu)
     var qc = Static[f32, 4]([0.05, 0.5, 0.9, 0.99], cpu)

@@ -16,7 +16,7 @@ comptime f32 = DType.float32
 comptime m = 300
 
 
-def _axes(ctx: DeviceContext) raises -> Static[f32, 21]:
+def _axes(ctx: DeviceContext.Optional) raises -> Static[f32, 21]:
     var values = List[Scalar[f32]](capacity=21)
     for i in range(6):
         values.append(Float32(i) * 0.4)
@@ -27,14 +27,14 @@ def _axes(ctx: DeviceContext) raises -> Static[f32, 21]:
     return Static[f32, 21](values^, ctx)
 
 
-def _values(ctx: DeviceContext) raises -> Static[f32, 6, 7, 8]:
+def _values(ctx: DeviceContext.Optional) raises -> Static[f32, 6, 7, 8]:
     var values = List[Scalar[f32]](capacity=6 * 7 * 8)
     for i in range(6 * 7 * 8):
         values.append(sin(Float32(i) * 0.37))
     return Static[f32, 6, 7, 8](values^, ctx)
 
 
-def _xi(ctx: DeviceContext) raises -> Static[f32, m, 3]:
+def _xi(ctx: DeviceContext.Optional) raises -> Static[f32, m, 3]:
     var values = List[Scalar[f32]](capacity=m * 3)
     for i in range(m):
         values.append(1.0 + 0.95 * sin(Float32(i) * 1.1))
@@ -45,7 +45,7 @@ def _xi(ctx: DeviceContext) raises -> Static[f32, m, 3]:
 
 def test_interpn_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var methods: List[StaticString] = ["linear", "nearest"]
     for method in methods:
         var d = interpn[gpu=True](_axes(gpu), _values(gpu), _xi(gpu), method)

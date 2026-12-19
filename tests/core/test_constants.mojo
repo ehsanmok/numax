@@ -44,7 +44,7 @@ def test_constants_round_trip_through_floatlike() raises:
 
 
 def test_randint_stays_in_range_and_shape() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var draws = randint[DType.int64, 64](-5, 5, ctx=ctx)
     assert_equal(draws.num_elements, 64)
     var values = draws.to_host()
@@ -54,7 +54,7 @@ def test_randint_stays_in_range_and_shape() raises:
 
 
 def test_randint_is_reproducible_under_a_fixed_seed() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     seed(2026)
     var first = randint[DType.int64, 16](0, 100, ctx=ctx).to_host()
     seed(2026)
@@ -64,7 +64,7 @@ def test_randint_is_reproducible_under_a_fixed_seed() raises:
 
 
 def test_randbool_honours_the_extremes() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var never = randbool[DType.bool, 32](0.0, ctx=ctx)
     var always = randbool[DType.bool, 32](1.0, ctx=ctx)
     assert_true(not any(never))
@@ -72,14 +72,14 @@ def test_randbool_honours_the_extremes() raises:
 
 
 def test_randbool_preserves_rank() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var draws = randbool[DType.bool, 2, 3](ctx=ctx)
     assert_equal(draws.num_elements, 6)
     assert_equal(draws.rank, 2)
 
 
 def test_invert_is_bitwise_not() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var values = List[Scalar[DType.int32]](capacity=3)
     values.append(0)
     values.append(1)

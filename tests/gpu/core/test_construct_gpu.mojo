@@ -28,14 +28,18 @@ from numax.core.tensor import (
 comptime f32 = DType.float32
 
 
-def _line[n: Int](ctx: DeviceContext, base: Int) raises -> Static[f32, n]:
+def _line[
+    n: Int
+](ctx: DeviceContext.Optional, base: Int) raises -> Static[f32, n]:
     var values = List[Scalar[f32]](capacity=n)
     for i in range(n):
         values.append(Float32(base + i) * 0.5)
     return Static[f32, n](values^, ctx)
 
 
-def _grid[r: Int, c: Int](ctx: DeviceContext) raises -> Static[f32, r, c]:
+def _grid[
+    r: Int, c: Int
+](ctx: DeviceContext.Optional) raises -> Static[f32, r, c]:
     var values = List[Scalar[f32]](capacity=r * c)
     for i in range(r * c):
         values.append(Float32(i) - 3.0)
@@ -50,7 +54,7 @@ def _assert_same(got: List[Scalar[f32]], want: List[Scalar[f32]]) raises:
 
 def test_the_diag_family_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = diag[gpu=True](_line[5](gpu, 1))
     assert_false(d.on_host())
     _assert_same(d.to_host(), diag(_line[5](cpu, 1)).to_host())
@@ -69,7 +73,7 @@ def test_the_diag_family_on_the_device_matches_the_host() raises:
 
 def test_vander_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = vander[cols=5, gpu=True](_line[4](gpu, -2)).to_host()
     var h = vander[cols=5](_line[4](cpu, -2)).to_host()
     assert_equal(len(d), len(h))
@@ -79,7 +83,7 @@ def test_vander_on_the_device_matches_the_host() raises:
 
 def test_meshgrid_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = meshgrid[gpu=True](_line[4](gpu, 0), _line[3](gpu, 10))
     var h = meshgrid(_line[4](cpu, 0), _line[3](cpu, 10))
     assert_false(d[0].on_host())
@@ -91,7 +95,7 @@ def test_broadcast_to_on_the_device_matches_the_host() raises:
     """A `(3, 1)` column stretched to `(2, 3, 4)`: one new leading axis
     and one stretched trailing axis."""
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = broadcast_to[rank=3, gpu=True](_grid[3, 1](gpu), 2, 3, 4)
     assert_false(d.on_host())
     _assert_same(

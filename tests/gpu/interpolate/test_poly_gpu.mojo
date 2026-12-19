@@ -15,7 +15,7 @@ from numax.interpolate import polyder, polyint
 comptime f32 = DType.float32
 
 
-def _p(ctx: DeviceContext) raises -> Static[f32, 6]:
+def _p(ctx: DeviceContext.Optional) raises -> Static[f32, 6]:
     return Static[f32, 6]([3.0, -2.0, 0.5, 4.0, -1.0, 7.0], ctx)
 
 
@@ -23,7 +23,7 @@ def test_polyder_on_the_device_matches_the_host() raises:
     var d = polyder[gpu=True](_p(DeviceContext()))
     assert_false(d.on_host())
     var got = d.to_host()
-    var want = polyder(_p(DeviceContext(api="cpu"))).to_host()
+    var want = polyder(_p(DeviceContext.cpu())).to_host()
     for i in range(5):
         assert_equal(got[i], want[i])
 
@@ -32,7 +32,7 @@ def test_polyint_on_the_device_matches_the_host() raises:
     var d = polyint[gpu=True](_p(DeviceContext()), Float32(2.5))
     assert_false(d.on_host())
     var got = d.to_host()
-    var want = polyint(_p(DeviceContext(api="cpu")), Float32(2.5)).to_host()
+    var want = polyint(_p(DeviceContext.cpu()), Float32(2.5)).to_host()
     for i in range(7):
         assert_equal(got[i], want[i])
     assert_equal(got[6], Float32(2.5))

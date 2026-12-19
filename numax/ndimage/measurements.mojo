@@ -22,10 +22,11 @@ neighbors whose offsets are each in `{-1, 0, 1}` with at most
 Nothing: MAX has no connected-component labeling. **Extend.**
 """
 
-from algorithm.rowwise_types import RowCoord
+from numax.core.rowwise import RowCoord
 from layout import Coord, coord_to_index_list
-from layout.tile_layout import row_major
-from max.algorithm.functional import elementwise
+from max.gpu.host import DeviceContext
+from layout.layout import row_major
+from numax.core._drive import elementwise
 
 from ..core.rowwise import reduce_all
 from ..core.tensorlike import TensorLike
@@ -64,6 +65,76 @@ struct Labeled[rank: Int](Movable):
         """
         self.labels = labels^
         self.num_features = num_features
+
+
+def _renumber_labels[
+    rank: Int, gpu: Bool
+](
+    lab: Dynamic[DType.int32, 1],
+    dims: SIMD[DType.int64, 8],
+    count: Int,
+    ctx: DeviceContext.Unknown,
+) raises -> Labeled[rank]:
+    # Roots are the elements whose label is their own index; their
+    # running count renumbers every component in raster order.
+    var roots = Dynamic[DType.int32, 1](row_major(_dyn_shape[1](count)), ctx)
+    var rp = roots.tile()
+    var lp2 = lab.tile()
+
+    @always_inline
+    def mark[w: Int, alignment: Int = 1](coord: Coord) {var rp, var lp2}:
+        var i = coord_to_index_list(coord)[0]
+        rp.ptr[unsafe_offset=i] = Int32(1) if lp2.ptr[unsafe_offset=i] == Int32(
+            i + 1
+        ) else Int32(0)
+
+    elementwise[simd_width=1, target=_target[gpu]()](mark, Coord(count), ctx)
+    ctx.synchronize()
+    var ranks: Dynamic[DType.int32, 1]
+    var total: Int
+    comptime if gpu:
+        ranks = _scan_device["sum"](
+            roots, row_major(_dyn_shape[1](count)), count, 1
+        )
+        total = Int(ranks.to_host()[count - 1])
+    else:
+        var host = roots.to_host()
+        var running = Int32(0)
+        for j in range(count):
+            running += host[j]
+            host[j] = running
+        total = Int(running)
+        ranks = Dynamic[DType.int32, 1](row_major(_dyn_shape[1](count)), ctx)
+        ranks.copy_from_host(host^)
+    var out = Dynamic[DType.int32, 1](row_major(_dyn_shape[1](count)), ctx)
+    var kp = ranks.tile()
+    var op = out.tile()
+    var lp3 = lab.tile()
+
+    @always_inline
+    def renumber[
+        w: Int, alignment: Int = 1
+    ](coord: Coord) {var kp, var op, var lp3}:
+        var i = coord_to_index_list(coord)[0]
+        var l = Int(lp3.ptr[unsafe_offset=i])
+        op.ptr[unsafe_offset=i] = kp.ptr[
+            unsafe_offset=l - 1
+        ] if l != 0 else Int32(0)
+
+    elementwise[simd_width=1, target=_target[gpu]()](
+        renumber, Coord(count), ctx
+    )
+    ctx.synchronize()
+    var extents = List[Int](capacity=rank)
+    for a in range(rank):
+        extents.append(Int(dims[a]))
+    var shaped = Dynamic[DType.int32, rank](
+        out._buffer,
+        row_major(_dyn_shape_from[rank](extents)),
+        out._ctx,
+        out.host_addressable,
+    )
+    return Labeled[rank](shaped^, total)
 
 
 def label[
@@ -203,69 +274,9 @@ def label[
                 if host[j] != 0:
                     changed = 1
                     break
-        var held = lab^
-        lab = nxt^
-        nxt = held^
         if changed == 0:
             break
+        swap(lab, nxt)
 
-    # Roots are the elements whose label is their own index; their
-    # running count renumbers every component in raster order.
-    var roots = Dynamic[DType.int32, 1](row_major(_dyn_shape[1](count)), ctx)
-    var rp = roots.tile()
-    var lp2 = lab.tile()
-
-    @always_inline
-    def mark[w: Int, alignment: Int = 1](coord: Coord) {var rp, var lp2}:
-        var i = coord_to_index_list(coord)[0]
-        rp.ptr[unsafe_offset=i] = Int32(1) if lp2.ptr[unsafe_offset=i] == Int32(
-            i + 1
-        ) else Int32(0)
-
-    elementwise[simd_width=1, target=_target[gpu]()](mark, Coord(count), ctx)
-    ctx.synchronize()
-    var ranks: Dynamic[DType.int32, 1]
-    var total: Int
-    comptime if gpu:
-        ranks = _scan_device["sum"](
-            roots, row_major(_dyn_shape[1](count)), count, 1
-        )
-        total = Int(ranks.to_host()[count - 1])
-    else:
-        var host = roots.to_host()
-        var running = Int32(0)
-        for j in range(count):
-            running += host[j]
-            host[j] = running
-        total = Int(running)
-        ranks = Dynamic[DType.int32, 1](row_major(_dyn_shape[1](count)), ctx)
-        ranks.copy_from_host(host^)
-    var out = Dynamic[DType.int32, 1](row_major(_dyn_shape[1](count)), ctx)
-    var kp = ranks.tile()
-    var op = out.tile()
-    var lp3 = lab.tile()
-
-    @always_inline
-    def renumber[
-        w: Int, alignment: Int = 1
-    ](coord: Coord) {var kp, var op, var lp3}:
-        var i = coord_to_index_list(coord)[0]
-        var l = Int(lp3.ptr[unsafe_offset=i])
-        op.ptr[unsafe_offset=i] = kp.ptr[
-            unsafe_offset=l - 1
-        ] if l != 0 else Int32(0)
-
-    elementwise[simd_width=1, target=_target[gpu]()](
-        renumber, Coord(count), ctx
-    )
-    ctx.synchronize()
     _ = src^
-    var extents = List[Int](capacity=rank)
-    for a in range(rank):
-        extents.append(Int(dims[a]))
-    var shaped = Dynamic[DType.int32, rank](
-        out._buffer,
-        row_major(_dyn_shape_from[rank](extents)),
-        out.host_addressable,
-    )
-    return Labeled[rank](shaped^, total)
+    return _renumber_labels[rank, gpu](lab, dims, count, ctx)

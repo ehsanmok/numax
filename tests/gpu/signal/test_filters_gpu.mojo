@@ -20,7 +20,7 @@ comptime f32 = DType.float32
 comptime n = 5003
 
 
-def _signal(ctx: DeviceContext) raises -> Static[f32, n]:
+def _signal(ctx: DeviceContext.Optional) raises -> Static[f32, n]:
     var values = List[Scalar[f32]](capacity=n)
     for i in range(n):
         var t = Float32(i)
@@ -30,7 +30,7 @@ def _signal(ctx: DeviceContext) raises -> Static[f32, n]:
     return Static[f32, n](values^, ctx)
 
 
-def _b4(ctx: DeviceContext) raises -> Static[f32, 5]:
+def _b4(ctx: DeviceContext.Optional) raises -> Static[f32, 5]:
     var v: List[Scalar[f32]] = [
         0.004824,
         0.019297,
@@ -41,7 +41,7 @@ def _b4(ctx: DeviceContext) raises -> Static[f32, 5]:
     return Static[f32, 5](v^, ctx)
 
 
-def _a4(ctx: DeviceContext) raises -> Static[f32, 5]:
+def _a4(ctx: DeviceContext.Optional) raises -> Static[f32, 5]:
     var v: List[Scalar[f32]] = [1.0, -2.369513, 2.313988, -1.054665, 0.187379]
     return Static[f32, 5](v^, ctx)
 
@@ -54,7 +54,7 @@ def _close(got: List[Scalar[f32]], want: List[Scalar[f32]]) raises:
 
 def test_lfilter_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = lfilter[gpu=True](_b4(gpu), _a4(gpu), _signal(gpu))
     assert_false(d.on_host())
     _close(d.to_host(), lfilter(_b4(cpu), _a4(cpu), _signal(cpu)).to_host())
@@ -62,7 +62,7 @@ def test_lfilter_on_the_device_matches_the_host() raises:
 
 def test_filtfilt_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = filtfilt[gpu=True](_b4(gpu), _a4(gpu), _signal(gpu))
     assert_false(d.on_host())
     _close(d.to_host(), filtfilt(_b4(cpu), _a4(cpu), _signal(cpu)).to_host())
@@ -70,7 +70,7 @@ def test_filtfilt_on_the_device_matches_the_host() raises:
 
 def test_sosfilt_and_decimate_on_the_device_match_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var sections: List[Scalar[f32]] = [
         0.067455,
         0.134911,

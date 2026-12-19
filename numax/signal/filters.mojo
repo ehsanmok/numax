@@ -55,10 +55,10 @@ from std.collections import Array
 from std.math import cos as _cos, sin as _sin, sqrt as _sqrt
 
 from layout import Coord, coord_to_index_list
-from max.algorithm.functional import elementwise
+from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
 
-from layout.tile_layout import row_major
+from layout.layout import row_major
 
 from ..core._drive import _check_device, _notice, _require_contiguous
 from ..core.tensorlike import TensorLike, TensorView, dim, is_row_major
@@ -241,8 +241,8 @@ def _iir_device[
 ](
     b: List[Scalar[dtype]],
     a: List[Scalar[dtype]],
-    src: UnsafePointer[Scalar[dtype], MutAnyOrigin],
-    dst: UnsafePointer[Scalar[dtype], MutAnyOrigin],
+    src: Pointer[Scalar[dtype], MutAnyOrigin],
+    dst: Pointer[Scalar[dtype], MutAnyOrigin],
     n: Int,
     zi: List[Scalar[dtype]],
     scale_zi: Bool,
@@ -888,7 +888,7 @@ def _lfiltic[
 
 def _device_ptr[
     dtype: DType, T: TensorLike
-](x: T) -> UnsafePointer[Scalar[dtype], MutAnyOrigin]:
+](x: T) -> Pointer[Scalar[dtype], MutAnyOrigin]:
     """`x`'s device pointer at `dtype`, erased for a recurrence that reads it
     and, in place, writes it."""
     return (
@@ -2266,7 +2266,7 @@ def firwin[
     pass_zero: Bool = True,
     window: StaticString = "hamming",
     scale: Bool = True,
-    ctx: Optional[DeviceContext] = None,
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
     beta: Float64 = 0.0,
 ) raises -> Static[dtype, numtaps] where (
     dtype.is_floating_point() and numtaps > 0
@@ -2336,7 +2336,9 @@ def firwin[
             var m = Float64(i) - alpha
             taps[i] += right * _sinc(right * m) - left * _sinc(left * m)
 
-    var device = ctx.value() if ctx else DeviceContext(api="cpu")
+    var device = rebind_var[DeviceContext.Unknown](
+        ctx.value()
+    ) if ctx else rebind_var[DeviceContext.Unknown](DeviceContext.cpu())
     var win = _as_float64(
         get_window[dtype=dtype, n=numtaps](
             window, beta, fftbins=False, ctx=device

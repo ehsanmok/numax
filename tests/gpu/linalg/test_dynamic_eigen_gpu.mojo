@@ -7,7 +7,7 @@ from std.math import sin
 from std.builtin.sort import sort
 from std.testing import TestSuite, assert_almost_equal, assert_equal
 
-from layout.tile_layout import row_major
+from layout.layout import row_major
 from max.gpu.host import DeviceContext
 
 from numax.core.tensor import Dynamic, _dyn_shape
@@ -16,7 +16,7 @@ from numax.linalg import eigh, eigvals, eigvalsh, schur, svd, svdvals
 comptime f32 = DType.float32
 
 
-def _symmetric(n: Int, ctx: DeviceContext) raises -> Dynamic[f32, 2]:
+def _symmetric(n: Int, ctx: DeviceContext.Optional) raises -> Dynamic[f32, 2]:
     var values = List[Scalar[f32]](capacity=n * n)
     for i in range(n):
         for j in range(n):
@@ -33,7 +33,7 @@ def test_dynamic_eigh_gpu_matches_host() raises:
     only up to one."""
     var n = 70
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var dev = eigh[gpu=True](_symmetric(n, gpu))
     var host = eigh(_symmetric(n, cpu))
     var dw = dev.values.to_host()
@@ -57,7 +57,9 @@ def test_dynamic_eigh_gpu_matches_host() raises:
         assert_almost_equal(Float64(only[j]), Float64(hw[j]), atol=1e-4)
 
 
-def _tall(m: Int, n: Int, ctx: DeviceContext) raises -> Dynamic[f32, 2]:
+def _tall(
+    m: Int, n: Int, ctx: DeviceContext.Optional
+) raises -> Dynamic[f32, 2]:
     var values = List[Scalar[f32]](capacity=m * n)
     for i in range(m):
         for j in range(n):
@@ -77,7 +79,7 @@ def test_dynamic_svd_gpu_matches_host() raises:
     var m = 70
     var n = 45
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var dev = svd[gpu=True](_tall(m, n, gpu))
     var hs = svd(_tall(m, n, cpu)).s.to_host()
     var a = _tall(m, n, cpu).to_host()
@@ -113,7 +115,7 @@ def test_dynamic_schur_gpu_matches_host() raises:
     the device spectrum against the host's as two multisets -- neither
     factor is unique, and the deflation order need not agree."""
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     for n in [48, 90]:
         var a = _tall(n, n, cpu).to_host()
         var f = schur[gpu=True](_tall(n, n, gpu))

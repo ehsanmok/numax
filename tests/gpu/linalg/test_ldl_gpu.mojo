@@ -16,7 +16,7 @@ comptime f32 = DType.float32
 comptime n = 40
 
 
-def _indefinite(ctx: DeviceContext) raises -> Static[f32, n, n]:
+def _indefinite(ctx: DeviceContext.Optional) raises -> Static[f32, n, n]:
     # Symmetric, with a small diagonal against larger off-diagonal
     # entries, so Bunch-Kaufman takes 2 x 2 blocks and interchanges; every
     # entry distinct, so no pivot choice is a tie.
@@ -32,7 +32,7 @@ def _indefinite(ctx: DeviceContext) raises -> Static[f32, n, n]:
 
 def test_ldl_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var dv = ldl[gpu=True](_indefinite(gpu))
     var hv = ldl(_indefinite(cpu))
     assert_false(dv.lu.on_host())

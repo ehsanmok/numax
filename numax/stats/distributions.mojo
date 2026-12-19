@@ -132,7 +132,7 @@ a short scan around it, once `FloatLike` can round a seed to an integer.
 """
 
 from layout import Coord
-from layout.tile_layout import TensorLayout
+from layout.layout import TensorLayout
 
 from ..core._drive import (
     _check_device,
@@ -150,7 +150,7 @@ from max.gpu.host import DeviceContext
 from ..special.beta import betainc, betaincc, betaln
 from ..special.gamma import digamma, gammainc, gammaincc, lgamma
 from ..core.tensor import Static, _LayoutOf, _product
-from layout.tile_layout import row_major
+from layout.layout import row_major
 from .random import Generator
 from ..core.numeric import FloatLike, blend, ge_indicator, max_of, min_of
 
@@ -905,7 +905,7 @@ struct norm:
         mu: Scalar[dtype],
         sigma: Scalar[dtype],
         mut rng: Generator,
-        ctx: Optional[DeviceContext] = None,
+        ctx: DeviceContext.Optional = DeviceContext.NoneValue,
     ) raises -> Static[dtype, *dims] where dtype.is_floating_point():
         """Random draws at the compile-time shape `dims`, from `rng`'s stream.
         `scipy.stats.norm.rvs(..., size=dims, random_state=rng)`.
@@ -1142,7 +1142,7 @@ struct expon:
     ](
         rate: Scalar[dtype],
         mut rng: Generator,
-        ctx: Optional[DeviceContext] = None,
+        ctx: DeviceContext.Optional = DeviceContext.NoneValue,
     ) raises -> Static[dtype, *dims] where dtype.is_floating_point():
         """Random draws at the compile-time shape `dims`, from `rng`'s stream.
         `scipy.stats.expon.rvs(..., size=dims, random_state=rng)`.
@@ -1374,7 +1374,7 @@ struct gamma:
         shape: Scalar[dtype],
         scale: Scalar[dtype],
         mut rng: Generator,
-        ctx: Optional[DeviceContext] = None,
+        ctx: DeviceContext.Optional = DeviceContext.NoneValue,
     ) raises -> Static[dtype, *dims] where dtype.is_floating_point():
         """Random draws at the compile-time shape `dims`, from `rng`'s stream.
         `scipy.stats.gamma.rvs(..., size=dims, random_state=rng)`.
@@ -1554,7 +1554,7 @@ struct chi2:
     ](
         df: Scalar[dtype],
         mut rng: Generator,
-        ctx: Optional[DeviceContext] = None,
+        ctx: DeviceContext.Optional = DeviceContext.NoneValue,
     ) raises -> Static[dtype, *dims] where dtype.is_floating_point():
         """Random draws at the compile-time shape `dims`, from `rng`'s stream.
         `scipy.stats.chi2.rvs(..., size=dims, random_state=rng)`.
@@ -1762,7 +1762,7 @@ struct beta:
         a: Scalar[dtype],
         b: Scalar[dtype],
         mut rng: Generator,
-        ctx: Optional[DeviceContext] = None,
+        ctx: DeviceContext.Optional = DeviceContext.NoneValue,
     ) raises -> Static[dtype, *dims] where dtype.is_floating_point():
         """Random draws at the compile-time shape `dims`, from `rng`'s stream.
         `scipy.stats.beta.rvs(..., size=dims, random_state=rng)`.
@@ -1974,7 +1974,7 @@ struct t:
     ](
         df: Scalar[dtype],
         mut rng: Generator,
-        ctx: Optional[DeviceContext] = None,
+        ctx: DeviceContext.Optional = DeviceContext.NoneValue,
     ) raises -> Static[dtype, *dims] where dtype.is_floating_point():
         """Random draws at the compile-time shape `dims`, from `rng`'s stream.
         `scipy.stats.t.rvs(..., size=dims, random_state=rng)`.
@@ -2005,6 +2005,7 @@ struct t:
         return Static[dtype, *dims](
             flat._buffer,
             rebind[_LayoutOf[*dims]](row_major[*dims]()),
+            flat._ctx,
             flat.host_addressable,
         )
 
@@ -2200,7 +2201,7 @@ struct f:
         df1: Scalar[dtype],
         df2: Scalar[dtype],
         mut rng: Generator,
-        ctx: Optional[DeviceContext] = None,
+        ctx: DeviceContext.Optional = DeviceContext.NoneValue,
     ) raises -> Static[dtype, *dims] where dtype.is_floating_point():
         """Random draws at the compile-time shape `dims`, from `rng`'s stream.
         `scipy.stats.f.rvs(..., size=dims, random_state=rng)`.
@@ -2232,6 +2233,7 @@ struct f:
         return Static[dtype, *dims](
             flat._buffer,
             rebind[_LayoutOf[*dims]](row_major[*dims]()),
+            flat._ctx,
             flat.host_addressable,
         )
 
@@ -2437,7 +2439,7 @@ struct poisson:
     ](
         rate: Float64,
         mut rng: Generator,
-        ctx: Optional[DeviceContext] = None,
+        ctx: DeviceContext.Optional = DeviceContext.NoneValue,
     ) raises -> Static[dtype, *dims]:
         """Random draws at the compile-time shape `dims`, from `rng`'s stream.
         `scipy.stats.poisson.rvs(..., size=dims, random_state=rng)`.
@@ -2656,7 +2658,7 @@ struct binom:
         n: Float64,
         p: Float64,
         mut rng: Generator,
-        ctx: Optional[DeviceContext] = None,
+        ctx: DeviceContext.Optional = DeviceContext.NoneValue,
     ) raises -> Static[dtype, *dims]:
         """Random draws at the compile-time shape `dims`, from `rng`'s stream.
         `scipy.stats.binom.rvs(..., size=dims, random_state=rng)`.
@@ -2863,7 +2865,7 @@ struct uniform_dist:
         loc: Scalar[dtype],
         scale: Scalar[dtype],
         mut rng: Generator,
-        ctx: Optional[DeviceContext] = None,
+        ctx: DeviceContext.Optional = DeviceContext.NoneValue,
     ) raises -> Static[dtype, *dims] where dtype.is_floating_point():
         """Random draws at the compile-time shape `dims`, from `rng`'s stream,
         by `Generator`'s own sampler. `scipy.stats.uniform.rvs`.
@@ -3116,7 +3118,7 @@ struct lognorm:
         s: Scalar[dtype],
         scale: Scalar[dtype],
         mut rng: Generator,
-        ctx: Optional[DeviceContext] = None,
+        ctx: DeviceContext.Optional = DeviceContext.NoneValue,
     ) raises -> Static[dtype, *dims] where dtype.is_floating_point():
         """Random draws at the compile-time shape `dims`, from `rng`'s stream,
         by `Generator`'s own sampler. `scipy.stats.lognorm.rvs`.
@@ -3359,7 +3361,7 @@ struct weibull_min:
         c: Scalar[dtype],
         scale: Scalar[dtype],
         mut rng: Generator,
-        ctx: Optional[DeviceContext] = None,
+        ctx: DeviceContext.Optional = DeviceContext.NoneValue,
     ) raises -> Static[dtype, *dims] where dtype.is_floating_point():
         """Random draws at the compile-time shape `dims`, from `rng`'s stream,
         by inverting the closed-form `ppf` over uniforms in `(0, 1)`. `scipy.stats.weibull_min.rvs`.
@@ -3389,6 +3391,7 @@ struct weibull_min:
         return Static[dtype, *dims](
             flat._buffer,
             rebind[_LayoutOf[*dims]](row_major[*dims]()),
+            flat._ctx,
             flat.host_addressable,
         )
 
@@ -3599,7 +3602,7 @@ struct cauchy:
         loc: Scalar[dtype],
         scale: Scalar[dtype],
         mut rng: Generator,
-        ctx: Optional[DeviceContext] = None,
+        ctx: DeviceContext.Optional = DeviceContext.NoneValue,
     ) raises -> Static[dtype, *dims] where dtype.is_floating_point():
         """Random draws at the compile-time shape `dims`, from `rng`'s stream,
         by inverting the closed-form `ppf` over uniforms in `(0, 1)`. `scipy.stats.cauchy.rvs`.
@@ -3629,6 +3632,7 @@ struct cauchy:
         return Static[dtype, *dims](
             flat._buffer,
             rebind[_LayoutOf[*dims]](row_major[*dims]()),
+            flat._ctx,
             flat.host_addressable,
         )
 
@@ -3843,7 +3847,7 @@ struct laplace:
         loc: Scalar[dtype],
         scale: Scalar[dtype],
         mut rng: Generator,
-        ctx: Optional[DeviceContext] = None,
+        ctx: DeviceContext.Optional = DeviceContext.NoneValue,
     ) raises -> Static[dtype, *dims] where dtype.is_floating_point():
         """Random draws at the compile-time shape `dims`, from `rng`'s stream,
         by inverting the closed-form `ppf` over uniforms in `(0, 1)`. `scipy.stats.laplace.rvs`.
@@ -3873,6 +3877,7 @@ struct laplace:
         return Static[dtype, *dims](
             flat._buffer,
             rebind[_LayoutOf[*dims]](row_major[*dims]()),
+            flat._ctx,
             flat.host_addressable,
         )
 
@@ -4089,7 +4094,7 @@ struct rayleigh:
     ](
         scale: Scalar[dtype],
         mut rng: Generator,
-        ctx: Optional[DeviceContext] = None,
+        ctx: DeviceContext.Optional = DeviceContext.NoneValue,
     ) raises -> Static[dtype, *dims] where dtype.is_floating_point():
         """Random draws at the compile-time shape `dims`, from `rng`'s stream,
         by inverting the closed-form `ppf` over uniforms in `(0, 1)`. `scipy.stats.rayleigh.rvs`.
@@ -4118,6 +4123,7 @@ struct rayleigh:
         return Static[dtype, *dims](
             flat._buffer,
             rebind[_LayoutOf[*dims]](row_major[*dims]()),
+            flat._ctx,
             flat.host_addressable,
         )
 
@@ -4322,7 +4328,7 @@ struct logistic:
         loc: Scalar[dtype],
         scale: Scalar[dtype],
         mut rng: Generator,
-        ctx: Optional[DeviceContext] = None,
+        ctx: DeviceContext.Optional = DeviceContext.NoneValue,
     ) raises -> Static[dtype, *dims] where dtype.is_floating_point():
         """Random draws at the compile-time shape `dims`, from `rng`'s stream,
         by inverting the closed-form `ppf` over uniforms in `(0, 1)`. `scipy.stats.logistic.rvs`.
@@ -4352,6 +4358,7 @@ struct logistic:
         return Static[dtype, *dims](
             flat._buffer,
             rebind[_LayoutOf[*dims]](row_major[*dims]()),
+            flat._ctx,
             flat.host_addressable,
         )
 
@@ -4567,7 +4574,7 @@ struct pareto:
         b: Scalar[dtype],
         scale: Scalar[dtype],
         mut rng: Generator,
-        ctx: Optional[DeviceContext] = None,
+        ctx: DeviceContext.Optional = DeviceContext.NoneValue,
     ) raises -> Static[dtype, *dims] where dtype.is_floating_point():
         """Random draws at the compile-time shape `dims`, from `rng`'s stream,
         by inverting the closed-form `ppf` over uniforms in `(0, 1)`. `scipy.stats.pareto.rvs`.
@@ -4597,6 +4604,7 @@ struct pareto:
         return Static[dtype, *dims](
             flat._buffer,
             rebind[_LayoutOf[*dims]](row_major[*dims]()),
+            flat._ctx,
             flat.host_addressable,
         )
 
@@ -4816,7 +4824,7 @@ struct bernoulli:
     ](
         p: Float64,
         mut rng: Generator,
-        ctx: Optional[DeviceContext] = None,
+        ctx: DeviceContext.Optional = DeviceContext.NoneValue,
     ) raises -> Static[dtype, *dims]:
         """Random draws at the compile-time shape `dims`, from `rng`'s stream,
         by `Generator.binomial` with one trial. `scipy.stats.bernoulli.rvs`.
@@ -5032,7 +5040,7 @@ struct geom:
     ](
         p: Scalar[dtype],
         mut rng: Generator,
-        ctx: Optional[DeviceContext] = None,
+        ctx: DeviceContext.Optional = DeviceContext.NoneValue,
     ) raises -> Static[dtype, *dims] where dtype.is_floating_point():
         """Random draws at the compile-time shape `dims`, from `rng`'s stream,
         by inverting the closed-form `ppf` over uniforms in `(0, 1)`. `scipy.stats.geom.rvs`.
@@ -5061,6 +5069,7 @@ struct geom:
         return Static[dtype, *dims](
             flat._buffer,
             rebind[_LayoutOf[*dims]](row_major[*dims]()),
+            flat._ctx,
             flat.host_addressable,
         )
 
@@ -5268,7 +5277,7 @@ struct nbinom:
         n: Float64,
         p: Float64,
         mut rng: Generator,
-        ctx: Optional[DeviceContext] = None,
+        ctx: DeviceContext.Optional = DeviceContext.NoneValue,
     ) raises -> Static[dtype, *dims]:
         """Random draws at the compile-time shape `dims`, from `rng`'s stream,
         by `Generator.negative_binomial`, the gamma-Poisson mixture. `scipy.stats.nbinom.rvs`.
@@ -5542,7 +5551,7 @@ struct hypergeom:
         n: Int,
         N: Int,
         mut rng: Generator,
-        ctx: Optional[DeviceContext] = None,
+        ctx: DeviceContext.Optional = DeviceContext.NoneValue,
     ) raises -> Static[dtype, *dims]:
         """Random draws at the compile-time shape `dims`, from `rng`'s stream,
         by `Generator.hypergeometric`, the urn simulated. `scipy.stats.hypergeom.rvs`.

@@ -17,7 +17,7 @@ comptime f32 = DType.float32
 comptime n = 3000
 
 
-def _signal(ctx: DeviceContext) raises -> Static[f32, n]:
+def _signal(ctx: DeviceContext.Optional) raises -> Static[f32, n]:
     var values = List[Scalar[f32]](capacity=n)
     for i in range(n):
         var base = Float32((i * 7919) % 97) * 0.02
@@ -38,7 +38,7 @@ def _same(
 
 def test_find_peaks_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = find_peaks[gpu=True](_signal(gpu))
     assert_false(d.on_host())
     _same(d.to_host(), find_peaks(_signal(cpu)).to_host())
@@ -66,7 +66,7 @@ def test_find_peaks_on_the_device_matches_the_host() raises:
 
 def test_peak_prominences_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var peaks = find_peaks[gpu=True](_signal(gpu))
     var d = peak_prominences[gpu=True](_signal(gpu), peaks)
     assert_false(d.on_host())

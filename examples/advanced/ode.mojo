@@ -99,7 +99,7 @@ def main() raises:
     ctx.synchronize()
 
     # The same kernel on CPU, at native SIMD width.
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var cpu_in = Ensemble(host_y0.copy(), cpu)
     var cpu_out = Ensemble(cpu)
     map[step=trajectory_step](cpu_in, cpu_out)

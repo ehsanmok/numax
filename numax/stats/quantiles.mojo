@@ -66,8 +66,8 @@ from std.math import floor as _floor, ceil as _ceil
 from std.utils.numerics import nan as _nan
 
 from layout import Coord
-from layout.tile_layout import TensorLayout, row_major
-from max.algorithm.functional import elementwise
+from layout.layout import TensorLayout, row_major
+from numax.core._drive import elementwise
 
 from ..core._drive import _check_device, _notice
 from ..core.sorting import _sort_device, take

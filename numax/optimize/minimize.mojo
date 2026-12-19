@@ -177,14 +177,18 @@ def _infinity_norm(values: List[Float64], n: Int) -> Float64:
 def _slope_along[
     dtype: DType,
     n: Int,
-    f: def(Static[dtype, n], DeviceContext) raises thin -> Scalar[dtype],
-    jac: def(Static[dtype, n], DeviceContext) raises thin -> Static[dtype, n],
+    f: def(Static[dtype, n], DeviceContext.Unknown) raises thin -> Scalar[
+        dtype
+    ],
+    jac: def(Static[dtype, n], DeviceContext.Unknown) raises thin -> Static[
+        dtype, n
+    ],
 ](
     x: List[Float64],
     direction: List[Float64],
     alpha: Float64,
     mut value: Float64,
-    ctx: DeviceContext,
+    ctx: DeviceContext.Unknown,
 ) raises -> Float64:
     """`phi'(alpha)` for `phi(alpha) = f(x + alpha * direction)`, with
     `phi(alpha)` left in `value`. Two of the caller's evaluations, `f` and
@@ -204,15 +208,19 @@ def _slope_along[
 def _wolfe_step[
     dtype: DType,
     n: Int,
-    f: def(Static[dtype, n], DeviceContext) raises thin -> Scalar[dtype],
-    jac: def(Static[dtype, n], DeviceContext) raises thin -> Static[dtype, n],
+    f: def(Static[dtype, n], DeviceContext.Unknown) raises thin -> Scalar[
+        dtype
+    ],
+    jac: def(Static[dtype, n], DeviceContext.Unknown) raises thin -> Static[
+        dtype, n
+    ],
 ](
     x: List[Float64],
     direction: List[Float64],
     f_x: Float64,
     directional: Float64,
     first_guess: Float64,
-    ctx: DeviceContext,
+    ctx: DeviceContext.Unknown,
 ) raises -> Float64:
     """A step length satisfying the **strong Wolfe** conditions, or `0` if
     none was found. Nocedal & Wright algorithms 3.5 and 3.6, and the same
@@ -301,7 +309,7 @@ def _bfgs_update[
     s_host: List[Float64],
     y_host: List[Float64],
     sy: Float64,
-    ctx: DeviceContext,
+    ctx: DeviceContext.Unknown,
 ) raises -> Static[dtype, n, n] where dtype.is_floating_point():
     """One BFGS rank-two correction, on the device.
 
@@ -342,7 +350,7 @@ def _bfgs_update[
 
 def _no_jac[
     dtype: DType, n: Int
-](x: Static[dtype, n], ctx: DeviceContext) raises -> Static[dtype, n]:
+](x: Static[dtype, n], ctx: DeviceContext.Unknown) raises -> Static[dtype, n]:
     """The `jac` a caller who chose `"powell"` does not have to write; any
     other method raises here rather than silently differencing."""
     raise Error(
@@ -429,12 +437,14 @@ def _lbfgs_direction(
 def _line_value[
     dtype: DType,
     n: Int,
-    f: def(Static[dtype, n], DeviceContext) raises thin -> Scalar[dtype],
+    f: def(Static[dtype, n], DeviceContext.Unknown) raises thin -> Scalar[
+        dtype
+    ],
 ](
     x: List[Float64],
     direction: List[Float64],
     alpha: Float64,
-    ctx: DeviceContext,
+    ctx: DeviceContext.Unknown,
 ) raises -> Float64:
     var trial = List[Float64](length=n, fill=0.0)
     for i in range(n):
@@ -446,13 +456,15 @@ def _line_value[
 def _brent_line[
     dtype: DType,
     n: Int,
-    f: def(Static[dtype, n], DeviceContext) raises thin -> Scalar[dtype],
+    f: def(Static[dtype, n], DeviceContext.Unknown) raises thin -> Scalar[
+        dtype
+    ],
 ](
     x: List[Float64],
     direction: List[Float64],
     lo: Float64,
     hi: Float64,
-    ctx: DeviceContext,
+    ctx: DeviceContext.Unknown,
 ) raises -> Tuple[Float64, Float64]:
     """Brent's one-dimensional minimization of `alpha -> f(x + alpha d)`
     on `[lo, hi]`, golden section with parabolic steps (Numerical Recipes
@@ -555,14 +567,16 @@ def _feasible_interval(
 def _bracket_line[
     dtype: DType,
     n: Int,
-    f: def(Static[dtype, n], DeviceContext) raises thin -> Scalar[dtype],
+    f: def(Static[dtype, n], DeviceContext.Unknown) raises thin -> Scalar[
+        dtype
+    ],
 ](
     x: List[Float64],
     direction: List[Float64],
     f_x: Float64,
     lo_bound: Float64,
     hi_bound: Float64,
-    ctx: DeviceContext,
+    ctx: DeviceContext.Unknown,
 ) raises -> Tuple[Float64, Float64]:
     """A bracket `[a, c]` around the *nearest* minimum of `alpha -> f(x +
     alpha d)` from `alpha = 0`, by golden-ratio expansion outward
@@ -606,7 +620,9 @@ def _bracket_line[
 def _powell[
     dtype: DType,
     n_vars: Int,
-    f: def(Static[dtype, n_vars], DeviceContext) raises thin -> Scalar[dtype],
+    f: def(Static[dtype, n_vars], DeviceContext.Unknown) raises thin -> Scalar[
+        dtype
+    ],
 ](
     x0: Static[dtype, n_vars],
     tol: Float64,
@@ -719,21 +735,26 @@ def _powell[
 
 def minimize[
     T: TensorLike,
-    f: def(Static[T.dtype, dim[T, 0]], DeviceContext) raises thin -> Scalar[
-        T.dtype
+    dtype: DType,
+    n: Int,
+    //,
+    f: def(Static[dtype, n], DeviceContext.Unknown) raises thin -> Scalar[
+        dtype
     ],
-    jac: def(Static[T.dtype, dim[T, 0]], DeviceContext) raises thin -> Static[
-        T.dtype, dim[T, 0]
-    ] = _no_jac[T.dtype, dim[T, 0]],
+    jac: def(Static[dtype, n], DeviceContext.Unknown) raises thin -> Static[
+        dtype, n
+    ] = _no_jac[dtype, n],
     method: StaticString = "bfgs",
     gpu: Bool = False,
     memory: Int = 10,
 ](
     x0: T, tol: Optional[Float64] = None, max_iter: Optional[Int] = None
-) raises -> MinimizeResult[T.dtype, dim[T, 0]] where (
-    T.dtype.is_floating_point()
+) raises -> MinimizeResult[dtype, n] where (
+    dtype.is_floating_point()
+    and T.dtype == dtype
     and T.LayoutType.rank == 1
     and T.LayoutType.all_dims_known
+    and dim[T, 0] == n
 ):
     """Minimize `f` from `x0`. `scipy.optimize.minimize` over `Tensor`.
 
@@ -792,12 +813,13 @@ def minimize[
         If `method` is not one of the four, if a gradient method is chosen
         with the default `jac`, or if `f` or `jac` raises.
     """
-    comptime dtype = T.dtype
     comptime n_vars = dim[T, 0]
     var empty = List[Float64]()
-    var start = Static[dtype, n_vars](x0.to_host(), x0.context())
+    var start = Static[dtype, n](
+        rebind_var[List[Scalar[dtype]]](x0.to_host()), x0.context()
+    )
     comptime if method == "bfgs" or method == "cg" or method == "l-bfgs":
-        return _descend[dtype, n_vars, f, jac, method, gpu, memory](
+        return _descend[dtype, n, f, jac, method, gpu, memory](
             start,
             tol.value() if tol else 1e-8,
             max_iter.value() if max_iter else 200,
@@ -806,7 +828,7 @@ def minimize[
             False,
         )
     elif method == "powell":
-        return _powell[dtype, n_vars, f](
+        return _powell[dtype, n, f](
             start,
             tol.value() if tol else 1e-10,
             max_iter.value() if max_iter else 200,
@@ -829,12 +851,15 @@ def minimize[
     A: TensorLike,
     B: TensorLike,
     C: TensorLike,
-    f: def(Static[A.dtype, dim[A, 0]], DeviceContext) raises thin -> Scalar[
-        A.dtype
+    dtype: DType,
+    n: Int,
+    //,
+    f: def(Static[dtype, n], DeviceContext.Unknown) raises thin -> Scalar[
+        dtype
     ],
-    jac: def(Static[A.dtype, dim[A, 0]], DeviceContext) raises thin -> Static[
-        A.dtype, dim[A, 0]
-    ] = _no_jac[A.dtype, dim[A, 0]],
+    jac: def(Static[dtype, n], DeviceContext.Unknown) raises thin -> Static[
+        dtype, n
+    ] = _no_jac[dtype, n],
     method: StaticString = "l-bfgs",
     gpu: Bool = False,
     memory: Int = 10,
@@ -844,18 +869,20 @@ def minimize[
     upper: C,
     tol: Optional[Float64] = None,
     max_iter: Optional[Int] = None,
-) raises -> MinimizeResult[A.dtype, dim[A, 0]] where (
-    A.dtype.is_floating_point()
+) raises -> MinimizeResult[dtype, n] where (
+    dtype.is_floating_point()
+    and A.dtype == dtype
     and A.LayoutType.rank == 1
     and A.LayoutType.all_dims_known
-    and B.dtype == A.dtype
+    and dim[A, 0] == n
+    and B.dtype == dtype
     and B.LayoutType.rank == 1
     and B.LayoutType.all_dims_known
-    and dim[B, 0] == dim[A, 0]
-    and C.dtype == A.dtype
+    and dim[B, 0] == n
+    and C.dtype == dtype
     and C.LayoutType.rank == 1
     and C.LayoutType.all_dims_known
-    and dim[C, 0] == dim[A, 0]
+    and dim[C, 0] == n
 ):
     """Minimize `f` over the box `lower <= x <= upper`.
     `scipy.optimize.minimize(..., bounds=...)` over `Tensor`, by
@@ -896,13 +923,14 @@ def minimize[
         If `method` is not one of the four, if a gradient method is chosen
         with the default `jac`, or if `f` or `jac` raises.
     """
-    comptime dtype = A.dtype
     comptime n_vars = dim[A, 0]
     var lo = _to_list(lower)
     var hi = _to_list(upper)
-    var start = Static[dtype, n_vars](x0.to_host(), x0.context())
+    var start = Static[dtype, n](
+        rebind_var[List[Scalar[dtype]]](x0.to_host()), x0.context()
+    )
     comptime if method == "bfgs" or method == "cg" or method == "l-bfgs":
-        return _descend[dtype, n_vars, f, jac, method, gpu, memory](
+        return _descend[dtype, n, f, jac, method, gpu, memory](
             start,
             tol.value() if tol else 1e-8,
             max_iter.value() if max_iter else 200,
@@ -911,7 +939,7 @@ def minimize[
             True,
         )
     elif method == "powell":
-        return _powell[dtype, n_vars, f](
+        return _powell[dtype, n, f](
             start,
             tol.value() if tol else 1e-10,
             max_iter.value() if max_iter else 200,
@@ -929,11 +957,14 @@ def minimize[
 
 def minimize[
     T: TensorLike,
-    f: def(Static[T.dtype, dim[T, 0]], DeviceContext) raises thin -> Scalar[
-        T.dtype
+    dtype: DType,
+    n: Int,
+    //,
+    f: def(Static[dtype, n], DeviceContext.Unknown) raises thin -> Scalar[
+        dtype
     ],
-    jac: def(Static[T.dtype, dim[T, 0]], DeviceContext) raises thin -> Static[
-        T.dtype, dim[T, 0]
+    jac: def(Static[dtype, n], DeviceContext.Unknown) raises thin -> Static[
+        dtype, n
     ],
     method: StaticString = "slsqp",
 ](
@@ -942,10 +973,12 @@ def minimize[
     bounds: Optional[Bounds] = None,
     tol: Optional[Float64] = None,
     max_iter: Optional[Int] = None,
-) raises -> MinimizeResult[T.dtype, dim[T, 0]] where (
-    T.dtype.is_floating_point()
+) raises -> MinimizeResult[dtype, n] where (
+    dtype.is_floating_point()
+    and T.dtype == dtype
     and T.LayoutType.rank == 1
     and T.LayoutType.all_dims_known
+    and dim[T, 0] == n
 ):
     """Minimize `f` subject to linear constraints and bounds.
     `scipy.optimize.minimize(..., method="SLSQP", constraints=...,
@@ -987,8 +1020,6 @@ def minimize[
     comptime assert (
         method == "slsqp" or method == "SLSQP"
     ), "minimize: the constraint overloads take method='slsqp' only"
-    comptime dtype = T.dtype
-    comptime n = dim[T, 0]
     var ctx = x0.context()
     var run = _slsqp[
         dtype,
@@ -1015,31 +1046,36 @@ def minimize[
 
 def minimize[
     T: TensorLike,
-    f: def(Static[T.dtype, dim[T, 0]], DeviceContext) raises thin -> Scalar[
-        T.dtype
+    dtype: DType,
+    n: Int,
+    //,
+    f: def(Static[dtype, n], DeviceContext.Unknown) raises thin -> Scalar[
+        dtype
     ],
-    jac: def(Static[T.dtype, dim[T, 0]], DeviceContext) raises thin -> Static[
-        T.dtype, dim[T, 0]
+    jac: def(Static[dtype, n], DeviceContext.Unknown) raises thin -> Static[
+        dtype, n
     ],
     m: Int,
-    cf: def(Static[T.dtype, dim[T, 0]], DeviceContext) raises thin -> Static[
-        T.dtype, m
+    cf: def(Static[dtype, n], DeviceContext.Unknown) raises thin -> Static[
+        dtype, m
     ],
-    cj: def(Static[T.dtype, dim[T, 0]], DeviceContext) raises thin -> Static[
-        T.dtype, m, dim[T, 0]
+    cj: def(Static[dtype, n], DeviceContext.Unknown) raises thin -> Static[
+        dtype, m, n
     ],
     method: StaticString = "slsqp",
 ](
     x0: T,
-    constraints: NonlinearConstraint[T.dtype, dim[T, 0], m, cf, cj],
+    constraints: NonlinearConstraint[dtype, n, m, cf, cj],
     linear: List[LinearConstraint] = List[LinearConstraint](),
     bounds: Optional[Bounds] = None,
     tol: Optional[Float64] = None,
     max_iter: Optional[Int] = None,
-) raises -> MinimizeResult[T.dtype, dim[T, 0]] where (
-    T.dtype.is_floating_point()
+) raises -> MinimizeResult[dtype, n] where (
+    dtype.is_floating_point()
+    and T.dtype == dtype
     and T.LayoutType.rank == 1
     and T.LayoutType.all_dims_known
+    and dim[T, 0] == n
 ):
     """Minimize `f` subject to nonlinear constraints, and optionally
     linear ones and bounds. `scipy.optimize.minimize(..., method="SLSQP",
@@ -1081,8 +1117,6 @@ def minimize[
     comptime assert (
         method == "slsqp" or method == "SLSQP"
     ), "minimize: the constraint overloads take method='slsqp' only"
-    comptime dtype = T.dtype
-    comptime n = dim[T, 0]
     var ctx = x0.context()
     var run = _slsqp[dtype, n, m, f, jac, cf, cj](
         _to_list(x0),
@@ -1102,10 +1136,12 @@ def minimize[
 def _descend[
     dtype: DType,
     n_vars: Int,
-    f: def(Static[dtype, n_vars], DeviceContext) raises thin -> Scalar[dtype],
-    jac: def(Static[dtype, n_vars], DeviceContext) raises thin -> Static[
-        dtype, n_vars
+    f: def(Static[dtype, n_vars], DeviceContext.Unknown) raises thin -> Scalar[
+        dtype
     ],
+    jac: def(
+        Static[dtype, n_vars], DeviceContext.Unknown
+    ) raises thin -> Static[dtype, n_vars],
     method: StaticString,
     gpu: Bool,
     memory: Int,

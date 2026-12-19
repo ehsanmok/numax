@@ -18,7 +18,7 @@ from numax.stats import ks_2samp, mannwhitneyu, wilcoxon
 comptime f32 = DType.float32
 
 
-def _a[n: Int](ctx: DeviceContext) raises -> Static[f32, n]:
+def _a[n: Int](ctx: DeviceContext.Optional) raises -> Static[f32, n]:
     """Rounded to quarters, so ties are common."""
     var values = List[Scalar[f32]](capacity=n)
     for i in range(n):
@@ -26,7 +26,7 @@ def _a[n: Int](ctx: DeviceContext) raises -> Static[f32, n]:
     return Static[f32, n](values^, ctx)
 
 
-def _b[n: Int](ctx: DeviceContext) raises -> Static[f32, n]:
+def _b[n: Int](ctx: DeviceContext.Optional) raises -> Static[f32, n]:
     var values = List[Scalar[f32]](capacity=n)
     for i in range(n):
         values.append(
@@ -41,7 +41,7 @@ def _close(d: Float64, h: Float64) raises:
 
 def test_rank_tests_on_the_device_match_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     for alternative in [
         StaticString("two-sided"),
         StaticString("less"),

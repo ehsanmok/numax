@@ -59,7 +59,7 @@ def _dense_from_band(
 
 def test_solve_banded_matches_the_dense_solve() raises:
     """A 5x5 with one sub- and two superdiagonals, solved both ways."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     comptime l = 1
     comptime u = 2
     comptime n = 5
@@ -109,7 +109,7 @@ def test_solve_banded_matches_the_dense_solve() raises:
 def test_solve_banded_at_bandwidth_one_agrees_with_tridiagonal_solve() raises:
     """The seam. `tridiagonal_solve` is the existing primitive and this is
     a new spelling reaching the same answer, so they must agree."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     comptime n = 5
     var sub = [0.0, 1.0, 1.0, 1.0, 1.0]
     var diag = [4.0, 4.0, 4.0, 4.0, 4.0]
@@ -149,7 +149,7 @@ def test_solve_banded_at_bandwidth_one_agrees_with_tridiagonal_solve() raises:
 def test_solve_banded_pivots() raises:
     """A matrix whose first diagonal entry is zero. Without pivoting the
     elimination divides by it; with pivoting the answer is exact."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     comptime n = 3
     # [[0, 1, 0], [2, 1, 1], [0, 1, 3]] -- banded with l = u = 1.
     var entries = List[Scalar[dtype]](length=3 * n, fill=0)
@@ -175,7 +175,7 @@ def test_solve_banded_pivots() raises:
 
 
 def test_a_singular_band_raises() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var entries = List[Scalar[dtype]](length=9, fill=0)
     var ab = Static[dtype, 3, 3](entries^, ctx)
     var b = Static[dtype, 3]([1.0, 2.0, 3.0], ctx)
@@ -193,7 +193,7 @@ def test_a_singular_band_raises() raises:
 
 def test_solveh_banded_matches_solve_banded() raises:
     """The same symmetric positive definite matrix through both routes."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     comptime n = 5
     comptime u = 1
     # Second-difference operator: 4 on the diagonal, -1 off it.
@@ -224,7 +224,7 @@ def test_solveh_banded_matches_solve_banded() raises:
 def test_the_lower_and_upper_forms_agree() raises:
     """A symmetric matrix has nothing to distinguish its two triangles, so
     both spellings must give the same solution."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     comptime n = 4
     comptime u = 1
     var upper = List[Scalar[dtype]](length=(u + 1) * n, fill=0)
@@ -252,7 +252,7 @@ def test_the_lower_and_upper_forms_agree() raises:
 
 
 def test_cholesky_banded_then_cho_solve_banded_is_solveh_banded() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     comptime n = 4
     comptime u = 1
     var upper = List[Scalar[dtype]](length=(u + 1) * n, fill=0)
@@ -281,7 +281,7 @@ def test_cholesky_banded_then_cho_solve_banded_is_solveh_banded() raises:
 
 
 def test_an_indefinite_matrix_raises() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var entries = List[Scalar[dtype]](length=2 * 3, fill=0)
     for j in range(3):
         entries[1 * 3 + j] = -1.0
@@ -300,7 +300,7 @@ def test_an_indefinite_matrix_raises() raises:
 
 def test_solve_toeplitz_matches_the_dense_solve() raises:
     """Levinson against the materialized matrix through the dense solve."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     comptime n = 5
     var c = Static[dtype, n]([4.0, 1.0, 0.5, 0.25, 0.125], ctx)
     var r = Static[dtype, n]([4.0, 2.0, 1.0, 0.5, 0.25], ctx)
@@ -320,7 +320,7 @@ def test_solve_toeplitz_matches_the_dense_solve() raises:
 def test_solve_toeplitz_on_a_symmetric_system() raises:
     """The common case: an autocorrelation matrix, where every leading
     minor is nonsingular and Levinson is unconditionally safe."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     comptime n = 4
     var c = Static[dtype, n]([2.0, 0.5, 0.25, 0.1], ctx)
     var r = Static[dtype, n]([2.0, 0.5, 0.25, 0.1], ctx)
@@ -337,7 +337,7 @@ def test_solve_toeplitz_on_a_symmetric_system() raises:
 
 
 def test_a_zero_leading_entry_raises() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var c = Static[dtype, 3]([0.0, 1.0, 2.0], ctx)
     var r = Static[dtype, 3]([0.0, 1.0, 2.0], ctx)
     var b = Static[dtype, 3]([1.0, 2.0, 3.0], ctx)
@@ -356,7 +356,7 @@ def test_a_zero_leading_entry_raises() raises:
 def test_solve_circulant_matches_the_dense_solve() raises:
     """Three FFTs and a division against Gaussian elimination on the
     materialized circulant. The two share no code at all."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     comptime n = 4
     var c = Static[dtype, n]([4.0, 1.0, 2.0, 0.5], ctx)
     var b = Static[dtype, n]([1.0, 2.0, 3.0, 4.0], ctx)
@@ -375,7 +375,7 @@ def test_solve_circulant_at_a_non_power_of_two_matches_scipy() raises:
     """`scipy.linalg.solve_circulant([4, 1, .5, -.25, .75, 2], [1, 2, 3, -1,
     .5, 4])`: `n = 6` takes `numax.fft`'s Bluestein path, which is the
     length this routine could not accept before."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     comptime n = 6
     var c = Static[dtype, n]([4.0, 1.0, 0.5, -0.25, 0.75, 2.0], ctx)
     var b = Static[dtype, n]([1.0, 2.0, 3.0, -1.0, 0.5, 4.0], ctx)
@@ -394,7 +394,7 @@ def test_solve_circulant_at_a_non_power_of_two_matches_scipy() raises:
 
 def test_solve_circulant_residual_is_zero() raises:
     """Multiply the answer back through the circulant it solved."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     comptime n = 8
     var values = [3.0, 0.5, -1.0, 0.25, 2.0, 0.125, -0.5, 1.0]
     var c_entries = List[Scalar[dtype]](capacity=n)
@@ -419,7 +419,7 @@ def test_solve_circulant_residual_is_zero() raises:
 def test_a_singular_circulant_raises() raises:
     """A constant first column makes every eigenvalue but the first zero,
     so `fft(c)` has zeros and the matrix is singular."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var c = Static[dtype, 4]([1.0, 1.0, 1.0, 1.0], ctx)
     var b = Static[dtype, 4]([1.0, 2.0, 3.0, 4.0], ctx)
     var raised = False

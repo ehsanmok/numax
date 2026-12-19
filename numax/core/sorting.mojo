@@ -60,6 +60,7 @@ rank-2 form works row-wise like `torch.topk(a, k, dim=-1)`. Flattening it
 would be numax discarding a capability MAX already has.
 """
 
+from max.gpu.host import DeviceContext
 from std.builtin.sort import sort as _std_sort
 from std.utils.numerics import nan as _nan
 
@@ -71,11 +72,11 @@ from nn.gather_scatter import (
 from nn.topk import top_k as _max_top_k
 from std.collections import Array
 
-from algorithm.rowwise_types import RowCoord
+from .rowwise import RowCoord
 from layout import Coord, TileTensor, coord_to_index_list
-from max.algorithm.functional import elementwise
+from ._drive import elementwise
 from std.utils import IndexList
-from layout.tile_layout import TensorLayout, row_major
+from layout.layout import TensorLayout, row_major
 from layout.tile_tensor import DefaultEngine
 from .tensorlike import TensorLike, dim, is_row_major
 from ._drive import (
@@ -634,17 +635,17 @@ def _take_device[
     )
     if result.size() == 0:
         return result^
-    _nn_gather[axis=axis, target="gpu"](
+    _nn_gather[axis=axis](
         result.tile(),
         TileTensor(
-            a.tile().ptr.unsafe_origin_cast[ImmutAnyOrigin](),
+            a.tile().ptr.unsafe_origin_cast[ImmAnyOrigin](),
             row_major(_dyn_shape_from[rank](in_extents)),
         ),
         TileTensor(
-            indices.tile().ptr.unsafe_origin_cast[ImmutAnyOrigin](),
+            indices.tile().ptr.unsafe_origin_cast[ImmAnyOrigin](),
             row_major(Coord(count)),
         ),
-        context=ctx,
+        context=rebind_var[DeviceContext[]](ctx),
     )
     ctx.synchronize()
     return result^
@@ -728,11 +729,11 @@ def take[
     var values = a.to_host()
     var out = List[Scalar[dtype]](length=total, fill=0)
     var ctx = a.context()
-    _nn_gather[axis=axis, target="cpu"](
+    _nn_gather[axis=axis](
         TileTensor(out, row_major(_dyn_shape_from[rank](out_extents))),
         TileTensor(values, row_major(_dyn_shape_from[rank](in_extents))),
         TileTensor(index_values, row_major(Coord(count))),
-        context=ctx,
+        context=DeviceContext.cpu(),
     )
     return Dynamic[dtype, rank](
         row_major(_dyn_shape_from[rank](out_extents)), out^, ctx
@@ -898,7 +899,7 @@ def take_along_axis[
         TileTensor(index_values, row_major(_dyn_shape_from[rank](out_extents))),
         axis,
         TileTensor(out, row_major(_dyn_shape_from[rank](out_extents))),
-        ctx,
+        DeviceContext.cpu(),
     )
     return Dynamic[dtype, rank](
         row_major(_dyn_shape_from[rank](out_extents)), out^, ctx
@@ -1574,7 +1575,7 @@ def _pack_device[
     if count == 0:
         return result^
     var ov = _flat_unchecked(offsets)
-    var src = source.tile().ptr.unsafe_origin_cast[ImmutAnyOrigin]()
+    var src = source.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
     var rv = _flat_out(result)
 
     @always_inline
@@ -2305,12 +2306,12 @@ def _select_broadcast_device[
     )
     if total == 0:
         return result^
-    var cp = condition.tile().ptr.unsafe_origin_cast[ImmutAnyOrigin]()
-    var xp = x.tile().ptr.unsafe_origin_cast[ImmutAnyOrigin]()
+    var cp = condition.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
+    var xp = x.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
     var yp = (
         y.tile()
         .ptr.unsafe_bitcast[Scalar[B.dtype]]()
-        .unsafe_origin_cast[ImmutAnyOrigin]()
+        .unsafe_origin_cast[ImmAnyOrigin]()
     )
     var dst = _flat_out(result)
 
@@ -2542,13 +2543,26 @@ def _top_k_into[
     var source = a.tile()
     var out_vals = values.tile()
     var out_idxs = indices.tile()
-    _max_top_k[
-        DefaultEngine[element_width=1],
-        largest=largest,
-        target="gpu" if gpu else "cpu",
-    ](
-        source, k, axis, out_vals, out_idxs, sorted, ctx
-    )
+    comptime if gpu:
+        _max_top_k[DefaultEngine[element_width=1], largest=largest](
+            source,
+            k,
+            axis,
+            out_vals,
+            out_idxs,
+            sorted,
+            rebind_var[DeviceContext[]](ctx),
+        )
+    else:
+        _max_top_k[DefaultEngine[element_width=1], largest=largest](
+            source,
+            k,
+            axis,
+            out_vals,
+            out_idxs,
+            sorted,
+            rebind_var[DeviceContext.CPU](ctx),
+        )
     ctx.synchronize()
 
 

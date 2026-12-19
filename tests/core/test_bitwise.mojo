@@ -28,8 +28,8 @@ from numax.core.ops import (
 comptime i32 = DType.int32
 
 
-def _cpu() raises -> DeviceContext:
-    return DeviceContext(api="cpu")
+def _cpu() raises -> DeviceContext.CPU:
+    return DeviceContext.cpu()
 
 
 def test_bitwise_and_or_xor_match_numpy() raises:

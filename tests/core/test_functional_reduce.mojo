@@ -6,7 +6,7 @@ end rather than in isolation here.
 """
 
 from layout import Coord, TileTensor
-from layout.tile_layout import row_major
+from layout.layout import row_major
 from std.testing import TestSuite, assert_almost_equal
 
 from numax.core.functional import (

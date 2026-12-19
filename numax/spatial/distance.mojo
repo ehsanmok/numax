@@ -20,8 +20,8 @@ the point. **Extend.**
 """
 
 from layout import Coord, coord_to_index_list
-from layout.tile_layout import row_major
-from max.algorithm.functional import elementwise
+from layout.layout import row_major
+from numax.core._drive import elementwise
 
 from ..core._drive import _check_device, _notice
 from ..core.tensorlike import TensorLike
@@ -72,8 +72,8 @@ def _metric_code(metric: StaticString) raises -> Int:
 def _pair_distance[
     dtype: DType
 ](
-    a: Pointer[Scalar[dtype], ImmutAnyOrigin],
-    b: Pointer[Scalar[dtype], ImmutAnyOrigin],
+    a: Pointer[Scalar[dtype], ImmAnyOrigin],
+    b: Pointer[Scalar[dtype], ImmAnyOrigin],
     k: Int,
     code: Int,
     p: Scalar[dtype],
@@ -134,8 +134,8 @@ def _cdist[
     var mb = xb.dim[0]()
     var k = xa.dim[1]()
     var out = Dynamic[dtype, 2](row_major(_dyn_shape[2](ma, mb)), ctx)
-    var ap = xa.tile().ptr.unsafe_origin_cast[ImmutAnyOrigin]()
-    var bp = xb.tile().ptr.unsafe_origin_cast[ImmutAnyOrigin]()
+    var ap = xa.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
+    var bp = xb.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
     var op = out.tile()
     var pp = Scalar[dtype](p)
 
@@ -223,7 +223,7 @@ def _pdist[
     var out = Dynamic[dtype, 1](row_major(_dyn_shape[1](max(count, 0))), ctx)
     if count <= 0:
         return out^
-    var xp = x.tile().ptr.unsafe_origin_cast[ImmutAnyOrigin]()
+    var xp = x.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
     var op = out.tile()
     var pp = Scalar[dtype](p)
 

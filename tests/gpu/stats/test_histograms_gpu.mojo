@@ -13,7 +13,7 @@ comptime f32 = DType.float32
 comptime n = 4000
 
 
-def _samples(ctx: DeviceContext, salt: Int) raises -> Static[f32, n]:
+def _samples(ctx: DeviceContext.Optional, salt: Int) raises -> Static[f32, n]:
     var values = List[Scalar[f32]](capacity=n)
     for i in range(n):
         var u = Float32(((i + salt) * 7919) % 1009) / 1009.0
@@ -29,7 +29,7 @@ def _close(got: List[Scalar[f32]], want: List[Scalar[f32]]) raises:
 
 def test_the_one_dimensional_histograms_on_the_device() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = histogram[bins=17, gpu=True](_samples(gpu, 0))
     var h = histogram[bins=17](_samples(cpu, 0))
     _close(d.counts.to_host(), h.counts.to_host())
@@ -59,7 +59,7 @@ def test_the_one_dimensional_histograms_on_the_device() raises:
 
 def test_the_multi_dimensional_histograms_on_the_device() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = histogram2d[xbins=6, ybins=5, gpu=True](
         _samples(gpu, 0), _samples(gpu, 11)
     )
@@ -77,7 +77,7 @@ def test_the_multi_dimensional_histograms_on_the_device() raises:
 
 def test_bincount_and_digitize_on_the_device() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var ints = List[Scalar[DType.int32]](capacity=n)
     for i in range(n):
         ints.append(Int32((i * 13) % 37))

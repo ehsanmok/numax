@@ -16,7 +16,7 @@ comptime n = 32
 
 
 def _sym(
-    ctx: DeviceContext, shift: Float32, seed: Float32
+    ctx: DeviceContext.Optional, shift: Float32, seed: Float32
 ) raises -> Static[f32, n, n]:
     """`M + M^T + shift I` for a fixed `M`: symmetric, and positive
     definite once `shift` is large enough."""
@@ -33,7 +33,7 @@ def _sym(
 
 def test_generalized_eigh_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var da = _sym(gpu, 0.0, 1.37)
     var db = _sym(gpu, Float32(2 * n), 0.53)
     var d = eigh[gpu=True](da, db)

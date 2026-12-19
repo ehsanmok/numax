@@ -31,7 +31,7 @@ comptime dtype = DType.float32
 
 
 def main() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     print("--- creation ---")
     var z = zeros[dtype, 2, 3](ctx)
     print("zeros[2, 3]:", z.num_elements, "elements, all", z[0])

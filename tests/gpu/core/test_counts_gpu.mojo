@@ -14,7 +14,9 @@ comptime f32 = DType.float32
 comptime n = 5000
 
 
-def _data(ctx: DeviceContext, zero_every: Int) raises -> Static[f32, n]:
+def _data(
+    ctx: DeviceContext.Optional, zero_every: Int
+) raises -> Static[f32, n]:
     var values = List[Scalar[f32]](capacity=n)
     for i in range(n):
         values.append(
@@ -25,7 +27,7 @@ def _data(ctx: DeviceContext, zero_every: Int) raises -> Static[f32, n]:
 
 def test_count_nonzero_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     for every in [3, 97, n + 1]:
         assert_equal(
             count_nonzero[gpu=True](_data(gpu, every)),
@@ -49,7 +51,7 @@ def test_nan_counts_and_negative_zero_does_not() raises:
 
 def test_all_and_any_of_a_device_mask() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var a = _data(gpu, 3)
     var b = _data(gpu, 5)
     var mask = greater[gpu=True](a, b)

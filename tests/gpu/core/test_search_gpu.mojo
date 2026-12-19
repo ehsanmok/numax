@@ -18,17 +18,17 @@ from numax.core.sorting import searchsorted, unique
 comptime f32 = DType.float32
 
 
-def _haystack(ctx: DeviceContext) raises -> Static[f32, 9]:
+def _haystack(ctx: DeviceContext.Optional) raises -> Static[f32, 9]:
     return Static[f32, 9]([-3.0, -1.0, 0.0, 0.0, 0.0, 2.5, 4.0, 4.0, 9.0], ctx)
 
 
-def _needles(ctx: DeviceContext) raises -> Static[f32, 8]:
+def _needles(ctx: DeviceContext.Optional) raises -> Static[f32, 8]:
     return Static[f32, 8]([-5.0, -3.0, 0.0, 1.0, 4.0, 8.9, 9.0, 10.0], ctx)
 
 
 def test_searchsorted_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = searchsorted[gpu=True](_haystack(gpu), _needles(gpu))
     assert_false(d.on_host())
     var got = d.to_host()
@@ -43,7 +43,9 @@ def test_searchsorted_on_the_device_matches_the_host() raises:
         assert_equal(dr[i], hr[i])
 
 
-def _sample(ctx: DeviceContext, with_nan: Bool) raises -> Static[f32, 300]:
+def _sample(
+    ctx: DeviceContext.Optional, with_nan: Bool
+) raises -> Static[f32, 300]:
     var values = List[Scalar[f32]](capacity=300)
     for i in range(300):
         if with_nan and i % 97 == 5:
@@ -55,7 +57,7 @@ def _sample(ctx: DeviceContext, with_nan: Bool) raises -> Static[f32, 300]:
 
 def test_unique_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = unique[gpu=True](_sample(gpu, False))
     assert_false(d.on_host())
     var got = d.to_host()

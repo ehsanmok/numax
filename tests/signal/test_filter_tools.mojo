@@ -46,7 +46,7 @@ def test_notch_and_peak_match_scipy() raises:
 
 
 def test_bilinear_matches_scipy() raises:
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var b = Static[f64, 2]([1.0, 0.5], cpu)
     var a = Static[f64, 3]([1.0, 2.0, 3.0], cpu)
     var tf = bilinear(b, a, 10.0)
@@ -105,7 +105,7 @@ def test_group_delay_matches_scipy() raises:
 
 
 def test_lfiltic_matches_scipy() raises:
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var tf = butter[f64, 4](0.3)
     var y = Static[f64, 3]([0.5, -0.25, 1.0], cpu)
     _close(
@@ -134,13 +134,13 @@ def _x() raises -> Static[f64, 40]:
     var values = List[Scalar[f64]](capacity=40)
     for i in range(40):
         values.append(sin(0.3 * Float64(i)) + 0.1 * Float64(i))
-    return Static[f64, 40](values^, DeviceContext(api="cpu"))
+    return Static[f64, 40](values^, DeviceContext.cpu())
 
 
 def test_lfilter_with_zi_matches_scipy_and_chains() raises:
     # scipy: signal.lfilter(b, a, x, zi=[0.5, -0.2, 0.1, 0.3])
     var tf = butter[f64, 4](0.3)
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var zi = Static[f64, 4]([0.5, -0.2, 0.1, 0.3], cpu)
     var r = lfilter(tf.b, tf.a, _x(), zi)
     _close(

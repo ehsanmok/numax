@@ -37,7 +37,7 @@ part of CI, which has no GPU runners. Run with `pixi run bench-gpu`.
 """
 
 from layout import TileTensor
-from layout.tile_layout import row_major
+from layout.layout import row_major
 from max.gpu.host import DeviceContext
 from std.sys.info import simd_width_of
 from std.time import perf_counter_ns
@@ -57,7 +57,7 @@ def gaussian_step[w: Int](x: SIMD[dtype, w]) -> SIMD[dtype, w]:
     return gaussian(Plain[dtype, w](x)).v
 
 
-def bench_at_size[n: Int](mut ctx: DeviceContext) raises -> Bool:
+def bench_at_size[n: Int](mut ctx: DeviceContext[]) raises -> Bool:
     """Times CPU vs GPU at one size `n`, prints one row, and returns whether
     the two paths' outputs agreed (for the sanity check `main` runs on the
     largest size).

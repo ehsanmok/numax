@@ -203,7 +203,7 @@ def bench_filters[n: Int](ctx: DeviceContext) raises where n > 0 and n >= 256:
 
 
 def main() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     print("dtype =", dtype, " target = cpu")
 
     print()

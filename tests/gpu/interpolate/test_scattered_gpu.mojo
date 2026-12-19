@@ -16,7 +16,7 @@ comptime n = 120
 comptime m = 64
 
 
-def _sites(ctx: DeviceContext) raises -> Static[f32, n, 2]:
+def _sites(ctx: DeviceContext.Optional) raises -> Static[f32, n, 2]:
     var values = List[Scalar[f32]](capacity=2 * n)
     for i in range(n):
         values.append(0.5 + 0.5 * sin(Float32(i) * 1.37))
@@ -24,7 +24,7 @@ def _sites(ctx: DeviceContext) raises -> Static[f32, n, 2]:
     return Static[f32, n, 2](values^, ctx)
 
 
-def _values(ctx: DeviceContext) raises -> Static[f32, n]:
+def _values(ctx: DeviceContext.Optional) raises -> Static[f32, n]:
     var values = List[Scalar[f32]](capacity=n)
     for i in range(n):
         var a = 0.5 + 0.5 * sin(Float32(i) * 1.37)
@@ -33,7 +33,7 @@ def _values(ctx: DeviceContext) raises -> Static[f32, n]:
     return Static[f32, n](values^, ctx)
 
 
-def _queries(ctx: DeviceContext) raises -> Static[f32, m, 2]:
+def _queries(ctx: DeviceContext.Optional) raises -> Static[f32, m, 2]:
     var values = List[Scalar[f32]](capacity=2 * m)
     for i in range(m):
         values.append(0.2 + 0.6 * Float32(i % 8) / 7.0)
@@ -43,7 +43,7 @@ def _queries(ctx: DeviceContext) raises -> Static[f32, m, 2]:
 
 def test_scattered_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = RBFInterpolator[f32, gpu=True](_sites(gpu), _values(gpu))
     var h = RBFInterpolator[f32](_sites(cpu), _values(cpu))
     var dv = d(_queries(gpu))

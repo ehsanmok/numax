@@ -15,7 +15,7 @@ from numax import Static, softmax
 comptime f32 = DType.float32
 
 
-def _grid(ctx: DeviceContext) raises -> Static[f32, 6, 33]:
+def _grid(ctx: DeviceContext.Optional) raises -> Static[f32, 6, 33]:
     var values = List[Scalar[f32]](capacity=6 * 33)
     for i in range(6 * 33):
         values.append(Float32((i * 13) % 29) * 0.25 - 3.0)
@@ -24,7 +24,7 @@ def _grid(ctx: DeviceContext) raises -> Static[f32, 6, 33]:
 
 def test_softmax_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = softmax[gpu=True](_grid(gpu))
     assert_false(d.on_host())
     var got = d.to_host()

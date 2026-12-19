@@ -21,7 +21,7 @@ from numax.ndimage import (
 comptime f32 = DType.float32
 
 
-def _img(ctx: DeviceContext) raises -> Static[f32, 64, 64]:
+def _img(ctx: DeviceContext.Optional) raises -> Static[f32, 64, 64]:
     var values = List[Scalar[f32]](capacity=64 * 64)
     for i in range(64 * 64):
         var v = sin(Float32(i) * 12.9898) * 43758.5453
@@ -32,7 +32,7 @@ def _img(ctx: DeviceContext) raises -> Static[f32, 64, 64]:
     return Static[f32, 64, 64](values^, ctx)
 
 
-def _vol(ctx: DeviceContext) raises -> Static[f32, 12, 13, 11]:
+def _vol(ctx: DeviceContext.Optional) raises -> Static[f32, 12, 13, 11]:
     var values = List[Scalar[f32]](capacity=12 * 13 * 11)
     for i in range(12 * 13 * 11):
         values.append(
@@ -44,7 +44,7 @@ def _vol(ctx: DeviceContext) raises -> Static[f32, 12, 13, 11]:
 
 def test_morphology_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     for connectivity in range(1, 3):
         var d = label[gpu=True](_img(gpu), connectivity)
         var h = label(_img(cpu), connectivity)

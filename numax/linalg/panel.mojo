@@ -9,7 +9,7 @@ callers. `linalg.matmul` does the cubic work between panel steps.
 
 Written in MAX's idiom rather than numax's so they stay upstreamable:
 `TileTensor` in and out, `target: StaticString = "cpu"`,
-`ctx: Optional[DeviceContext]`, and a LAPACK-style `info` tensor instead of
+`ctx: DeviceContext.Optional`, and a LAPACK-style `info` tensor instead of
 a raised error, because a kernel cannot raise. The caller reads `info` once
 at the end of the factorization and raises there -- checking it per block
 step would put a device synchronization inside the loop.
@@ -59,12 +59,13 @@ pass, not the single block, was most of an LU: a 16-column
 
 from std.memory import stack_allocation
 from layout import Coord, TileTensor, coord_to_index_list
-from layout.tile_layout import TensorLayout, row_major
-from linalg.matmul import matmul as _max_matmul
+from layout.layout import TensorLayout, row_major
+from numax.core._drive import _max_matmul
 from layout.tile_tensor import DefaultEngine
 
 from ..core.tensorlike import TensorLike, TensorView, dim, is_row_major
-from max.algorithm.functional import elementwise, parallelize
+from max.algorithm.functional import parallelize
+from numax.core._drive import elementwise
 from max.gpu import AddressSpace, barrier
 from max.gpu.host import DeviceContext
 from max.gpu import block_dim, thread_idx
@@ -498,7 +499,7 @@ def getrf2[
     """
     if nb <= base or nb < _MIN_SPLIT:
         comptime if gpu:
-            ctx.enqueue_function[
+            rebind_var[DeviceContext[]](ctx).enqueue_function[
                 getrf_panel[
                     dtype,
                     ALayout=ALayout,
@@ -554,15 +555,13 @@ def getrf2[
             product.ptr_at_offset(Coord(0, 0)), row_major(Coord(rows, cols))
         )
 
-        @__parameter
         @always_inline
-        @__copy_capture(a, r0)
         def subtract[
             _dtype: DType,
             width: SIMDLength,
             *,
             alignment: Int = align_of[SIMD[_dtype, width]](),
-        ](idx: Coord, value: SIMD[_dtype, width]) capturing -> None:
+        ](idx: Coord, value: SIMD[_dtype, width]) {var a, var r0} -> None:
             var at = Coord(r0 + Int(idx[0]), r0 + Int(idx[1]))
             if _vector_aligned[_dtype, width](
                 Int(a.ptr), Int(a.layout.stride[0]().value()), at
@@ -577,9 +576,9 @@ def getrf2[
                     - rebind[SIMD[dtype, width]](value),
                 )
 
-        _max_matmul[
-            elementwise_lambda_fn=subtract, target="gpu" if gpu else "cpu"
-        ](out, l21, u12, ctx)
+        _max_matmul[target="gpu" if gpu else "cpu"](
+            out, l21, u12, subtract, ctx
+        )
 
     getrf2[ALayout=ALayout, PLayout=PLayout, ILayout=ILayout, gpu=gpu](
         a, pivots, info, left, right, product, k + half, nb - half, n, base, ctx

@@ -56,7 +56,7 @@ not absorbed on purpose. A half-shape is worse than the absence.
 from std.math import sqrt
 
 from layout import Coord, coord_to_index_list
-from max.algorithm.functional import elementwise
+from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
 
 from .common import _mut_view, _mut_view_as
@@ -349,7 +349,7 @@ def companion[
 
 def hilbert[
     n: Int, dtype: DType = DType.float64, gpu: Bool = False
-](ctx: Optional[DeviceContext] = None) raises -> Static[
+](ctx: DeviceContext.Optional = DeviceContext.NoneValue) raises -> Static[
     dtype, n, n
 ] where dtype.is_floating_point():
     """The `n x n` Hilbert matrix, `out[i, j] = 1 / (i + j + 1)`.
@@ -386,7 +386,9 @@ def hilbert[
     Raises:
         If the output allocation or the `elementwise` launch fails.
     """
-    var device = ctx.value() if ctx else DeviceContext(api="cpu")
+    var device = rebind_var[DeviceContext.Unknown](
+        ctx.value()
+    ) if ctx else rebind_var[DeviceContext.Unknown](DeviceContext.cpu())
     var out = Static[dtype, n, n]._uninitialized(device)
     var ov = out.tile()
 
@@ -578,9 +580,9 @@ def pascal[
     dtype: DType = DType.float64,
     kind: StaticString = "symmetric",
     gpu: Bool = False,
-](ctx: Optional[DeviceContext] = None) raises -> Static[dtype, n, n] where (
-    n >= 1
-):
+](ctx: DeviceContext.Optional = DeviceContext.NoneValue) raises -> Static[
+    dtype, n, n
+] where (n >= 1):
     """The `n x n` Pascal matrix. `scipy.linalg.pascal(n, kind)`.
 
     `"symmetric"` (the default) has `out[i, j] = C(i + j, i)`, `"lower"`
@@ -592,7 +594,9 @@ def pascal[
     56` for the triangular ones -- and below `2^24` at float32.
     SciPy's `exact=True` integer form is not offered at this tier.
     """
-    var device = ctx.value() if ctx else DeviceContext(api="cpu")
+    var device = rebind_var[DeviceContext.Unknown](
+        ctx.value()
+    ) if ctx else rebind_var[DeviceContext.Unknown](DeviceContext.cpu())
     var out = Static[dtype, n, n]._uninitialized(device)
     var ov = out.tile()
 
@@ -621,9 +625,9 @@ def invpascal[
     dtype: DType = DType.float64,
     kind: StaticString = "symmetric",
     gpu: Bool = False,
-](ctx: Optional[DeviceContext] = None) raises -> Static[dtype, n, n] where (
-    n >= 1
-):
+](ctx: DeviceContext.Optional = DeviceContext.NoneValue) raises -> Static[
+    dtype, n, n
+] where (n >= 1):
     """The inverse of the `n x n` Pascal matrix of the same `kind`, in
     closed form rather than by inverting. `scipy.linalg.invpascal(n, kind)`.
 
@@ -634,7 +638,9 @@ def invpascal[
     out. Exact while the sums stay below `2^53`, the same range as
     `pascal`.
     """
-    var device = ctx.value() if ctx else DeviceContext(api="cpu")
+    var device = rebind_var[DeviceContext.Unknown](
+        ctx.value()
+    ) if ctx else rebind_var[DeviceContext.Unknown](DeviceContext.cpu())
     var out = Static[dtype, n, n]._uninitialized(device)
     var ov = out.tile()
 
@@ -671,9 +677,9 @@ def invpascal[
 
 def hadamard[
     n: Int, dtype: DType = DType.float64, gpu: Bool = False
-](ctx: Optional[DeviceContext] = None) raises -> Static[dtype, n, n] where (
-    n >= 1
-):
+](ctx: DeviceContext.Optional = DeviceContext.NoneValue) raises -> Static[
+    dtype, n, n
+] where (n >= 1):
     """The `n x n` Sylvester Hadamard matrix, `n` a power of two.
     `scipy.linalg.hadamard(n)`.
 
@@ -683,7 +689,9 @@ def hadamard[
     compile-time error.
     """
     comptime assert (n & (n - 1)) == 0, "hadamard: n must be a power of two"
-    var device = ctx.value() if ctx else DeviceContext(api="cpu")
+    var device = rebind_var[DeviceContext.Unknown](
+        ctx.value()
+    ) if ctx else rebind_var[DeviceContext.Unknown](DeviceContext.cpu())
     var out = Static[dtype, n, n]._uninitialized(device)
     var ov = out.tile()
 
@@ -703,7 +711,7 @@ def hadamard[
 
 def helmert[
     n: Int, dtype: DType = DType.float64, full: Bool = False, gpu: Bool = False
-](ctx: Optional[DeviceContext] = None) raises -> Static[
+](ctx: DeviceContext.Optional = DeviceContext.NoneValue) raises -> Static[
     dtype, n - 1 + (1 if full else 0), n
 ] where (dtype.is_floating_point() and n >= 2):
     """The Helmert matrix of order `n`: `n - 1` orthonormal rows, each
@@ -717,7 +725,9 @@ def helmert[
     running means, which is what the matrix is for in the analysis of
     variance.
     """
-    var device = ctx.value() if ctx else DeviceContext(api="cpu")
+    var device = rebind_var[DeviceContext.Unknown](
+        ctx.value()
+    ) if ctx else rebind_var[DeviceContext.Unknown](DeviceContext.cpu())
     comptime rows = n - 1 + (1 if full else 0)
     var out = Static[dtype, rows, n]._uninitialized(device)
     var ov = out.tile()

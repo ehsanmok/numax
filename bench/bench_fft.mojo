@@ -195,7 +195,7 @@ def bench_fft2[
 
 
 def main() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     print("dtype =", dtype, " target = cpu  fused stages =", _FUSED_STAGES)
 
     print()

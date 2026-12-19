@@ -29,7 +29,7 @@ Nothing to add to what the plain reductions already do. The mask is
 
 from std.utils.numerics import inf as _inf
 
-from layout.tile_layout import TensorLayout
+from layout.layout import TensorLayout
 
 from ..core.tensorlike import TensorLike, dim, is_row_major
 from ..core.tensor import copy, Tensor, full_like

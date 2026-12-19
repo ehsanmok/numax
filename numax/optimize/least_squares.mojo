@@ -122,7 +122,7 @@ def _damped_step[
     jacobian: List[Float64],
     residual: List[Float64],
     damping: Float64,
-    ctx: DeviceContext,
+    ctx: DeviceContext.Unknown,
 ) raises -> List[Float64] where (
     dtype.is_floating_point()
     and n_resid + n_params >= n_params
@@ -194,7 +194,7 @@ def _damped_step_device[
     j: Static[dtype, m, p],
     r: Static[dtype, m],
     damping: Float64,
-    ctx: DeviceContext,
+    ctx: DeviceContext.Unknown,
 ) raises -> List[Float64] where (
     dtype.is_floating_point() and m + p >= p and p >= 1
 ):
@@ -217,25 +217,30 @@ def _damped_step_device[
 
 def least_squares[
     T: TensorLike,
+    dtype: DType,
+    n_params: Int,
+    //,
     n_resid: Int,
     residuals: def(
-        Static[T.dtype, dim[T, 0]], DeviceContext
-    ) raises thin -> Static[T.dtype, n_resid],
+        Static[dtype, n_params], DeviceContext.Unknown
+    ) raises thin -> Static[dtype, n_resid],
     jacobian: def(
-        Static[T.dtype, dim[T, 0]], DeviceContext
-    ) raises thin -> Static[T.dtype, n_resid, dim[T, 0]],
+        Static[dtype, n_params], DeviceContext.Unknown
+    ) raises thin -> Static[dtype, n_resid, n_params],
     gpu: Bool = False,
     block: Int = 16,
 ](x0: T, tol: Float64 = 1e-10, max_iter: Int = 100) raises -> FitResult[
-    T.dtype, dim[T, 0]
+    dtype, n_params
 ] where (
     (
-        T.dtype.is_floating_point()
-        and n_resid >= dim[T, 0]
-        and dim[T, 0] >= 1
+        dtype.is_floating_point()
+        and T.dtype == dtype
+        and dim[T, 0] == n_params
+        and n_resid >= n_params
+        and n_params >= 1
         # `_damped_step` restates this for `lstsq`; the solver does not carry a
         # caller's clause into a callee's own parameter list.
-        and n_resid + dim[T, 0] >= dim[T, 0]
+        and n_resid + n_params >= n_params
     )
     and T.LayoutType.rank == 1
     and T.LayoutType.all_dims_known
@@ -289,8 +294,6 @@ def least_squares[
         If `residuals`, `jacobian`, or the device-side least-squares solve
         raises.
     """
-    comptime dtype = T.dtype
-    comptime n_params = dim[T, 0]
     var ctx = x0.context()
     var start = x0.to_host()
     var current = List[Float64](capacity=n_params)
@@ -430,10 +433,10 @@ def _curve_fit_device[
     n_points: Int,
     n_params: Int,
     model: def(
-        Static[dtype, n_points], Static[dtype, n_params], DeviceContext
+        Static[dtype, n_points], Static[dtype, n_params], DeviceContext.Unknown
     ) raises thin -> Static[dtype, n_points],
     model_jacobian: def(
-        Static[dtype, n_points], Static[dtype, n_params], DeviceContext
+        Static[dtype, n_points], Static[dtype, n_params], DeviceContext.Unknown
     ) raises thin -> Static[dtype, n_points, n_params],
     block: Int,
 ](
@@ -442,7 +445,7 @@ def _curve_fit_device[
     var current: List[Float64],
     tol: Float64,
     max_iter: Int,
-    ctx: DeviceContext,
+    ctx: DeviceContext.Unknown,
 ) raises -> FitResult[dtype, n_params] where (
     dtype.is_floating_point()
     and n_params >= 1
@@ -505,30 +508,37 @@ def curve_fit[
     A: TensorLike,
     B: TensorLike,
     C: TensorLike,
+    dtype: DType,
+    n_points: Int,
+    n_params: Int,
+    //,
     model: def(
-        Static[A.dtype, dim[A, 0]], Static[A.dtype, dim[C, 0]], DeviceContext
-    ) raises thin -> Static[A.dtype, dim[A, 0]],
+        Static[dtype, n_points], Static[dtype, n_params], DeviceContext.Unknown
+    ) raises thin -> Static[dtype, n_points],
     model_jacobian: def(
-        Static[A.dtype, dim[A, 0]], Static[A.dtype, dim[C, 0]], DeviceContext
-    ) raises thin -> Static[A.dtype, dim[A, 0], dim[C, 0]],
+        Static[dtype, n_points], Static[dtype, n_params], DeviceContext.Unknown
+    ) raises thin -> Static[dtype, n_points, n_params],
     gpu: Bool = False,
     block: Int = 16,
 ](
     xdata: A, ydata: B, p0: C, tol: Float64 = 1e-10, max_iter: Int = 100
-) raises -> FitResult[A.dtype, dim[C, 0]] where (
+) raises -> FitResult[dtype, n_params] where (
     (
-        A.dtype.is_floating_point()
-        and dim[A, 0] >= dim[C, 0]
-        and dim[C, 0] >= 1
-        and dim[A, 0] + dim[C, 0] >= dim[C, 0]
+        dtype.is_floating_point()
+        and A.dtype == dtype
+        and dim[A, 0] == n_points
+        and dim[C, 0] == n_params
+        and n_points >= n_params
+        and n_params >= 1
+        and n_points + n_params >= n_params
     )
     and A.LayoutType.rank == 1
     and A.LayoutType.all_dims_known
-    and B.dtype == A.dtype
+    and B.dtype == dtype
     and B.LayoutType.rank == 1
     and B.LayoutType.all_dims_known
-    and dim[B, 0] == dim[A, 0]
-    and C.dtype == A.dtype
+    and dim[B, 0] == n_points
+    and C.dtype == dtype
     and C.LayoutType.rank == 1
     and C.LayoutType.all_dims_known
 ):
@@ -577,9 +587,6 @@ def curve_fit[
         If `model`, `model_jacobian`, or the device-side least-squares
         solve raises.
     """
-    comptime dtype = A.dtype
-    comptime n_points = dim[A, 0]
-    comptime n_params = dim[C, 0]
     var ctx = p0.context()
     var start = p0.to_host()
     comptime if gpu:
@@ -590,7 +597,9 @@ def curve_fit[
             return _curve_fit_device[
                 dtype, n_points, n_params, model, model_jacobian, block
             ](
-                _same_order(xdata, Static[dtype, n_points]._static_layout()),
+                rebind_var[Static[dtype, n_points]](
+                    _same_order(xdata, Static[dtype, n_points]._static_layout())
+                ),
                 _same_order(
                     _canonical[n_points, dtype=dtype](ydata),
                     Static[dtype, n_points]._static_layout(),

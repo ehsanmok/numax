@@ -28,8 +28,8 @@ functions. **Extend.**
 """
 
 from layout import Coord, coord_to_index_list
-from layout.tile_layout import row_major
-from max.algorithm.functional import elementwise
+from layout.layout import row_major
+from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
 from std.math import exp as _exp, log as _log, sqrt as _sqrt
 

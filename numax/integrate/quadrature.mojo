@@ -27,10 +27,10 @@ Rank 1 only. A higher-rank `axis=` form is the `outer`/`length`/`inner`
 split `numax.stats` uses and is a follow-up rather than a decision.
 """
 
-from algorithm.rowwise_types import RowCoord
+from numax.core.rowwise import RowCoord
 from layout import Coord, coord_to_index_list
-from layout.tile_layout import TensorLayout, row_major
-from max.algorithm.functional import elementwise
+from layout.layout import TensorLayout, row_major
+from numax.core._drive import elementwise
 
 from ..core.tensorlike import TensorLike, TensorView, dim, is_row_major
 from ..core.tensor import Dynamic, Static, Tensor, _dyn_shape, _scan_device
@@ -167,11 +167,11 @@ def _sampled_device[
     var terms = Dynamic[dtype, 1]._uninitialized(
         ctx, row_major(_dyn_shape[1](count))
     )
-    var yp = y.tile().ptr.unsafe_origin_cast[ImmutAnyOrigin]()
+    var yp = y.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
     var xp = (
         x.tile()
         .ptr.unsafe_bitcast[Scalar[dtype]]()
-        .unsafe_origin_cast[ImmutAnyOrigin]()
+        .unsafe_origin_cast[ImmAnyOrigin]()
     )
     var tp = terms.tile()
 
@@ -245,11 +245,11 @@ def _cumulative_device[
     comptime if has_x:
         _require_contiguous(x)
     var terms = Static[dtype, m]._uninitialized(ctx)
-    var yp = y.tile().ptr.unsafe_origin_cast[ImmutAnyOrigin]()
+    var yp = y.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
     var xp = (
         x.tile()
         .ptr.unsafe_bitcast[Scalar[dtype]]()
-        .unsafe_origin_cast[ImmutAnyOrigin]()
+        .unsafe_origin_cast[ImmAnyOrigin]()
     )
     var tp = terms.tile()
 
@@ -315,11 +315,11 @@ def _cumulative_simpson[
                 "integrate: x has ", x.size(), " points for ", count, " samples"
             )
     var terms = Static[dtype, m]._uninitialized(ctx)
-    var yp = y.tile().ptr.unsafe_origin_cast[ImmutAnyOrigin]()
+    var yp = y.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
     var xp = (
         x.tile()
         .ptr.unsafe_bitcast[Scalar[dtype]]()
-        .unsafe_origin_cast[ImmutAnyOrigin]()
+        .unsafe_origin_cast[ImmAnyOrigin]()
     )
     var tp = terms.tile()
 
@@ -564,7 +564,7 @@ def romb[
             on_device = True
             _require_contiguous(y)
             var sums = Static[dtype, 64]._uninitialized(ctx)
-            var yp = y.tile().ptr.unsafe_origin_cast[ImmutAnyOrigin]()
+            var yp = y.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
             var sp = sums.tile()
             var top = k
 

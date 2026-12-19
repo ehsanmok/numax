@@ -27,7 +27,7 @@ nothing here delegates.
 """
 
 from layout import Coord
-from layout.tile_layout import TensorLayout, row_major
+from layout.layout import TensorLayout, row_major
 
 from ..core.tensorlike import TensorLike, TensorView, dim, is_row_major
 from ..core.tensor import (
@@ -638,6 +638,7 @@ def tensorsolve[
     return Dynamic[A.dtype, rank_x](
         x._buffer.copy(),
         row_major(_dyn_shape_from[rank_x](extents)),
+        x._ctx,
         x.on_host(),
     )
 
@@ -708,6 +709,7 @@ def tensorinv[
     return Dynamic[T.dtype, rank](
         inv._buffer.copy(),
         row_major(_dyn_shape_from[rank](extents)),
+        inv._ctx,
         inv.on_host(),
     )
 

@@ -12,7 +12,7 @@ from numax.integrate import simpson, trapezoid
 comptime f32 = DType.float32
 
 
-def _y[m: Int](ctx: DeviceContext) raises -> Static[f32, m]:
+def _y[m: Int](ctx: DeviceContext.Optional) raises -> Static[f32, m]:
     var values = List[Scalar[f32]](capacity=m)
     for i in range(m):
         var t = Float32(i) / Float32(m - 1)
@@ -20,7 +20,7 @@ def _y[m: Int](ctx: DeviceContext) raises -> Static[f32, m]:
     return Static[f32, m](values^, ctx)
 
 
-def _x[m: Int](ctx: DeviceContext) raises -> Static[f32, m]:
+def _x[m: Int](ctx: DeviceContext.Optional) raises -> Static[f32, m]:
     var values = List[Scalar[f32]](capacity=m)
     for i in range(m):
         var t = Float32(i) / Float32(m - 1)
@@ -30,7 +30,7 @@ def _x[m: Int](ctx: DeviceContext) raises -> Static[f32, m]:
 
 def _check[m: Int]() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var dx = Scalar[f32](0.01)
     assert_almost_equal(
         trapezoid[gpu=True](_y[m](gpu), dx),

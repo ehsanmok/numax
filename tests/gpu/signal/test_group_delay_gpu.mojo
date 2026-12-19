@@ -14,7 +14,7 @@ comptime f32 = DType.float32
 
 def test_group_delay_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var dtf = butter[f32, 4](0.3, ctx=gpu)
     var htf = butter[f32, 4](0.3, ctx=cpu)
     var d = group_delay[worN=128, gpu=True](dtf.b, dtf.a)

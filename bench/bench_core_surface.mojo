@@ -52,7 +52,7 @@ CPU only. Run with `pixi run bench-core-surface`.
 """
 
 from layout import TileTensor
-from layout.tile_layout import row_major
+from layout.layout import row_major
 from max.gpu.host import DeviceContext
 from std.benchmark import keep, run
 from std.math import exp as _std_exp
@@ -257,7 +257,7 @@ def bench_abstraction[n: Int](ctx: DeviceContext) raises where n > 0:
 
 
 def main() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     print(
         "dtype =",
         dtype,

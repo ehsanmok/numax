@@ -8,7 +8,7 @@ value.
 
 from layout import Coord, TileTensor
 from max.gpu.host import DeviceContext
-from layout.tile_layout import row_major
+from layout.layout import row_major
 from std.math import exp
 from std.sys.info import simd_width_of
 from std.testing import TestSuite, assert_almost_equal, assert_true
@@ -273,7 +273,7 @@ def test_map_threaded_matches_the_serial_walk() raises:
     map_threaded[width=width, step=gaussian_step](
         TileTensor(xs, layout),
         TileTensor(threaded, layout),
-        DeviceContext(api="cpu"),
+        DeviceContext.cpu(),
     )
     for i in range(m):
         assert_almost_equal(serial[i], threaded[i])
@@ -294,7 +294,7 @@ def test_map_threaded_coalesces_a_rank_three_tensor() raises:
     map_threaded[width=width, step=gaussian_step](
         TileTensor(xs, layout),
         TileTensor(threaded, layout),
-        DeviceContext(api="cpu"),
+        DeviceContext.cpu(),
     )
     for i in range(m):
         assert_almost_equal(serial[i], threaded[i])

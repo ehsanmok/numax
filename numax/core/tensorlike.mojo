@@ -58,7 +58,7 @@ over device memory.
 """
 
 from layout import TileTensor
-from layout.tile_layout import TensorLayout
+from layout.layout import TensorLayout
 from layout.tile_tensor import DefaultEngine
 from max.gpu.host import DeviceContext
 from std.sys import has_accelerator
@@ -113,7 +113,7 @@ trait TensorLike:
         """
         ...
 
-    def context(self) raises -> DeviceContext:
+    def context(self) raises -> DeviceContext.Unknown:
         """The device the storage lives on.
 
         Returns:
@@ -308,7 +308,7 @@ struct TensorView[
 
     var _tile: Self.TileType
     """The borrowed storage."""
-    var _ctx: DeviceContext
+    var _ctx: DeviceContext.Unknown
     """The device the tile lives on."""
     var host_addressable: Bool
     """`ctx.api() == "cpu"`, recorded once, as `Tensor` records it."""
@@ -318,7 +318,7 @@ struct TensorView[
     ](
         out self: Self.Over[src],
         tile: TileTensor[Self.dtype, Self.LayoutType, src],
-        ctx: Optional[DeviceContext] = None,
+        ctx: DeviceContext.Optional = DeviceContext.NoneValue,
     ) raises:
         """Borrow `tile`, on `ctx` or the host when none is given.
 
@@ -340,8 +340,10 @@ struct TensorView[
         Raises:
             Raises if building the default CPU `DeviceContext` fails.
         """
-        self._tile = tile.as_immut()
-        self._ctx = ctx.value() if ctx else DeviceContext(api="cpu")
+        self._tile = tile.as_imm()
+        self._ctx = rebind_var[DeviceContext.Unknown](
+            ctx.value()
+        ) if ctx else rebind_var[DeviceContext.Unknown](DeviceContext.cpu())
         self.host_addressable = self._ctx.api() == "cpu"
 
     def tile(
@@ -364,7 +366,7 @@ struct TensorView[
             layout=self._tile.layout,
         )
 
-    def context(self) raises -> DeviceContext:
+    def context(self) raises -> DeviceContext.Unknown:
         """The device the storage lives on.
 
         Returns:

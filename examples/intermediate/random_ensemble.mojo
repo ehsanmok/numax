@@ -62,7 +62,7 @@ def sample_mean(xs: List[Scalar[dtype]]) -> Float64:
 
 def main() raises:
     # --- CPU: numax.stats draws the initial conditions ---
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var rng = Generator(seed=Int(rng_seed))
     var y0_cpu = rng.uniform[dtype, n](-2, 2, ctx=cpu)
 

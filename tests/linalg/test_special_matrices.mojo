@@ -53,7 +53,7 @@ comptime P = Plain[DType.float64, 1]
 
 
 def test_toeplitz_two_argument_form() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var c = Static[dtype, 3]([1.0, 2.0, 3.0], ctx)
     var r = Static[dtype, 4]([9.0, 4.0, 5.0, 6.0], ctx)
     var got = toeplitz(c, r).to_host()
@@ -78,7 +78,7 @@ def test_toeplitz_two_argument_form() raises:
 
 
 def test_toeplitz_symmetric_form() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var c = Static[dtype, 3]([1.0, 2.0, 3.0], ctx)
     var got = toeplitz(c).to_host()
     var want = [1.0, 2.0, 3.0, 2.0, 1.0, 2.0, 3.0, 2.0, 1.0]
@@ -87,7 +87,7 @@ def test_toeplitz_symmetric_form() raises:
 
 
 def test_the_symmetric_form_equals_the_two_argument_one() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var c = Static[dtype, 3]([1.0, 2.0, 3.0], ctx)
     var one_arg = toeplitz(c).to_host()
     var c2 = Static[dtype, 3]([1.0, 2.0, 3.0], ctx)
@@ -101,7 +101,7 @@ def test_the_symmetric_form_equals_the_two_argument_one() raises:
 
 
 def test_hankel_is_constant_along_antidiagonals() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var c = Static[dtype, 3]([1.0, 2.0, 3.0], ctx)
     var r = Static[dtype, 3]([3.0, 4.0, 5.0], ctx)
     var got = toeplitz(c, r).to_host()
@@ -119,7 +119,7 @@ def test_hankel_is_constant_along_antidiagonals() raises:
 
 
 def test_circulant_rotates_each_column() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var c = Static[dtype, 3]([1.0, 2.0, 3.0], ctx)
     var got = circulant(c).to_host()
     var want = [1.0, 3.0, 2.0, 2.0, 1.0, 3.0, 3.0, 2.0, 1.0]
@@ -131,7 +131,7 @@ def test_a_symmetric_circulant_is_its_own_toeplitz() raises:
     """When `c` reads the same forwards and backwards after the first
     entry, the circulant and the symmetric Toeplitz coincide -- an
     independent check on both index rules at once."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var c = Static[dtype, 4]([1.0, 5.0, 9.0, 5.0], ctx)
     var circ = circulant(c).to_host()
     var c2 = Static[dtype, 4]([1.0, 5.0, 9.0, 5.0], ctx)
@@ -146,7 +146,7 @@ def test_a_symmetric_circulant_is_its_own_toeplitz() raises:
 def test_companion_eigenvalues_are_the_polynomial_roots() raises:
     """The independent check that matters: `x^3 - 6x^2 + 11x - 6` has roots
     1, 2 and 3, so the companion matrix's eigenvalues must be those."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = Static[dtype, 4]([1.0, -6.0, 11.0, -6.0], ctx)
     var c = companion(a)
 
@@ -169,7 +169,7 @@ def test_companion_eigenvalues_are_the_polynomial_roots() raises:
 
 
 def test_companion_has_the_documented_shape() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = Static[dtype, 4]([2.0, -4.0, 6.0, -8.0], ctx)
     var got = companion(a).to_host()
     # First row is -a[1:]/a[0]; ones on the first subdiagonal.
@@ -182,7 +182,7 @@ def test_companion_has_the_documented_shape() raises:
 
 
 def test_hilbert_entries() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var got = hilbert[3, dtype](ctx).to_host()
     for i in range(3):
         for j in range(3):
@@ -191,7 +191,7 @@ def test_hilbert_entries() raises:
 
 
 def test_hilbert_is_symmetric() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var got = hilbert[5, dtype](ctx).to_host()
     for i in range(5):
         for j in range(5):
@@ -204,7 +204,7 @@ def test_hilbert_is_symmetric() raises:
 
 
 def test_block_diag_places_the_blocks_and_zeros_the_rest() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = Static[dtype, 1, 2]([1.0, 2.0], ctx)
     var b = Static[dtype, 2, 1]([3.0, 4.0], ctx)
     var got = block_diag(a, b).to_host()
@@ -218,7 +218,7 @@ def test_block_diag_places_the_blocks_and_zeros_the_rest() raises:
 
 
 def test_khatri_rao_is_kron_column_by_column() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = Static[dtype, 2, 2]([1.0, 2.0, 3.0, 4.0], ctx)
     var b = Static[dtype, 2, 2]([5.0, 6.0, 7.0, 8.0], ctx)
     var got = khatri_rao(a, b).to_host()
@@ -240,7 +240,7 @@ def test_khatri_rao_is_kron_column_by_column() raises:
 def test_convolution_matrix_times_a_vector_is_a_convolution() raises:
     """The claim the name makes: `C @ v == convolve(a, v)`. Checked against
     `numax.signal.convolve`, which shares no code with this."""
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = Static[dtype, 3]([1.0, -2.0, 3.0], ctx)
     var c = convolution_matrix[n=4](a)
     var v = Static[dtype, 4]([2.0, 0.0, -1.0, 5.0], ctx)
@@ -268,7 +268,7 @@ def main() raises:
 
 
 def _vector[n: Int](values: List[Float64]) raises -> Static[dtype, n]:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var entries = List[Scalar[dtype]](capacity=n)
     for i in range(n):
         entries.append(Scalar[dtype](values[i]))

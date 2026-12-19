@@ -21,9 +21,7 @@ def _near(got: Float64, want: Float64) raises:
 def _fisher(
     t: List[Float64], alternative: StaticString, odds: Float64, p: Float64
 ) raises:
-    var table = Static[f64, 2, 2](
-        [t[0], t[1], t[2], t[3]], DeviceContext(api="cpu")
-    )
+    var table = Static[f64, 2, 2]([t[0], t[1], t[2], t[3]], DeviceContext.cpu())
     var r = fisher_exact(table, alternative)
     _near(r.statistic, odds)
     _near(r.pvalue, p)
@@ -93,7 +91,7 @@ def test_binomtest_matches_scipy() raises:
 
 
 def test_chi2_contingency_matches_scipy() raises:
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var two = chi2_contingency(Static[f64, 2, 2]([10.0, 20.0, 30.0, 25.0], cpu))
     _near(two.statistic, 2.706155303030302)
     _near(two.pvalue, 0.0999616438735348)

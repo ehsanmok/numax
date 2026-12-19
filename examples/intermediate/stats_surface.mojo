@@ -50,7 +50,9 @@ comptime P = Plain[dtype]
 comptime n = 256
 
 
-def sample(ctx: DeviceContext, shift: Float64) raises -> Static[dtype, n]:
+def sample(
+    ctx: DeviceContext.Optional, shift: Float64
+) raises -> Static[dtype, n]:
     """A deterministic sample on roughly `[-3, 3)`, offset by `shift`. A
     hash rather than an RNG so the printed numbers are stable across runs
     and machines -- `numax.stats.random` is what a real program reaches
@@ -65,7 +67,7 @@ def sample(ctx: DeviceContext, shift: Float64) raises -> Static[dtype, n]:
 
 
 def main() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
 
     print("A distribution over a whole tensor")
     print("----------------------------------")

@@ -183,7 +183,7 @@ def main() raises:
 
     print("\nscipy.linalg")
     print("------------")
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
 
     # solve_banded((l, u), ab, b), in SciPy's diagonal-ordered storage.
     comptime n = 5

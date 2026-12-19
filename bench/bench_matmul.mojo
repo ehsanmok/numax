@@ -19,7 +19,7 @@ no amount of speed makes up for when that is what you need. Run with
 """
 
 from layout import TileTensor
-from layout.tile_layout import row_major
+from layout.layout import row_major
 from linalg.matmul import matmul as max_matmul
 from std.collections import Array
 from std.sys.info import simd_width_of

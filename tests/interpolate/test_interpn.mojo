@@ -17,8 +17,8 @@ from numax.interpolate import interpn
 comptime f64 = DType.float64
 
 
-def _cpu() raises -> DeviceContext:
-    return DeviceContext(api="cpu")
+def _cpu() raises -> DeviceContext.CPU:
+    return DeviceContext.cpu()
 
 
 def _axes() raises -> Static[f64, 9]:

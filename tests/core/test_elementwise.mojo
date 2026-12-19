@@ -124,7 +124,7 @@ comptime dtype = DType.float64
 
 
 def _t[n: Int](values: List[Float64]) raises -> Static[dtype, n]:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var elements = List[Scalar[dtype]](capacity=n)
     for i in range(n):
         elements.append(Scalar[dtype](values[i]))
@@ -258,7 +258,7 @@ def test_clip_confines_to_the_interval() raises:
 
 
 def test_elementwise_preserves_rank() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = Static[dtype, 2, 3](ctx)
     var result = exp(a)
     assert_equal(result.num_elements, 6)
@@ -298,7 +298,7 @@ def test_gradient_scales_with_spacing() raises:
 def _m2[
     rows: Int, cols: Int
 ](values: List[Float64]) raises -> Static[dtype, rows, cols]:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var elements = List[Scalar[dtype]](capacity=rows * cols)
     for i in range(rows * cols):
         elements.append(Scalar[dtype](values[i]))
@@ -489,7 +489,7 @@ def test_clip_diff_and_gradient_match_their_scalar_walks() raises:
 
 
 def test_a_dynamic_input_matches_the_static_result() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var values = List[Scalar[dtype]](capacity=6)
     for i in range(6):
         values.append(Scalar[dtype](i) * 0.75 - 2.0)
@@ -515,7 +515,7 @@ def test_the_threaded_path_agrees_with_the_serial_one() raises:
     """
     comptime n = 100003
     assert_true(n > _THREADED_FROM, "n must cross the threading threshold")
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var values = List[Scalar[dtype]](capacity=n)
     for i in range(n):
         values.append(Scalar[dtype](i % 977) * 0.01 - 4.0)

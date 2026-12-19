@@ -24,8 +24,8 @@ from numax.ndimage import (
 comptime f64 = DType.float64
 
 
-def _cpu() raises -> DeviceContext:
-    return DeviceContext(api="cpu")
+def _cpu() raises -> DeviceContext.CPU:
+    return DeviceContext.cpu()
 
 
 def _img() raises -> Static[f64, 6, 7]:

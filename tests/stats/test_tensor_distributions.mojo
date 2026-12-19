@@ -22,7 +22,7 @@ comptime P = Plain[dtype, 1]
 
 
 def _ramp[n: Int](lo: Float64, hi: Float64) raises -> Static[dtype, n]:
-    return linspace[n](lo, hi, ctx=DeviceContext(api="cpu"))
+    return linspace[n](lo, hi, ctx=DeviceContext.cpu())
 
 
 def test_norm_cdf_over_a_tensor_is_the_scalar_kernel_per_element() raises:
@@ -126,7 +126,7 @@ def test_a_run_time_shaped_tensor_goes_through_the_same_driver() raises:
     # A broadcast result is a `Dynamic`, whose extent is not in the type; the
     # driver flattens it over its buffer pointer, so it takes the same route
     # a `Static` takes rather than a second one.
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = zeros[dtype, 2, 3](ctx)
     var row = zeros[dtype, 3](ctx)
     for i in range(6):

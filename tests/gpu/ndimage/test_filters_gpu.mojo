@@ -20,21 +20,21 @@ from numax.ndimage import (
 comptime f32 = DType.float32
 
 
-def _img(ctx: DeviceContext) raises -> Static[f32, 40, 33]:
+def _img(ctx: DeviceContext.Optional) raises -> Static[f32, 40, 33]:
     var values = List[Scalar[f32]](capacity=40 * 33)
     for i in range(40 * 33):
         values.append(sin(Float32(i) * 0.37) + 0.3 * cos(Float32(i) * 1.9))
     return Static[f32, 40, 33](values^, ctx)
 
 
-def _vol(ctx: DeviceContext) raises -> Static[f32, 12, 10, 9]:
+def _vol(ctx: DeviceContext.Optional) raises -> Static[f32, 12, 10, 9]:
     var values = List[Scalar[f32]](capacity=12 * 10 * 9)
     for i in range(12 * 10 * 9):
         values.append(sin(Float32(i) * 0.11))
     return Static[f32, 12, 10, 9](values^, ctx)
 
 
-def _w(ctx: DeviceContext) raises -> Static[f32, 3, 4]:
+def _w(ctx: DeviceContext.Optional) raises -> Static[f32, 3, 4]:
     return Static[f32, 3, 4](
         [0.1, 0.2, -0.3, 0.05, 1.0, -0.5, 0.25, 0.3, 0.0, 0.7, -0.2, 0.15], ctx
     )
@@ -47,7 +47,7 @@ def _close(got: List[Scalar[f32]], want: List[Scalar[f32]]) raises:
 
 def test_filters_on_the_device_match_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var modes: List[StaticString] = [
         "reflect",
         "mirror",

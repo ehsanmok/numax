@@ -32,7 +32,7 @@ def _a() raises -> Static[f64, 4, 4]:
             2.0,
             6.0,
         ],
-        DeviceContext(api="cpu"),
+        DeviceContext.cpu(),
     )
 
 

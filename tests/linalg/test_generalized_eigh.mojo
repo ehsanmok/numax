@@ -32,7 +32,7 @@ def _a() raises -> Static[f64, 4, 4]:
             -1.0,
             2.0,
         ],
-        DeviceContext(api="cpu"),
+        DeviceContext.cpu(),
     )
 
 
@@ -56,7 +56,7 @@ def _b() raises -> Static[f64, 4, 4]:
             0.4,
             1.2,
         ],
-        DeviceContext(api="cpu"),
+        DeviceContext.cpu(),
     )
 
 
@@ -94,7 +94,7 @@ def test_residual_and_b_orthonormality() raises:
 def test_identity_b_is_the_standard_problem() raises:
     var plain = eigh(_a()).values.to_host()
     var pencil = eigh(
-        _a(), eye[4, f64](ctx=DeviceContext(api="cpu"))
+        _a(), eye[4, f64](ctx=DeviceContext.cpu())
     ).values.to_host()
     for i in range(4):
         assert_almost_equal(pencil[i], plain[i], atol=1e-14)

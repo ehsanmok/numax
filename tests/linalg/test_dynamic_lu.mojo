@@ -13,7 +13,7 @@ from std.testing import (
 
 from numax.core.tensor import Dynamic, Static, asarray
 from numax.core.tensor import _dyn_shape
-from layout.tile_layout import row_major
+from layout.layout import row_major
 from numax.linalg import det, lu_factor, slogdet, solve
 
 comptime dtype = DType.float64

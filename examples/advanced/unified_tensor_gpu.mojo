@@ -2,7 +2,7 @@
 
 `numax.core.tensor.Tensor` owns a MAX `DeviceBuffer`, so which device a tensor
 lives on is decided by the `DeviceContext` handed to the factory function
-and by nothing else. `DeviceContext(api="cpu")` puts it in host memory,
+and by nothing else. `DeviceContext.cpu()` puts it in host memory,
 `DeviceContext()` puts it on the accelerator; the type, the shape
 parameters, the factory names, and the `TileTensor` view MAX kernels see
 are identical either way.
@@ -65,7 +65,7 @@ def gaussian_step[w: Int](x: SIMD[dtype, w]) -> SIMD[dtype, w]:
 
 def main() raises:
     # ---- CPU: host context, host walk ----
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     print("cpu context api:", cpu.api())
 
     var cpu_xs = linspace[n, dtype](-2.0, 2.0, ctx=cpu)

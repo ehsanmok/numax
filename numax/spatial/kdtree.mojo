@@ -28,8 +28,8 @@ from std.builtin.sort import sort as _std_sort
 from std.collections import Array
 
 from layout import Coord, coord_to_index_list
-from layout.tile_layout import row_major
-from max.algorithm.functional import elementwise
+from layout.layout import row_major
+from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
 
 from ..core.tensorlike import TensorLike

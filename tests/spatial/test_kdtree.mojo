@@ -21,8 +21,8 @@ comptime n = 500
 comptime q = 40
 
 
-def _cpu() raises -> DeviceContext:
-    return DeviceContext(api="cpu")
+def _cpu() raises -> DeviceContext.CPU:
+    return DeviceContext.cpu()
 
 
 def _data() raises -> Static[f64, n, 3]:

@@ -77,7 +77,7 @@ comptime P = Plain[DType.float64, 1]
 
 
 def test_zeros_has_the_requested_shape_and_content() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var z = zeros[dtype, 2, 3](ctx)
     assert_equal(z.num_elements, 6)
     for i in range(6):
@@ -85,7 +85,7 @@ def test_zeros_has_the_requested_shape_and_content() raises:
 
 
 def test_ones_is_filled_with_one() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var o = ones[dtype, 4](ctx)
     assert_equal(o.num_elements, 4)
     for i in range(4):
@@ -93,14 +93,14 @@ def test_ones_is_filled_with_one() raises:
 
 
 def test_full_is_filled_with_the_given_value() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var f = full[dtype, 3](7, ctx=ctx)
     for i in range(3):
         assert_equal(f[i], Scalar[dtype](7))
 
 
 def test_empty_is_zero_initialized_for_memory_safety() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     # numax's `empty` documents zero-init rather than true uninitialized
     # memory -- checked directly rather than merely asserted in the
     # docstring.
@@ -110,7 +110,7 @@ def test_empty_is_zero_initialized_for_memory_safety() raises:
 
 
 def test_eye_is_the_identity_matrix() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var m = eye[3, dtype](ctx)
     var v = m.tile()
     for r in range(3):
@@ -120,7 +120,7 @@ def test_eye_is_the_identity_matrix() raises:
 
 
 def test_linspace_matches_numpy_endpoints_and_spacing() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var ls = linspace[5, dtype](0, 1, ctx=ctx)
     var expected = [0.0, 0.25, 0.5, 0.75, 1.0]
     for i in range(5):
@@ -128,13 +128,13 @@ def test_linspace_matches_numpy_endpoints_and_spacing() raises:
 
 
 def test_linspace_of_one_point_returns_start() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var ls = linspace[1, dtype](3, 9, ctx=ctx)
     assert_equal(ls[0], Scalar[dtype](3))
 
 
 def test_logspace_matches_base_to_the_linspace_power() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var lg = logspace[3, dtype](0, 2, ctx=ctx)
     var expected = [1.0, 10.0, 100.0]
     for i in range(3):
@@ -142,7 +142,7 @@ def test_logspace_matches_base_to_the_linspace_power() raises:
 
 
 def test_zeros_like_matches_source_shape() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var src = zeros[dtype, 2, 3](ctx)
     var z = zeros_like(src)
     assert_equal(z.num_elements, src.num_elements)
@@ -151,7 +151,7 @@ def test_zeros_like_matches_source_shape() raises:
 
 
 def test_ones_like_matches_source_shape() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var src = zeros[dtype, 4](ctx)
     var o = ones_like(src)
     for i in range(4):
@@ -159,7 +159,7 @@ def test_ones_like_matches_source_shape() raises:
 
 
 def test_full_like_uses_the_given_fill_value() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var src = zeros[dtype, 3](ctx)
     var f = full_like(src, Scalar[dtype](5))
     for i in range(3):
@@ -167,14 +167,14 @@ def test_full_like_uses_the_given_fill_value() raises:
 
 
 def test_empty_like_matches_source_shape() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var src = zeros[dtype, 2, 2](ctx)
     var _unused = empty_like(src)
     assert_equal(Static[dtype, 2, 2].num_elements, src.num_elements)
 
 
 def test_transpose_swaps_rows_and_columns() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var m = full[dtype, 2, 3](0, ctx=ctx)
     var v = m.tile()
     v[0, 0] = 1
@@ -192,7 +192,7 @@ def test_transpose_swaps_rows_and_columns() raises:
 
 
 def test_transpose_is_its_own_inverse() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var m = full[dtype, 3, 2](0, ctx=ctx)
     var v = m.tile()
     var counter = 0
@@ -219,7 +219,7 @@ def test_transpose_default_is_the_host_path() raises:
     cannot be checked here: no CI runner has a device. What is checkable is
     that adding the parameter did not move the default off the MAX call.
     """
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var m = full[dtype, 2, 3](0, ctx=ctx)
     var v = m.tile()
     var counter = 0
@@ -238,7 +238,7 @@ def test_transpose_default_is_the_host_path() raises:
 
 
 def test_squeeze_drops_a_leading_size_one_axis() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var row = full[dtype, 1, 4](0, ctx=ctx)
     var rv = row.tile()
     for i in range(4):
@@ -251,7 +251,7 @@ def test_squeeze_drops_a_leading_size_one_axis() raises:
 
 
 def test_squeeze_drops_a_trailing_size_one_axis() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var col = full[dtype, 4, 1](0, ctx=ctx)
     var cv = col.tile()
     for i in range(4):
@@ -264,7 +264,7 @@ def test_squeeze_drops_a_trailing_size_one_axis() raises:
 
 
 def test_stack_along_axis_zero() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = linspace[3, dtype](0, 2, ctx=ctx)
     var b = linspace[3, dtype](10, 12, ctx=ctx)
     var st = stack(a, b)
@@ -275,7 +275,7 @@ def test_stack_along_axis_zero() raises:
 
 
 def test_tensor_survives_the_call_that_built_it() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     # Why `Tensor` exists rather than a bare `TileTensor`: a factory's
     # result has to outlive the factory's locals. The unrelated allocation
     # afterward turns a use-after-free into visible corruption rather than
@@ -289,7 +289,7 @@ def test_tensor_survives_the_call_that_built_it() raises:
 
 
 def test_arange_starts_at_start_and_steps_by_step() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = arange_n[5, dtype](2, 3, ctx=ctx)
     assert_equal(a.num_elements, 5)
     for i in range(5):
@@ -297,14 +297,14 @@ def test_arange_starts_at_start_and_steps_by_step() raises:
 
 
 def test_arange_defaults_to_zero_start_unit_step() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = arange_n[4, dtype](ctx=ctx)
     for i in range(4):
         assert_equal(a[i], Scalar[dtype](i))
 
 
 def test_reshape_preserves_row_major_element_order() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = arange_n[6, dtype](ctx=ctx)
     var m = reshape[rows=2, cols=3](a)
     assert_equal(m.dim[0](), 2)
@@ -316,7 +316,7 @@ def test_reshape_preserves_row_major_element_order() raises:
 
 
 def test_ravel_inverts_reshape() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = arange_n[6, dtype](ctx=ctx)
     var m = reshape[rows=3, cols=2](a)
     var flat = ravel(m)
@@ -326,7 +326,7 @@ def test_ravel_inverts_reshape() raises:
 
 
 def test_ravel_flattens_a_2d_tensor_row_by_row() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var m = zeros[dtype, 2, 2](ctx)
     var v = m.tile()
     v[0, 0] = 1
@@ -341,7 +341,7 @@ def test_ravel_flattens_a_2d_tensor_row_by_row() raises:
 
 
 def test_concatenate_joins_two_rank1_tensors_end_to_end() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = arange_n[3, dtype](ctx=ctx)
     var b = arange_n[2, dtype](100, ctx=ctx)
     var c = concatenate(a, b)
@@ -353,7 +353,7 @@ def test_concatenate_joins_two_rank1_tensors_end_to_end() raises:
 
 
 def test_split_inverts_concatenate() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = arange_n[3, dtype](ctx=ctx)
     var b = arange_n[4, dtype](50, ctx=ctx)
     var joined = concatenate(a, b)
@@ -367,7 +367,7 @@ def test_split_inverts_concatenate() raises:
 
 
 def test_split_at_an_endpoint_gives_one_empty_side() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = arange_n[3, dtype](ctx=ctx)
     var parts = split[at=0](a)
     assert_equal(parts[0].num_elements, 0)
@@ -417,7 +417,7 @@ def test_array_eye_agrees_with_lifting_the_tensor_one() raises:
     # so a caller reaching for `numax.linalg` does not have to build a
     # tensor and immediately copy it out again.
     var direct = eye[P, 3]()
-    var lifted = to_array[P](eye[3](DeviceContext(api="cpu")))
+    var lifted = to_array[P](eye[3](DeviceContext.cpu()))
     for i in range(9):
         assert_almost_equal(direct[i].v, lifted[i].v)
 
@@ -425,7 +425,7 @@ def test_array_eye_agrees_with_lifting_the_tensor_one() raises:
 def test_the_tensor_factories_still_resolve() raises:
     # The conformer overloads share their names with the tensor ones, so
     # this fails if adding them shadowed rather than overloaded.
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     assert_equal(zeros[dtype, 4](ctx).size(), 4)
     assert_equal(ones[dtype, 2, 3](ctx).size(), 6)
     assert_equal(eye[3](ctx).size(), 9)
@@ -456,7 +456,7 @@ def test_every_dtype_alias_names_the_dtype_it_looks_like() raises:
 
 
 def _rank_three() raises -> Static[dtype, 2, 3, 4]:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = zeros[dtype, 2, 3, 4](ctx)
     for i in range(24):
         a[i] = Scalar[dtype](i)
@@ -486,7 +486,7 @@ def test_transpose_permutes_axes_at_rank_three() raises:
 def test_transpose_at_rank_two_still_keeps_its_extents_in_the_type() raises:
     # The rank-n overload must not shadow the rank-2 one, which is the only
     # one whose result shape is compile-time.
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var m = full[dtype, 2, 3](0, ctx=ctx)
     m[1] = 7
     var t: Static[dtype, 3, 2] = transpose(m)
@@ -552,7 +552,7 @@ def test_swapaxes_accepts_negative_axes() raises:
 def _grid2[
     rows: Int, cols: Int
 ](values: List[Float64]) raises -> Static[dtype, rows, cols]:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = zeros[dtype, rows, cols](ctx)
     for i in range(rows * cols):
         a[i] = Scalar[dtype](values[i])
@@ -626,7 +626,7 @@ def test_stack_at_an_axis_adds_one_rather_than_growing_one() raises:
 
 def test_stack_at_the_trailing_position_interleaves() raises:
     # axis == rank appends the new axis, so (3,) and (3,) give a (3, 2).
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = zeros[dtype, 3](ctx)
     var b = zeros[dtype, 3](ctx)
     for i in range(3):
@@ -675,7 +675,7 @@ def test_split_rejects_a_cut_past_the_axis() raises:
 def test_the_rank_one_concatenate_still_keeps_its_length_in_the_type() raises:
     # The axis overloads must not shadow the rank-1 ones, whose result
     # length is compile-time.
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = zeros[dtype, 2](ctx)
     var b = zeros[dtype, 3](ctx)
     a[0] = 1
@@ -769,7 +769,7 @@ def test_tile_rejects_a_count_per_missing_axis() raises:
 
 def test_squeeze_at_an_axis_is_expand_dims_read_backwards() raises:
     # numpy.squeeze(a, axis=1) on a (2, 1, 3) gives a (2, 3).
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = zeros[dtype, 2, 1, 3](ctx)
     for i in range(6):
         a[i] = Scalar[dtype](i)
@@ -790,7 +790,7 @@ def test_squeeze_at_an_axis_is_expand_dims_read_backwards() raises:
 
 
 def test_squeeze_rejects_an_axis_that_is_not_size_one() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = zeros[dtype, 2, 3](ctx)
     var raised = False
     try:
@@ -801,7 +801,7 @@ def test_squeeze_rejects_an_axis_that_is_not_size_one() raises:
 
 
 def test_the_fixed_squeeze_overloads_still_keep_their_type() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var row = zeros[dtype, 1, 4](ctx)
     row[3] = 5
     var flat: Static[dtype, 4] = squeeze(row)
@@ -810,7 +810,7 @@ def test_the_fixed_squeeze_overloads_still_keep_their_type() raises:
 
 def test_atleast_2d_promotes_a_vector_to_a_row_not_a_column() raises:
     # NumPy's convention, and the one worth pinning: (3,) becomes (1, 3).
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var v = zeros[dtype, 3](ctx)
     for i in range(3):
         v[i] = Scalar[dtype](i + 1)
@@ -826,7 +826,7 @@ def test_atleast_2d_promotes_a_vector_to_a_row_not_a_column() raises:
 
 
 def test_atleast_2d_leaves_a_matrix_alone() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var m = zeros[dtype, 2, 3](ctx)
     m[4] = 8
     var same = atleast_2d(m)
@@ -836,7 +836,7 @@ def test_atleast_2d_leaves_a_matrix_alone() raises:
 
 
 def test_atleast_1d_is_the_identity_at_the_only_rank_it_takes() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var v = zeros[dtype, 3](ctx)
     v[1] = 6
     var got = atleast_1d(v)
@@ -847,7 +847,7 @@ def test_atleast_1d_is_the_identity_at_the_only_rank_it_takes() raises:
 def _mat[
     rows: Int, cols: Int
 ](values: List[Float64]) raises -> Static[dtype, rows, cols]:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var elements = List[Scalar[dtype]](capacity=rows * cols)
     for i in range(rows * cols):
         elements.append(Scalar[dtype](values[i]))
@@ -909,7 +909,7 @@ def test_rot90_turns_counterclockwise_and_four_turns_is_identity() raises:
 
 
 def test_atleast_3d_uses_numpys_shapes_at_each_rank() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var v = arange_n[4, dtype](ctx=ctx)
     var promoted = atleast_3d(v)
     assert_equal(promoted.dim_at(0), 1)
@@ -925,7 +925,7 @@ def test_atleast_3d_uses_numpys_shapes_at_each_rank() raises:
 
 
 def test_array_split_divides_evenly_and_unevenly() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = arange_n[6, dtype](ctx=ctx)
 
     var even = array_split(a, 3)
@@ -959,7 +959,7 @@ def test_array_split_along_a_later_axis_keeps_the_other_extents() raises:
 
 
 def test_array_split_rejects_a_nonpositive_count() raises:
-    var ctx = DeviceContext(api="cpu")
+    var ctx = DeviceContext.cpu()
     var a = arange_n[4, dtype](ctx=ctx)
     var raised = False
     try:

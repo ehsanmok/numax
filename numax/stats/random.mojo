@@ -84,8 +84,8 @@ from std.sys.info import simd_width_of
 from std.utils.coord import coord_to_index_list
 
 from layout import Coord
-from layout.tile_layout import row_major
-from max.algorithm.functional import elementwise
+from layout.layout import row_major
+from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
 
 from ..core.tensor import (
@@ -499,7 +499,7 @@ def _fill[
     gpu: Bool,
     *dims: Int,
 ](
-    seed: UInt64, a: Scalar[P], b: Scalar[P], ctx: Optional[DeviceContext]
+    seed: UInt64, a: Scalar[P], b: Scalar[P], ctx: DeviceContext.Optional
 ) raises -> Static[dtype, *dims]:
     """Allocate on `ctx`'s device and fill it there, element `i` from
     `draw(seed, i, a, b)`: `elementwise` at native SIMD width on the host,
@@ -536,6 +536,7 @@ def _fill[
     return Static[dtype, *dims](
         flat._buffer,
         rebind[_LayoutOf[*dims]](row_major[*dims]()),
+        flat._ctx,
         flat.host_addressable,
     )
 
@@ -551,7 +552,7 @@ def uniform[
 ](
     low: Scalar[dtype] = 0,
     high: Scalar[dtype] = 1,
-    ctx: Optional[DeviceContext] = None,
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises -> Static[dtype, *dims]:
     """A new tensor of the given compile-time shape on `ctx`'s device,
     filled there with values drawn uniformly from `[low, high)`.
@@ -588,7 +589,7 @@ def normal[
 ](
     mean: Scalar[dtype] = 0,
     stddev: Scalar[dtype] = 1,
-    ctx: Optional[DeviceContext] = None,
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises -> Static[dtype, *dims] where dtype.is_floating_point():
     """A new tensor of the given compile-time shape on `ctx`'s device,
     filled there with values drawn from a normal distribution with the
@@ -623,7 +624,8 @@ def normal[
 def exponential[
     dtype: DType, *dims: Int, gpu: Bool = False
 ](
-    scale: Scalar[dtype] = 1, ctx: Optional[DeviceContext] = None
+    scale: Scalar[dtype] = 1,
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises -> Static[dtype, *dims] where dtype.is_floating_point():
     """A new tensor of the given compile-time shape on `ctx`'s device,
     filled there with values drawn from an exponential distribution with
@@ -657,9 +659,9 @@ def exponential[
 
 def randint[
     dtype: DType, *dims: Int, gpu: Bool = False
-](low: Int, high: Int, ctx: Optional[DeviceContext] = None) raises -> Static[
-    dtype, *dims
-]:
+](
+    low: Int, high: Int, ctx: DeviceContext.Optional = DeviceContext.NoneValue
+) raises -> Static[dtype, *dims]:
     """A new tensor filled with integers drawn uniformly from `[low, high)`.
     `numpy.random.randint`.
 
@@ -697,9 +699,9 @@ def randint[
 
 def randbool[
     dtype: DType, *dims: Int, gpu: Bool = False
-](p: Float64 = 0.5, ctx: Optional[DeviceContext] = None) raises -> Static[
-    DType.bool, *dims
-] where (dtype == DType.bool):
+](
+    p: Float64 = 0.5, ctx: DeviceContext.Optional = DeviceContext.NoneValue
+) raises -> Static[DType.bool, *dims] where (dtype == DType.bool):
     """A new boolean tensor, true with probability `p`.
 
     `numpy.random.binomial(1, p)` reshaped as a mask, which is what a
@@ -801,7 +803,7 @@ struct Generator(Copyable):
         mut self,
         low: Scalar[dtype] = 0,
         high: Scalar[dtype] = 1,
-        ctx: Optional[DeviceContext] = None,
+        ctx: DeviceContext.Optional = DeviceContext.NoneValue,
     ) raises -> Static[dtype, *dims]:
         """`uniform`, from this generator's stream.
 
@@ -836,7 +838,7 @@ struct Generator(Copyable):
         mut self,
         mean: Scalar[dtype] = 0,
         stddev: Scalar[dtype] = 1,
-        ctx: Optional[DeviceContext] = None,
+        ctx: DeviceContext.Optional = DeviceContext.NoneValue,
     ) raises -> Static[dtype, *dims] where dtype.is_floating_point():
         """`normal`, from this generator's stream.
 
@@ -869,7 +871,7 @@ struct Generator(Copyable):
     ](
         mut self,
         scale: Scalar[dtype] = 1,
-        ctx: Optional[DeviceContext] = None,
+        ctx: DeviceContext.Optional = DeviceContext.NoneValue,
     ) raises -> Static[dtype, *dims] where dtype.is_floating_point():
         """`exponential`, from this generator's stream.
 
@@ -899,7 +901,10 @@ struct Generator(Copyable):
     def randint[
         dtype: DType, *dims: Int, gpu: Bool = False
     ](
-        mut self, low: Int, high: Int, ctx: Optional[DeviceContext] = None
+        mut self,
+        low: Int,
+        high: Int,
+        ctx: DeviceContext.Optional = DeviceContext.NoneValue,
     ) raises -> Static[dtype, *dims]:
         """`randint`, from this generator's stream.
 
@@ -932,7 +937,9 @@ struct Generator(Copyable):
     def randbool[
         dtype: DType, *dims: Int, gpu: Bool = False
     ](
-        mut self, p: Float64 = 0.5, ctx: Optional[DeviceContext] = None
+        mut self,
+        p: Float64 = 0.5,
+        ctx: DeviceContext.Optional = DeviceContext.NoneValue,
     ) raises -> Static[DType.bool, *dims] where (dtype == DType.bool):
         """`randbool`, from this generator's stream.
 
@@ -967,7 +974,7 @@ struct Generator(Copyable):
         mut self,
         shape: Scalar[dtype],
         scale: Scalar[dtype] = 1,
-        ctx: Optional[DeviceContext] = None,
+        ctx: DeviceContext.Optional = DeviceContext.NoneValue,
     ) raises -> Static[dtype, *dims] where dtype.is_floating_point():
         """Gamma draws with the given `shape` and `scale`.
         `numpy.random.Generator.gamma`.
@@ -1004,7 +1011,7 @@ struct Generator(Copyable):
         mut self,
         a: Scalar[dtype],
         b: Scalar[dtype],
-        ctx: Optional[DeviceContext] = None,
+        ctx: DeviceContext.Optional = DeviceContext.NoneValue,
     ) raises -> Static[dtype, *dims] where dtype.is_floating_point():
         """Beta draws with shapes `a` and `b`. `numpy.random.Generator.beta`.
 
@@ -1038,7 +1045,7 @@ struct Generator(Copyable):
         mut self,
         mean: Scalar[dtype] = 0,
         sigma: Scalar[dtype] = 1,
-        ctx: Optional[DeviceContext] = None,
+        ctx: DeviceContext.Optional = DeviceContext.NoneValue,
     ) raises -> Static[dtype, *dims] where dtype.is_floating_point():
         """Log-normal draws: `exp(N(mean, sigma))`.
         `numpy.random.Generator.lognormal`.
@@ -1068,7 +1075,9 @@ struct Generator(Copyable):
     def poisson[
         dtype: DType, *dims: Int, gpu: Bool = False
     ](
-        mut self, lam: Float64 = 1.0, ctx: Optional[DeviceContext] = None
+        mut self,
+        lam: Float64 = 1.0,
+        ctx: DeviceContext.Optional = DeviceContext.NoneValue,
     ) raises -> Static[dtype, *dims]:
         """Poisson draws with rate `lam`. `numpy.random.Generator.poisson`.
 
@@ -1110,7 +1119,10 @@ struct Generator(Copyable):
     def binomial[
         dtype: DType, *dims: Int, gpu: Bool = False
     ](
-        mut self, n: Int, p: Float64, ctx: Optional[DeviceContext] = None
+        mut self,
+        n: Int,
+        p: Float64,
+        ctx: DeviceContext.Optional = DeviceContext.NoneValue,
     ) raises -> Static[dtype, *dims]:
         """Binomial draws: successes in `n` trials of probability `p`.
         `numpy.random.Generator.binomial`.
@@ -1174,9 +1186,9 @@ struct Generator(Copyable):
 
     def permutation[
         n: Int, gpu: Bool = False
-    ](mut self, ctx: Optional[DeviceContext] = None) raises -> Dynamic[
-        DType.int64, 1
-    ]:
+    ](
+        mut self, ctx: DeviceContext.Optional = DeviceContext.NoneValue
+    ) raises -> Dynamic[DType.int64, 1]:
         """A random permutation of `0 .. n-1`.
         `numpy.random.Generator.permutation(n)`.
 
@@ -1417,7 +1429,10 @@ struct Generator(Copyable):
     def negative_binomial[
         dtype: DType, *dims: Int, gpu: Bool = False
     ](
-        mut self, n: Float64, p: Float64, ctx: Optional[DeviceContext] = None
+        mut self,
+        n: Float64,
+        p: Float64,
+        ctx: DeviceContext.Optional = DeviceContext.NoneValue,
     ) raises -> Static[dtype, *dims]:
         """Negative binomial draws: failures before the `n`-th success at
         probability `p`. `numpy.random.Generator.negative_binomial`.
@@ -1462,7 +1477,7 @@ struct Generator(Copyable):
         ngood: Int,
         nbad: Int,
         nsample: Int,
-        ctx: Optional[DeviceContext] = None,
+        ctx: DeviceContext.Optional = DeviceContext.NoneValue,
     ) raises -> Static[dtype, *dims]:
         """Hypergeometric draws: good balls among `nsample` drawn without
         replacement from `ngood` good and `nbad` bad.

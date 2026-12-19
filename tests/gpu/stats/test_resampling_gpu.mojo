@@ -28,7 +28,7 @@ def _diff_means[
     return subtract[gpu=gpu](mean[axis=1, gpu=gpu](a), mean[axis=1, gpu=gpu](b))
 
 
-def _x(ctx: DeviceContext, shift: Float32) raises -> Static[f32, n]:
+def _x(ctx: DeviceContext.Optional, shift: Float32) raises -> Static[f32, n]:
     var values = List[Scalar[f32]](capacity=n)
     for i in range(n):
         values.append(Float32((i * 37) % 41) * 0.1 - 2.0 + shift)
@@ -45,7 +45,7 @@ def _close(a: Dynamic[f32, 1], b: Dynamic[f32, 1]) raises:
 
 def test_bootstrap_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var rg = Generator(seed=21)
     var rh = Generator(seed=21)
     var d = bootstrap[statistic=_row_mean, gpu=True](
@@ -80,7 +80,7 @@ def test_bootstrap_on_the_device_matches_the_host() raises:
 
 def test_permutation_test_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var types: List[StaticString] = ["independent", "samples", "pairings"]
     for k in range(3):
         var rg = Generator(seed=8)

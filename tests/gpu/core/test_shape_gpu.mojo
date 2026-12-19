@@ -25,7 +25,7 @@ from numax.core.tensor import (
 comptime f32 = DType.float32
 
 
-def _grid(ctx: DeviceContext) raises -> Static[f32, 3, 4]:
+def _grid(ctx: DeviceContext.Optional) raises -> Static[f32, 3, 4]:
     var values = List[Scalar[f32]](capacity=12)
     for i in range(12):
         values.append(Float32(i) * 0.5 - 1.0)
@@ -40,7 +40,7 @@ def _assert_same(got: List[Scalar[f32]], want: List[Scalar[f32]]) raises:
 
 def test_reshape_and_ravel_stay_on_the_device() raises:
     var gpu = DeviceContext()
-    var want = _grid(DeviceContext(api="cpu")).to_host()
+    var want = _grid(DeviceContext.cpu()).to_host()
     var r = reshape[rows=4, cols=3](ravel(_grid(gpu)))
     assert_false(r.on_host())
     _assert_same(r.to_host(), want)
@@ -55,7 +55,7 @@ def test_reshape_and_ravel_stay_on_the_device() raises:
 
 def test_squeeze_expand_dims_and_atleast_stay_on_the_device() raises:
     var gpu = DeviceContext()
-    var want = _grid(DeviceContext(api="cpu")).to_host()
+    var want = _grid(DeviceContext.cpu()).to_host()
     var e = expand_dims[axis=1](_grid(gpu))
     assert_false(e.on_host())
     assert_equal(e.dim_at(1), 1)

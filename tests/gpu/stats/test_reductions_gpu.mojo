@@ -15,7 +15,7 @@ from numax.stats import argmax, argmin
 comptime f32 = DType.float32
 
 
-def _cube(ctx: DeviceContext) raises -> Static[f32, 3, 4, 5]:
+def _cube(ctx: DeviceContext.Optional) raises -> Static[f32, 3, 4, 5]:
     var values = List[Scalar[f32]](capacity=60)
     for i in range(60):
         values.append(Float32((i * 37) % 11) - 5.0)
@@ -32,7 +32,7 @@ def _assert_same(
 
 def test_argmax_along_every_axis_on_the_device() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var d = argmax[axis=2, gpu=True](_cube(gpu))
     assert_false(d.on_host())
     _assert_same(d.to_host(), argmax[axis=2](_cube(cpu)).to_host())
@@ -48,7 +48,7 @@ def test_argmax_along_every_axis_on_the_device() raises:
 
 def test_argmin_along_every_axis_on_the_device() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     _assert_same(
         argmin[axis=2, gpu=True](_cube(gpu)).to_host(),
         argmin[axis=2](_cube(cpu)).to_host(),
