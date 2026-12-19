@@ -25,13 +25,20 @@ numax's (`numax.linalg.eigen`), and the products are `linalg.matmul`.
 **Extend.**
 """
 
-from layout import Coord, coord_to_index_list
+from layout import Coord, coord_to_index_list, row_major
 from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
 from std.math import exp as _exp
 
 from ..core.tensorlike import TensorLike, dim
-from ..core.tensor import Static, _same_order, eye, transpose
+from ..core.tensor import (
+    Dynamic,
+    Static,
+    _dyn_shape,
+    _same_order,
+    eye,
+    transpose,
+)
 from ..core.ops import add, multiply, subtract
 from .basic import inverse
 from .blas import _target, matmul
@@ -210,6 +217,203 @@ def solve_continuous_lyapunov[
     var qc = _square[dtype, n](q)
     var at = transpose[gpu=gpu](ac)
     return _sylvester[gpu=gpu](ac, at, qc)
+
+
+def _solve_small_4x4(
+    mut mat: List[Float64], mut rhs: List[Float64], d: Int
+) -> List[Float64]:
+    """Small d x d (d <= 4) Gaussian elimination with partial pivoting."""
+    for col in range(d):
+        var piv = col
+        var best = abs(mat[col * d + col])
+        for r in range(col + 1, d):
+            var v = abs(mat[r * d + col])
+            if v > best:
+                best = v
+                piv = r
+        if piv != col:
+            for c in range(col, d):
+                var t = mat[col * d + c]
+                mat[col * d + c] = mat[piv * d + c]
+                mat[piv * d + c] = t
+            var tr = rhs[col]
+            rhs[col] = rhs[piv]
+            rhs[piv] = tr
+        var diag = mat[col * d + col]
+        if abs(diag) < 1e-30:
+            diag = 1e-30
+        for r in range(col + 1, d):
+            var f = mat[r * d + col] / diag
+            for c in range(col + 1, d):
+                mat[r * d + c] -= f * mat[col * d + c]
+            rhs[r] -= f * rhs[col]
+    var sol = List[Float64](length=d, fill=0.0)
+    var r = d - 1
+    while r >= 0:
+        var s = rhs[r]
+        for c in range(r + 1, d):
+            s -= mat[r * d + c] * sol[c]
+        var diag = mat[r * d + r]
+        sol[r] = s / diag if abs(diag) > 1e-30 else 0.0
+        r -= 1
+    return sol^
+
+
+def _trsyl_host[
+    dtype: DType
+](
+    r: List[Scalar[dtype]],
+    s: List[Scalar[dtype]],
+    mut y: List[Scalar[dtype]],
+    n: Int,
+    m: Int,
+):
+    """Host Bartels-Stewart quasi-triangular solve `R Y + Y S = F` in place."""
+    var k0 = 0
+    while k0 < m:
+        var w = 2 if (
+            k0 + 1 < m and Float64(s[(k0 + 1) * m + k0]) != 0.0
+        ) else 1
+        for i in range(n):
+            for c in range(w):
+                var acc = Float64(y[i * m + (k0 + c)])
+                for j in range(k0):
+                    acc -= Float64(y[i * m + j]) * Float64(s[j * m + (k0 + c)])
+                y[i * m + (k0 + c)] = Scalar[dtype](acc)
+        var row = n - 1
+        while row >= 0:
+            var h = 2 if (
+                row > 0 and Float64(r[row * n + (row - 1)]) != 0.0
+            ) else 1
+            var top = row - h + 1
+            var d = h * w
+            var mat = List[Float64](length=d * d, fill=0.0)
+            var rhs = List[Float64](length=d, fill=0.0)
+            for c in range(w):
+                for a_i in range(h):
+                    var e = c * h + a_i
+                    var acc = Float64(y[(top + a_i) * m + (k0 + c)])
+                    for j in range(row + 1, n):
+                        acc -= Float64(r[(top + a_i) * n + j]) * Float64(
+                            y[j * m + (k0 + c)]
+                        )
+                    rhs[e] = acc
+                    for c2 in range(w):
+                        for a2 in range(h):
+                            var f_idx = c2 * h + a2
+                            var coef = 0.0
+                            if c2 == c:
+                                coef += Float64(r[(top + a_i) * n + (top + a2)])
+                            if a2 == a_i:
+                                coef += Float64(s[(k0 + c2) * m + (k0 + c)])
+                            mat[e * d + f_idx] = coef
+            var sol = _solve_small_4x4(mat, rhs, d)
+            for c in range(w):
+                for a_i in range(h):
+                    y[(top + a_i) * m + (k0 + c)] = Scalar[dtype](
+                        sol[c * h + a_i]
+                    )
+            row = top - 1
+        k0 += w
+
+
+def solve_sylvester[
+    A: TensorLike,
+    B: TensorLike,
+    Q: TensorLike,
+    gpu: Bool = False,
+](a: A, b: B, q: Q) raises -> Dynamic[A.dtype, 2] where (
+    A.dtype.is_floating_point()
+    and A.LayoutType.rank == 2
+    and not A.LayoutType.all_dims_known
+    and B.dtype == A.dtype
+    and B.dtype.is_floating_point()
+    and B.LayoutType.rank == 2
+    and not B.LayoutType.all_dims_known
+    and Q.dtype == A.dtype
+    and Q.LayoutType.rank == 2
+    and not Q.LayoutType.all_dims_known
+):
+    """**Tier 2.** Bartels-Stewart `a X + X b = q` for `Dynamic` matrices."""
+    var n = a.dim_at(0)
+    var m = b.dim_at(0)
+    if (
+        a.dim_at(1) != n
+        or b.dim_at(1) != m
+        or q.dim_at(0) != n
+        or q.dim_at(1) != m
+    ):
+        raise Error("solve_sylvester: incompatible matrix shapes")
+    var ctx = a.context()
+    var sa = schur[gpu=gpu](a)
+    var sb = schur[gpu=gpu](b)
+    var ta = sa.t.to_host()
+    var tb = sb.t.to_host[A.dtype]()
+    var za = sa.z.to_host()
+    var zb = sb.z.to_host[A.dtype]()
+    var qh = q.to_host[A.dtype]()
+    # F = Za^T @ Q @ Zb
+    var qzb = List[Scalar[A.dtype]](length=n * m, fill=Scalar[A.dtype](0))
+    for i in range(n):
+        for j in range(m):
+            var acc = 0.0
+            for p in range(m):
+                acc += Float64(qh[i * m + p]) * Float64(zb[p * m + j])
+            qzb[i * m + j] = Scalar[A.dtype](acc)
+    var fy = List[Scalar[A.dtype]](length=n * m, fill=Scalar[A.dtype](0))
+    for i in range(n):
+        for j in range(m):
+            var acc = 0.0
+            for p in range(n):
+                acc += Float64(za[p * n + i]) * Float64(qzb[p * m + j])
+            fy[i * m + j] = Scalar[A.dtype](acc)
+    _trsyl_host[A.dtype](ta, tb, fy, n, m)
+    # X = Za @ F @ Zb^T
+    var fzbt = List[Scalar[A.dtype]](length=n * m, fill=Scalar[A.dtype](0))
+    for i in range(n):
+        for j in range(m):
+            var acc = 0.0
+            for p in range(m):
+                acc += Float64(fy[i * m + p]) * Float64(zb[j * m + p])
+            fzbt[i * m + j] = Scalar[A.dtype](acc)
+    var out = List[Scalar[A.dtype]](length=n * m, fill=Scalar[A.dtype](0))
+    for i in range(n):
+        for j in range(m):
+            var acc = 0.0
+            for p in range(n):
+                acc += Float64(za[i * n + p]) * Float64(fzbt[p * m + j])
+            out[i * m + j] = Scalar[A.dtype](acc)
+    return Dynamic[A.dtype, 2](row_major(_dyn_shape[2](n, m)), out^, ctx)
+
+
+def solve_continuous_lyapunov[
+    A: TensorLike,
+    Q: TensorLike,
+    gpu: Bool = False,
+](a: A, q: Q) raises -> Dynamic[A.dtype, 2] where (
+    A.dtype.is_floating_point()
+    and A.LayoutType.rank == 2
+    and not A.LayoutType.all_dims_known
+    and Q.dtype == A.dtype
+    and Q.LayoutType.rank == 2
+    and not Q.LayoutType.all_dims_known
+):
+    """**Tier 2.** Continuous Lyapunov `a X + X a^T = q` for `Dynamic` matrices.
+    """
+    var n = a.dim_at(0)
+    if a.dim_at(1) != n or q.dim_at(0) != n or q.dim_at(1) != n:
+        raise Error(
+            "solve_continuous_lyapunov: matrices must be square of equal order"
+        )
+    var ah = a.to_host()
+    var ath = List[Scalar[A.dtype]](length=n * n, fill=Scalar[A.dtype](0))
+    for i in range(n):
+        for j in range(n):
+            ath[j * n + i] = ah[i * n + j]
+    var at = Dynamic[A.dtype, 2](
+        row_major(_dyn_shape[2](n, n)), ath^, a.context()
+    )
+    return solve_sylvester[gpu=gpu](a, at, q)
 
 
 def solve_discrete_lyapunov[

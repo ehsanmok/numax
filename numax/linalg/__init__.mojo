@@ -254,7 +254,7 @@ from .eigen import (
     svdvals,
     sytrd,
 )
-from .ldl import LDL, ldl
+from .ldl import DynamicLDL, LDL, ldl
 from .lu import LU, PLU, DynamicLU, det, lu, lu_factor, slogdet
 from .matfuncs import (
     cosm,
@@ -290,6 +290,15 @@ from .special_matrices import (
     leslie,
     pascal,
     toeplitz,
+)
+from .advanced import (
+    EigenResult,
+    QZResult,
+    eig,
+    eig_banded,
+    expm_frechet,
+    qz,
+    solve_discrete_are,
 )
 from .einsum import EinsumPath, einsum, einsum_path
 from .triangular import solve_triangular

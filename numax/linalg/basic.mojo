@@ -268,6 +268,57 @@ def pinv[
     return inner[gpu=gpu](scaled, factored.u)
 
 
+def pinv[
+    T: TensorLike,
+    gpu: Bool = False,
+](a: T, rcond: Float64 = 1e-15) raises -> Dynamic[T.dtype, 2] where (
+    T.dtype.is_floating_point()
+    and T.LayoutType.rank == 2
+    and not T.LayoutType.all_dims_known
+):
+    """**Tier 2.** Moore-Penrose pseudoinverse for `Dynamic` `m x n` matrices.
+    """
+    var m = a.dim_at(0)
+    var n = a.dim_at(1)
+    var ctx = a.context()
+    if m >= n:
+        var factored = svd[gpu=gpu](a)
+        var s = factored.s.to_host()
+        var threshold = Float64(s[0]) * rcond
+        var v_scaled = factored.v.to_host()
+        for j in range(n):
+            var inv = Scalar[T.dtype](0)
+            if Float64(s[j]) > threshold:
+                inv = Scalar[T.dtype](1) / s[j]
+            for i in range(n):
+                v_scaled[i * n + j] *= inv
+        var u_h = factored.u.to_host()
+        var out = List[Scalar[T.dtype]](length=n * m, fill=Scalar[T.dtype](0))
+        for i in range(n):
+            for j in range(m):
+                var acc = Float64(0)
+                for p in range(n):
+                    acc += Float64(v_scaled[i * n + p]) * Float64(
+                        u_h[j * n + p]
+                    )
+                out[i * m + j] = Scalar[T.dtype](acc)
+        return Dynamic[T.dtype, 2](row_major(_dyn_shape[2](n, m)), out^, ctx)
+    else:
+        # Wide matrix (m < n): pinv(A) = pinv(A^T)^T
+        var ah = a.to_host()
+        var at_h = List[Scalar[T.dtype]](length=n * m, fill=Scalar[T.dtype](0))
+        for i in range(m):
+            for j in range(n):
+                at_h[j * m + i] = ah[i * n + j]
+        var at = Dynamic[T.dtype, 2](row_major(_dyn_shape[2](n, m)), at_h^, ctx)
+        var p_at = pinv[gpu=gpu](at, rcond=rcond).to_host()
+        var out = List[Scalar[T.dtype]](length=n * m, fill=Scalar[T.dtype](0))
+        for i in range(m):
+            for j in range(n):
+                out[j * m + i] = p_at[i * n + j]
+        return Dynamic[T.dtype, 2](row_major(_dyn_shape[2](n, m)), out^, ctx)
+
+
 def _svd_tolerance[
     dtype: DType
 ](s: List[Scalar[dtype]], m: Int, n: Int, rcond: Optional[Float64]) -> Float64:

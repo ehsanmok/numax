@@ -74,10 +74,20 @@ at all, since `eigh` already diagonalizes one, and it lives in
 from std.collections import Array
 from std.math import ceil as _ceil, log2 as _log2, sqrt as _sqrt
 
+from layout import row_major
 from max.gpu.host import DeviceContext
 
 from ..core.tensorlike import TensorLike, TensorView, dim, is_row_major
-from ..core.tensor import _canonical, Static, copy, eye, transpose
+from ..core.tensor import (
+    _canonical,
+    _dyn_shape,
+    Dynamic,
+    Static,
+    copy,
+    eye,
+    transpose,
+)
+from .advanced import _f64_expm_pade13
 from ..core.complex import Complex
 from ..core.numeric import FloatLike
 from ..core.ops import add, multiply, subtract
@@ -865,6 +875,95 @@ def logm[
     var t = decomposed.t.to_host()
     var l = _logm_host(t, n)
     return _similar[gpu=gpu](decomposed.z, l, ctx)
+
+
+def _similar_dyn[
+    dtype: DType
+](
+    z: Dynamic[dtype, 2],
+    f_host: List[Scalar[dtype]],
+    n: Int,
+    ctx: DeviceContext.Unknown,
+) raises -> Dynamic[dtype, 2]:
+    var zh = z.to_host()
+    var zf = List[Scalar[dtype]](length=n * n, fill=Scalar[dtype](0))
+    for i in range(n):
+        for p in range(n):
+            var zip_v = Float64(zh[i * n + p])
+            for j in range(n):
+                zf[i * n + j] += Scalar[dtype](
+                    zip_v * Float64(f_host[p * n + j])
+                )
+    var out = List[Scalar[dtype]](length=n * n, fill=Scalar[dtype](0))
+    for i in range(n):
+        for j in range(n):
+            var acc = 0.0
+            for p in range(n):
+                acc += Float64(zf[i * n + p]) * Float64(zh[j * n + p])
+            out[i * n + j] = Scalar[dtype](acc)
+    return Dynamic[dtype, 2](row_major(_dyn_shape[2](n, n)), out^, ctx)
+
+
+def expm[
+    T: TensorLike, gpu: Bool = False
+](a: T) raises -> Dynamic[T.dtype, 2] where (
+    T.dtype.is_floating_point()
+    and T.LayoutType.rank == 2
+    and not T.LayoutType.all_dims_known
+):
+    """**Tier 2.** Matrix exponential `expm(a)` for `Dynamic` square matrices.
+    """
+    var n = a.dim_at(0)
+    if a.dim_at(1) != n:
+        raise Error("expm: input matrix must be square")
+    var ctx = a.context()
+    var raw = a.to_host()
+    var af = List[Float64](capacity=n * n)
+    for i in range(n * n):
+        af.append(Float64(raw[i]))
+    var res = _f64_expm_pade13(af, n)
+    var out = List[Scalar[T.dtype]](capacity=n * n)
+    for i in range(n * n):
+        out.append(Scalar[T.dtype](res[i]))
+    return Dynamic[T.dtype, 2](row_major(_dyn_shape[2](n, n)), out^, ctx)
+
+
+def sqrtm[
+    T: TensorLike, gpu: Bool = False
+](a: T) raises -> Dynamic[T.dtype, 2] where (
+    T.dtype.is_floating_point()
+    and T.LayoutType.rank == 2
+    and not T.LayoutType.all_dims_known
+):
+    """**Tier 2.** Principal matrix square root `sqrtm(a)` for `Dynamic` matrices.
+    """
+    var n = a.dim_at(0)
+    if a.dim_at(1) != n:
+        raise Error("sqrtm: input matrix must be square")
+    var ctx = a.context()
+    var decomposed = schur[gpu=gpu](a)
+    var t = decomposed.t.to_host()
+    var u = _sqrtm_host(t, n)
+    return _similar_dyn[T.dtype](decomposed.z, u, n, ctx)
+
+
+def logm[
+    T: TensorLike, gpu: Bool = False
+](a: T) raises -> Dynamic[T.dtype, 2] where (
+    T.dtype.is_floating_point()
+    and T.LayoutType.rank == 2
+    and not T.LayoutType.all_dims_known
+):
+    """**Tier 2.** Principal matrix logarithm `logm(a)` for `Dynamic` matrices.
+    """
+    var n = a.dim_at(0)
+    if a.dim_at(1) != n:
+        raise Error("logm: input matrix must be square")
+    var ctx = a.context()
+    var decomposed = schur[gpu=gpu](a)
+    var t = decomposed.t.to_host()
+    var l = _logm_host(t, n)
+    return _similar_dyn[T.dtype](decomposed.z, l, n, ctx)
 
 
 def _cos_f[T: FloatLike](x: T) -> T:
