@@ -844,4 +844,17 @@ from .stats.statistics import (
 from .io.io import nmx
 from .io.npz import NpzArchive, NpzFile, loadz, savez
 from .io.text import loadtxt, loadtxt_1d, savetxt
+from .sparse import (
+    COOMatrix,
+    CSCMatrix,
+    CSRMatrix,
+    diags_sparse,
+    eye_sparse,
+    random_sparse,
+    spdiags,
+    spmm,
+    spmv,
+    spmv_into,
+    spsolve_triangular,
+)
 from .io.npy import numpy
