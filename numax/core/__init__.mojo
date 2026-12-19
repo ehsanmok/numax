@@ -112,6 +112,16 @@ from .tensor import (
 from ._drive import fallback_policy, set_fallback
 from .compensated import Compensated
 from .complex import Complex
+from .complex_tensor import (
+    ComplexTensor,
+    DynamicComplex,
+    StaticComplex,
+    complex_from_polar,
+    complex_ones,
+    complex_zeros,
+    complex_zeros_dyn,
+    vdot,
+)
 from .constants import e, e_at, pi, pi_at
 from .decimal import Decimal
 from .dual import Dual

@@ -135,6 +135,7 @@ from std.collections import Array
 from ..core.tensorlike import TensorLike, TensorView, dim, is_row_major
 from ..core.tensor import _DEVICE_FILL, Static, Tensor, zeros
 from ..core.complex import Complex
+from ..core.complex_tensor import StaticComplex
 from ..core.numeric import FloatLike
 from ._array.fft import fft as _array_fft
 from ._array.fft import fft2 as _array_fft2
@@ -1265,6 +1266,48 @@ def irfft[
             if not x[0].on_host():
                 return _irfft_impl[dtype, keep, True, n, norm](x^)
         return _irfft_impl[dtype, keep, False, n, norm](x^)
+
+
+def fft[
+    dtype: DType,
+    n: Int,
+    gpu: Optional[Bool] = None,
+    norm: StaticString = "backward",
+](var x: StaticComplex[dtype, n]) raises -> StaticComplex[dtype, n] where (
+    dtype.is_floating_point() and n > 0
+):
+    """Forward 1-D FFT on a first-class `StaticComplex[dtype, n]`, returning a
+    `StaticComplex[dtype, n]` on `x`'s device."""
+    var re, im = fft[dtype, n, gpu, norm](x^.unpack())
+    return StaticComplex[dtype, n](re^, im^)
+
+
+def ifft[
+    dtype: DType,
+    n: Int,
+    gpu: Optional[Bool] = None,
+    norm: StaticString = "backward",
+](var x: StaticComplex[dtype, n]) raises -> StaticComplex[dtype, n] where (
+    dtype.is_floating_point() and n > 0
+):
+    """Inverse 1-D FFT on a first-class `StaticComplex[dtype, n]`, returning a
+    `StaticComplex[dtype, n]` on `x`'s device."""
+    var re, im = ifft[dtype, n, gpu, norm](x^.unpack())
+    return StaticComplex[dtype, n](re^, im^)
+
+
+def irfft[
+    dtype: DType,
+    keep: Int,
+    gpu: Optional[Bool] = None,
+    n: Int = 2 * (keep - 1),
+    norm: StaticString = "backward",
+](var x: StaticComplex[dtype, keep]) raises -> Static[
+    dtype, n
+] where dtype.is_floating_point():
+    """Inverse real 1-D FFT accepting a half-spectrum `StaticComplex[dtype, keep]`.
+    """
+    return irfft[dtype, keep, gpu, n, norm](x^.unpack())
 
 
 comptime _MIRRORED_NORM[norm: StaticString]: StaticString = (
