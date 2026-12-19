@@ -1363,6 +1363,39 @@ metallib -- and the PyTorch linalg baseline was CUDA-only in four places.
 Both are fixed, and BLAS-1 is now `bench-blas1-gpu`, its own file for that
 reason.
 
+## MAX 26.8 / Mojo 1.3.0 measurements (Linux x86_64 + NVIDIA B200)
+
+Measured after porting to `max-core ==26.8` / `mojo 1.3.0` on a Linux x86_64
+host with an NVIDIA B200 (SM100, 183 GiB HBM3e). CPU and GPU numbers are
+reported in separate tables.
+
+### CPU (Linux x86_64, `float32`)
+
+| Benchmark | Size | Before | After | Speedup | Notes |
+|---|---:|---:|---:|---:|---|
+| `histogram` (`bins=64`) | 16,777,216 | 119.5 ms | 13.3 ms | 9.0x | Zero-copy `parallelize` with thread-private bin counts (`error = 0.0`) |
+| `quantile` (`q=0.5`) | 16,777,216 | 131.9 ms | 54.4 ms | 2.4x | Pointer-based Floyd-Rivest SELECT + symmetric Hoare partition |
+| `rfft` | 262,144 | 7.89 ms | 3.66 ms | 2.2x | Half-length (`n // 2`) complex FFT + unpack |
+| `irfft` | 262,144 | 7.42 ms | 3.73 ms | 2.0x | Half-length (`n // 2`) inverse complex FFT + pack/unpack |
+| `rfft` | 1,048,576 | 42.04 ms | 19.10 ms | 2.2x | Half-length (`n // 2`) complex FFT + unpack |
+| `irfft` | 1,048,576 | 40.52 ms | 18.53 ms | 2.2x | Half-length (`n // 2`) inverse complex FFT + pack/unpack |
+
+### GPU (NVIDIA B200 / SM100, `float32`)
+
+| Benchmark | Size | Before | After | Speedup | Effective BW |
+|---|---:|---:|---:|---:|---:|
+| `dot` | 16,777,216 | 604.4 us | 64.9 us | 9.3x | 2,068 GB/s |
+| `nrm2` | 16,777,216 | 249.5 us | 49.6 us | 5.0x | 1,354 GB/s |
+| `asum` | 16,777,216 | 249.5 us | 49.5 us | 5.0x | 1,355 GB/s |
+| `dot` | 67,108,864 | 2,943.5 us | 138.1 us | 21.3x | 3,888 GB/s |
+| `nrm2` | 67,108,864 | 2,428.8 us | 115.2 us | 21.1x | 2,329 GB/s |
+| `asum` | 67,108,864 | 2,436.3 us | 115.2 us | 21.1x | 2,330 GB/s |
+
+The B200 BLAS-1 speedup comes from splitting `reduce_all[gpu=True]` (`n >=
+65536`) into 512 parallel CTAs via `rowwise.launch[axis=1]` followed by a
+512-element final reduction, rather than a single-CTA `axis=0` launch that
+left 147 of 148 SMs idle.
+
 ## Bench tasks
 
 ```bash

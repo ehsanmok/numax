@@ -48,11 +48,27 @@ that the rest of this project's tasks spell out.
 
 ## Environment
 
-Unless an entry says otherwise, everything was reproduced on:
+Unless an entry says otherwise, everything was originally reproduced on:
 
 - **Mojo 1.0.0 (ed45d567)**, **MAX 26.5**, installed through pixi from
   the Modular conda channel
 - **Apple M3 Pro, arm64, macOS 15**
+
+### Re-check on Mojo 1.3.0 / MAX 26.8 (Linux x86_64 + NVIDIA B200)
+
+| Entry | Status at Mojo 1.3.0 / MAX 26.8 | Notes |
+|---|---|---|
+| `1.1b`–`1.1e` | Still open | Conformance `where` clauses on `__extension` still rejected |
+| `1.3` | Still open | `bool` memset pass-manager failure persists |
+| `1.4` | Still open | `where` prover still cannot evaluate `%` |
+| `1.5a` | **Resolved** | Move-only tuple destructuring now compiles and runs (`1 2`) |
+| `1.5b` | Still open | Tuple element transfer `got[0]^` still rejected |
+| `1.6` | Still open | `SIMD` strict inequality `a > b` still requires `SIMD.gt(...)` |
+| `1.7` | **Resolved** | `std.math` `float64` `exp`, `log`, `erf`, `erfc`, `sin`, `sinh`, `cosh` match reference values |
+| `2.2` | **Removed upstream** | `linalg.qr_factorization` removed in MAX 26.8 |
+| `2.6` | **Resolved** | `nn.cumsum.cumsum` now has a GPU overload taking `DeviceContext`; numax delegates `cumsum[gpu=True]` |
+| `nn.pad_gpu` | **Resolved** | MAX 26.8 added `pad_reflect` and `pad_repeat`; numax delegates all 3 `pad` modes on GPU |
+| `3.12` | **Resolved** | CPU `TileTensor.load` now defaults to element alignment instead of full vector alignment |
 
 Two provenance notes, so no claim is broader than its evidence. **ROCm is
 entirely unmeasured** -- numax names no architecture, so its AMD coverage

@@ -657,7 +657,7 @@ def gaussian_step[w: Int](xs: SIMD[f32, w]) -> SIMD[f32, w]:
     return gaussian(Plain[f32, w](xs)).v
 
 def main() raises:
-    var cpu = DeviceContext(api="cpu")
+    var cpu = DeviceContext.cpu()
     var xs = linspace[1024, f32](-2.0, 2.0, ctx=cpu)
     var ys = T(cpu)
     map[step=gaussian_step, width=8](xs, ys)
