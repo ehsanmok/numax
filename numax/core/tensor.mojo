@@ -177,7 +177,11 @@ from nn.pad import (
     pad_reflect as _max_pad_reflect,
     pad_repeat as _max_pad_repeat,
 )
-from nn.pad_gpu import pad_constant as _max_pad_constant_gpu
+from nn.pad_gpu import (
+    pad_constant as _max_pad_constant_gpu,
+    pad_reflect as _max_pad_reflect_gpu,
+    pad_repeat as _max_pad_repeat_gpu,
+)
 from std.utils import IndexList
 
 from .dual import Dual
@@ -5499,14 +5503,13 @@ def triu[
 
 
 comptime pad_constant = 0
-"""`mode` for `pad`: fill the border with a constant. The default, and the
-only mode with a device path."""
+"""`mode` for `pad`: fill the border with a constant (the default)."""
 comptime pad_reflect = 1
 """`mode` for `pad`: mirror the interior across the border, excluding the
-edge element itself. `numpy.pad`'s `reflect`. Host only."""
+edge element itself. `numpy.pad`'s `reflect`."""
 comptime pad_edge = 2
 """`mode` for `pad`: repeat the border element outwards. `numpy.pad`'s
-`edge`, MAX's `pad_repeat`. Host only."""
+`edge`, MAX's `pad_repeat`."""
 
 
 def _pad_into[
@@ -5543,15 +5546,35 @@ def _pad_into[
 
     comptime if gpu:
         var ctx = src.context()
-        _max_pad_constant_gpu(
-            dst._buffer.unsafe_ptr(),
-            Coord(dst_shape),
-            src.tile().ptr.unsafe_origin_cast[ImmAnyOrigin](),
-            Coord(src_shape),
-            pads._storage,
-            constant,
-            rebind_var[DeviceContext[]](ctx),
-        )
+        var dev = rebind_var[DeviceContext[]](ctx)
+        comptime if mode == pad_constant:
+            _max_pad_constant_gpu(
+                dst._buffer.unsafe_ptr(),
+                Coord(dst_shape),
+                src.tile().ptr.unsafe_origin_cast[ImmAnyOrigin](),
+                Coord(src_shape),
+                pads._storage,
+                constant,
+                dev,
+            )
+        elif mode == pad_reflect:
+            _max_pad_reflect_gpu(
+                dst._buffer.unsafe_ptr(),
+                Coord(dst_shape),
+                src.tile().ptr.unsafe_origin_cast[ImmAnyOrigin](),
+                Coord(src_shape),
+                pads._storage,
+                dev,
+            )
+        else:
+            _max_pad_repeat_gpu(
+                dst._buffer.unsafe_ptr(),
+                Coord(dst_shape),
+                src.tile().ptr.unsafe_origin_cast[ImmAnyOrigin](),
+                Coord(src_shape),
+                pads._storage,
+                dev,
+            )
         ctx.synchronize()
     else:
         var source = src.tile()
@@ -5578,7 +5601,6 @@ def pad[
     T.dtype, before + dim[T, 0] + after
 ] where (
     (mode == pad_constant or mode == pad_reflect or mode == pad_edge)
-    and (mode == pad_constant or not gpu)
     and T.LayoutType.rank == 1
     and T.LayoutType.all_dims_known
 ):
@@ -5587,10 +5609,8 @@ def pad[
 
     The widths are compile-time parameters because the padded extent is part
     of the return type; `constant` is a run-time argument because it is not.
-
-    `gpu=True` is available for the constant mode only -- MAX's device
-    padding kernel implements no other -- and the `where` clause above turns
-    the other two into a compile error rather than a silent host fallback.
+    `gpu=True` delegates to MAX's `nn.pad_gpu` for all three modes
+    (`pad_constant`, `pad_reflect`, `pad_edge`).
 
     Parameters:
         T: The type of `a`, a compile-time rank-1 tensor.
@@ -5638,15 +5658,14 @@ def pad[
     T.dtype, top + dim[T, 0] + bottom, left + dim[T, 1] + right
 ] where (
     (mode == pad_constant or mode == pad_reflect or mode == pad_edge)
-    and (mode == pad_constant or not gpu)
     and T.LayoutType.rank == 2
     and T.LayoutType.all_dims_known
 ):
     """`a` widened by `top`/`bottom` rows and `left`/`right` columns.
     `numpy.pad(a, ((top, bottom), (left, right)), mode)` at rank 2.
 
-    The rank-1 form above documents why the widths are parameters and why
-    `gpu=True` is constant-only.
+    The rank-1 form above documents why the widths are parameters; `gpu=True`
+    delegates to `nn.pad_gpu` for all three modes.
 
     Parameters:
         T: The type of `a`, a compile-time-shaped matrix.

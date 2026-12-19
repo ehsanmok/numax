@@ -1909,9 +1909,7 @@ def cumsum[
     The counterpart of `cumprod`; the `List[T]` form below is the
     `FloatLike`-generic one. Rank-1 in gives rank-1 out at the same length,
     and at higher rank it flattens, which is what `numpy.cumsum` with no
-    `axis` does. The host path calls `nn.cumsum` over a host copy;
-    `gpu=True` runs numax's device scan, since `nn.cumsum` has no device
-    path.
+    `axis` does. Both host and `gpu=True` paths delegate to MAX's `nn.cumsum`.
 
     Parameters:
         T: The tensor type of `xs`; its layout must be fully static.
@@ -1933,9 +1931,17 @@ def cumsum[
     comptime n = LayoutType.static_product
     if _check_device[T, gpu](xs):
         comptime if gpu:
-            return _scan_device["sum"](
-                xs, Static[dtype, n]._static_layout(), n, 1
+            var ctx = xs.context()
+            var out = Static[dtype, n]._uninitialized(ctx)
+            var flat = TileTensor(
+                xs.tile().ptr.unsafe_origin_cast[MutAnyOrigin](),
+                row_major[n](),
             )
+            _nn_cumsum[exclusive=False, reverse=False, axis=0](
+                out.tile(), flat, rebind_var[DeviceContext[]](ctx)
+            )
+            ctx.synchronize()
+            return out^
     else:
         _notice[gpu]("cumsum")
     var values = xs.to_host()
@@ -1955,8 +1961,7 @@ def cumsum[
     """The running sum along `axis`. `numpy.cumsum(a, axis=k)`.
 
     Keeps `xs`'s shape rather than dropping the axis -- a scan is not a
-    reduction. The host path routes to `nn.cumsum` over a host copy;
-    `gpu=True` runs one device scan per line along `axis`.
+    reduction. Both host and `gpu=True` paths delegate to MAX's `nn.cumsum`.
 
     Parameters:
         T: The tensor type of `xs`.
@@ -1978,8 +1983,13 @@ def cumsum[
     comptime LayoutType = T.LayoutType
     if _check_device[T, gpu](xs):
         comptime if gpu:
-            var split = _axis_split[axis=axis](xs)
-            return _scan_device["sum"](xs, xs.tile().layout, split[1], split[2])
+            var ctx = xs.context()
+            var out = Tensor[dtype, LayoutType](xs.tile().layout, ctx)
+            _nn_cumsum[exclusive=False, reverse=False, axis=axis](
+                out.tile(), xs.tile(), rebind_var[DeviceContext[]](ctx)
+            )
+            ctx.synchronize()
+            return out^
     else:
         _notice[gpu]("cumsum")
     return Tensor[dtype, LayoutType](
