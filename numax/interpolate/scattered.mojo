@@ -31,11 +31,12 @@ from layout import Coord, coord_to_index_list
 from layout.layout import row_major
 from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
-from std.math import exp as _exp, log as _log, sqrt as _sqrt
+from std.math import exp as _exp, log as _log, nan as _nan, sqrt as _sqrt
 
 from ..core.tensorlike import TensorLike
 from ..core.tensor import Dynamic, _dyn_shape, _same_order, asarray, copy
 from ..linalg.lu import _lu_factor_runtime
+from ..spatial.geometry import Delaunay
 from ..spatial.kdtree import KDTree
 
 
@@ -176,17 +177,17 @@ def griddata[
     if method == "nearest":
         var interpolator = NearestNDInterpolator[P.dtype, gpu](points, values)
         return interpolator(xi)
-    if method == "linear" or method == "cubic":
-        raise Error(
-            "griddata: method '",
-            method,
-            (
-                "' needs a Delaunay triangulation,"
-                " which numax does not build; use method='nearest' or"
-                " RBFInterpolator"
-            ),
-        )
-    raise Error("griddata: method must be 'nearest', got '", method, "'")
+    if method == "linear":
+        var interpolator = LinearNDInterpolator[P.dtype](points, values)
+        return interpolator(xi)
+    if method == "cubic":
+        var interpolator = CloughTocher2DInterpolator[P.dtype](points, values)
+        return interpolator(xi)
+    raise Error(
+        "griddata: method must be 'nearest', 'linear', or 'cubic', got '",
+        method,
+        "'",
+    )
 
 
 comptime _LINEAR = 0
@@ -580,3 +581,521 @@ struct RBFInterpolator[dtype: DType, gpu: Bool = False](Movable):
         ctx.synchronize()
         _ = xs^
         return out^
+
+
+struct LinearNDInterpolator[dtype: DType](Movable):
+    """Piecewise linear barycentric interpolator over a 2D or 3D Delaunay
+    triangulation. `scipy.interpolate.LinearNDInterpolator(points, values)`."""
+
+    var tri: Delaunay[Self.dtype]
+    var values: List[Float64]
+    var fill_value: Float64
+
+    def __init__[
+        P: TensorLike, V: TensorLike
+    ](
+        out self,
+        points: P,
+        values: V,
+        fill_value: Float64 = _nan[DType.float64](),
+    ) raises where (
+        P.dtype == Self.dtype
+        and V.dtype == Self.dtype
+        and P.LayoutType.rank == 2
+        and V.LayoutType.rank == 1
+        and Self.dtype.is_floating_point()
+    ):
+        """Triangulate `points` and store sample `values`.
+
+        Args:
+            points: `n x d` (`d` in `{2, 3}`) sample coordinates.
+            values: `n` sample values.
+            fill_value: Value returned for query points outside the convex hull
+                (default `nan`).
+
+        Raises:
+            If dimensions mismatch or Delaunay triangulation fails.
+        """
+        if points.dim_at(0) != values.size():
+            raise Error(
+                "LinearNDInterpolator: ",
+                points.dim_at(0),
+                " sites for ",
+                values.size(),
+                " values",
+            )
+        self.tri = Delaunay[Self.dtype](points)
+        var vh = values.to_host()
+        self.values = List[Float64](capacity=len(vh))
+        for i in range(len(vh)):
+            self.values.append(Float64(vh[i]))
+        self.fill_value = fill_value
+
+    def __call__[
+        Q: TensorLike
+    ](self, xi: Q) raises -> Dynamic[Self.dtype, 1] where (
+        Q.dtype == Self.dtype
+        and Q.LayoutType.rank == 2
+        and Self.dtype.is_floating_point()
+    ):
+        """Evaluate the piecewise linear interpolant at the rows of `xi`."""
+        var d = self.tri.ndim
+        if xi.dim_at(1) != d:
+            raise Error(
+                "LinearNDInterpolator: xi has ",
+                xi.dim_at(1),
+                " columns, expected ",
+                d,
+            )
+        var m = xi.dim_at(0)
+        var xh = xi.to_host()
+        var sh = self.tri.simplices.to_host()
+        var out_h = List[Scalar[Self.dtype]](capacity=m)
+        for i in range(m):
+            var qx = Float64(xh[i * d])
+            var qy = Float64(xh[i * d + 1])
+            var qz = Float64(xh[i * d + 2]) if d == 3 else 0.0
+            var loc = self.tri.locate_point(qx, qy, qz)
+            var sidx = loc[0]
+            if sidx < 0:
+                out_h.append(Scalar[Self.dtype](self.fill_value))
+            else:
+                var val = (
+                    loc[1] * self.values[Int(sh[sidx * (d + 1)])]
+                    + loc[2] * self.values[Int(sh[sidx * (d + 1) + 1])]
+                    + loc[3] * self.values[Int(sh[sidx * (d + 1) + 2])]
+                )
+                if d == 3:
+                    val += loc[4] * self.values[Int(sh[sidx * 4 + 3])]
+                out_h.append(Scalar[Self.dtype](val))
+        return asarray(out_h^, self.tri.points.context())
+
+
+def _solve_small_linear(
+    mut a: List[Float64], mut b: List[Float64], n: Int
+) -> Bool:
+    """In-place Gaussian elimination with partial pivoting for `n x n` system.
+    """
+    for k in range(n):
+        var piv = k
+        var best = abs(a[k * n + k])
+        for i in range(k + 1, n):
+            var v = abs(a[i * n + k])
+            if v > best:
+                best = v
+                piv = i
+        if best < 1e-13:
+            return False
+        if piv != k:
+            for j in range(k, n):
+                var tmp = a[k * n + j]
+                a[k * n + j] = a[piv * n + j]
+                a[piv * n + j] = tmp
+            var tb = b[k]
+            b[k] = b[piv]
+            b[piv] = tb
+        var inv_diag = 1.0 / a[k * n + k]
+        for i in range(k + 1, n):
+            var factor = a[i * n + k] * inv_diag
+            for j in range(k, n):
+                a[i * n + j] -= factor * a[k * n + j]
+            b[i] -= factor * b[k]
+    for i in range(n - 1, -1, -1):
+        var s = b[i]
+        for j in range(i + 1, n):
+            s -= a[i * n + j] * b[j]
+        b[i] = s / a[i * n + i]
+    return True
+
+
+def _estimate_gradients_2d(
+    px: List[Float64],
+    py: List[Float64],
+    vals: List[Float64],
+    simplices: List[Int64],
+    nsimp: Int,
+) -> Tuple[List[Float64], List[Float64]]:
+    """Estimate `(df/dx, df/dy)` at each 2D vertex via local weighted quadratic
+    least squares (falling back to linear plane fit when `< 5` neighbors)."""
+    var n = len(px)
+    # Build 1-ring adjacency lists.
+    var adj = List[List[Int]](capacity=n)
+    for _ in range(n):
+        adj.append(List[Int]())
+    for t in range(nsimp):
+        var v0 = Int(simplices[3 * t])
+        var v1 = Int(simplices[3 * t + 1])
+        var v2 = Int(simplices[3 * t + 2])
+        var pairs = List[Tuple[Int, Int]]()
+        pairs.append((v0, v1))
+        pairs.append((v1, v0))
+        pairs.append((v1, v2))
+        pairs.append((v2, v1))
+        pairs.append((v2, v0))
+        pairs.append((v0, v2))
+        for p in range(6):
+            var u = pairs[p][0]
+            var v = pairs[p][1]
+            var found = False
+            for k in range(len(adj[u])):
+                if adj[u][k] == v:
+                    found = True
+                    break
+            if not found:
+                adj[u].append(v)
+
+    var gx = List[Float64](length=n, fill=0.0)
+    var gy = List[Float64](length=n, fill=0.0)
+    for i in range(n):
+        # Gather 1-ring; expand to 2-ring if fewer than 6 neighbors.
+        var nbrs = List[Int]()
+        for k in range(len(adj[i])):
+            nbrs.append(adj[i][k])
+        if len(nbrs) < 6:
+            var one_ring_len = len(nbrs)
+            for k in range(one_ring_len):
+                var u = nbrs[k]
+                for m in range(len(adj[u])):
+                    var w = adj[u][m]
+                    if w == i:
+                        continue
+                    var seen = False
+                    for q in range(len(nbrs)):
+                        if nbrs[q] == w:
+                            seen = True
+                            break
+                    if not seen:
+                        nbrs.append(w)
+
+        var xi = px[i]
+        var yi = py[i]
+        var fi = vals[i]
+        var solved = False
+
+        # Try 5-parameter local quadratic fit (exact for any quadratic!).
+        if len(nbrs) >= 5:
+            var a5 = List[Float64](length=25, fill=0.0)
+            var b5 = List[Float64](length=5, fill=0.0)
+            var basis = List[Float64](length=5, fill=0.0)
+            for k in range(len(nbrs)):
+                var j = nbrs[k]
+                var dx = px[j] - xi
+                var dy = py[j] - yi
+                var df = vals[j] - fi
+                var w = 1.0 / (dx * dx + dy * dy + 1e-12)
+                basis[0] = dx
+                basis[1] = dy
+                basis[2] = dx * dx
+                basis[3] = dx * dy
+                basis[4] = dy * dy
+                for r in range(5):
+                    b5[r] += w * basis[r] * df
+                    for c in range(5):
+                        a5[r * 5 + c] += w * basis[r] * basis[c]
+            if _solve_small_linear(a5, b5, 5):
+                gx[i] = b5[0]
+                gy[i] = b5[1]
+                solved = True
+
+        # Fallback: 2-parameter weighted linear fit.
+        if not solved and len(nbrs) >= 2:
+            var a2 = List[Float64](length=4, fill=0.0)
+            var b2 = List[Float64](length=2, fill=0.0)
+            for k in range(len(nbrs)):
+                var j = nbrs[k]
+                var dx = px[j] - xi
+                var dy = py[j] - yi
+                var df = vals[j] - fi
+                var w = 1.0 / (dx * dx + dy * dy + 1e-12)
+                a2[0] += w * dx * dx
+                a2[1] += w * dx * dy
+                a2[2] += w * dx * dy
+                a2[3] += w * dy * dy
+                b2[0] += w * dx * df
+                b2[1] += w * dy * df
+            if _solve_small_linear(a2, b2, 2):
+                gx[i] = b2[0]
+                gy[i] = b2[1]
+
+    return (gx^, gy^)
+
+
+def _eval_clough_tocher_triangle(
+    x0: Float64,
+    y0: Float64,
+    f0: Float64,
+    gx0: Float64,
+    gy0: Float64,
+    x1: Float64,
+    y1: Float64,
+    f1: Float64,
+    gx1: Float64,
+    gy1: Float64,
+    x2: Float64,
+    y2: Float64,
+    f2: Float64,
+    gx2: Float64,
+    gy2: Float64,
+    l0: Float64,
+    l1: Float64,
+    l2: Float64,
+) -> Float64:
+    """Evaluate the C^1 Clough-Tocher 3-subtriangle cubic macro-element at
+    macro-barycentric coordinates `(l0, l1, l2)`."""
+    var cx = (x0 + x1 + x2) / 3.0
+    var cy = (y0 + y1 + y2) / 3.0
+
+    # Spoke ordinates r_i = f_i + (1/3) g_i . (c - v_i).
+    var r0 = f0 + (gx0 * (cx - x0) + gy0 * (cy - y0)) / 3.0
+    var r1 = f1 + (gx1 * (cx - x1) + gy1 * (cy - y1)) / 3.0
+    var r2 = f2 + (gx2 * (cx - x2) + gy2 * (cy - y2)) / 3.0
+
+    # Helper to compute exterior edge ordinates and interior q_k = p_111 for
+    # subtriangle T_k = (c, v_j, v_m).
+    def _sub_q(
+        xj: Float64,
+        yj: Float64,
+        fj: Float64,
+        gxj: Float64,
+        gyj: Float64,
+        rj: Float64,
+        xm: Float64,
+        ym: Float64,
+        fm: Float64,
+        gxm: Float64,
+        gym: Float64,
+        rm: Float64,
+        cx: Float64,
+        cy: Float64,
+    ) -> Tuple[Float64, Float64, Float64]:
+        var ex = xm - xj
+        var ey = ym - yj
+        var p021 = fj + (gxj * ex + gyj * ey) / 3.0
+        var p012 = fm - (gxm * ex + gym * ey) / 3.0
+        var mx = 0.5 * (xj + xm)
+        var my = 0.5 * (yj + ym)
+        var dx = cx - mx
+        var dy = cy - my
+        var ee = ex * ex + ey * ey
+        var alpha = (dx * ex + dy * ey) / ee if ee > 1e-30 else 0.0
+        var nx = dx - alpha * ex
+        var ny = dy - alpha * ey
+        var d_edge = 1.5 * (fm - fj) - 0.25 * (
+            (gxj + gxm) * ex + (gyj + gym) * ey
+        )
+        var d_mid = alpha * d_edge + 0.5 * ((gxj + gxm) * nx + (gyj + gym) * ny)
+        var q = (
+            (2.0 / 3.0) * d_mid
+            + 0.25 * (fj + 3.0 * p021 + 3.0 * p012 + fm)
+            - 0.5 * (rj + rm)
+        )
+        return (p021, p012, q)
+
+    var sub0 = _sub_q(
+        x1, y1, f1, gx1, gy1, r1, x2, y2, f2, gx2, gy2, r2, cx, cy
+    )
+    var sub1 = _sub_q(
+        x2, y2, f2, gx2, gy2, r2, x0, y0, f0, gx0, gy0, r0, cx, cy
+    )
+    var sub2 = _sub_q(
+        x0, y0, f0, gx0, gy0, r0, x1, y1, f1, gx1, gy1, r1, cx, cy
+    )
+    var q0 = sub0[2]
+    var q1 = sub1[2]
+    var q2 = sub2[2]
+
+    # Centroid-adjacent C^1 ordinates and centroid ordinate.
+    var s0 = (r0 + q1 + q2) / 3.0
+    var s1 = (r1 + q2 + q0) / 3.0
+    var s2 = (r2 + q0 + q1) / 3.0
+    var p300 = (s0 + s1 + s2) / 3.0
+
+    # Select subtriangle T_k where l_k = min(l0, l1, l2).
+    var uc: Float64
+    var uj: Float64
+    var um: Float64
+    var p210: Float64
+    var p201: Float64
+    var p120: Float64
+    var p111: Float64
+    var p102: Float64
+    var p030: Float64
+    var p021: Float64
+    var p012: Float64
+    var p003: Float64
+    if l0 <= l1 and l0 <= l2:
+        uc = 3.0 * l0
+        uj = l1 - l0
+        um = l2 - l0
+        p210 = s1
+        p201 = s2
+        p120 = r1
+        p111 = q0
+        p102 = r2
+        p030 = f1
+        p021 = sub0[0]
+        p012 = sub0[1]
+        p003 = f2
+    elif l1 <= l2:
+        uc = 3.0 * l1
+        uj = l2 - l1
+        um = l0 - l1
+        p210 = s2
+        p201 = s0
+        p120 = r2
+        p111 = q1
+        p102 = r0
+        p030 = f2
+        p021 = sub1[0]
+        p012 = sub1[1]
+        p003 = f0
+    else:
+        uc = 3.0 * l2
+        uj = l0 - l2
+        um = l1 - l2
+        p210 = s0
+        p201 = s1
+        p120 = r0
+        p111 = q2
+        p102 = r1
+        p030 = f0
+        p021 = sub2[0]
+        p012 = sub2[1]
+        p003 = f1
+
+    # Evaluate cubic Bernstein polynomial on (uc, uj, um).
+    return (
+        p300 * uc * uc * uc
+        + 3.0 * p210 * uc * uc * uj
+        + 3.0 * p201 * uc * uc * um
+        + 3.0 * p120 * uc * uj * uj
+        + 6.0 * p111 * uc * uj * um
+        + 3.0 * p102 * uc * um * um
+        + p030 * uj * uj * uj
+        + 3.0 * p021 * uj * uj * um
+        + 3.0 * p012 * uj * um * um
+        + p003 * um * um * um
+    )
+
+
+struct CloughTocher2DInterpolator[dtype: DType](Movable):
+    """Piecewise cubic, C^1 smooth 2D interpolator over a Delaunay
+    triangulation using the Hsieh-Clough-Tocher macro-element.
+    `scipy.interpolate.CloughTocher2DInterpolator(points, values)`."""
+
+    var tri: Delaunay[Self.dtype]
+    var px: List[Float64]
+    var py: List[Float64]
+    var values: List[Float64]
+    var gx: List[Float64]
+    var gy: List[Float64]
+    var fill_value: Float64
+
+    def __init__[
+        P: TensorLike, V: TensorLike
+    ](
+        out self,
+        points: P,
+        values: V,
+        fill_value: Float64 = _nan[DType.float64](),
+    ) raises where (
+        P.dtype == Self.dtype
+        and V.dtype == Self.dtype
+        and P.LayoutType.rank == 2
+        and V.LayoutType.rank == 1
+        and Self.dtype.is_floating_point()
+    ):
+        """Triangulate 2D `points` and estimate vertex gradients.
+
+        Args:
+            points: `n x 2` sample coordinates.
+            values: `n` sample values.
+            fill_value: Value returned outside the convex hull (default `nan`).
+
+        Raises:
+            If `points` is not 2D, lengths mismatch, or triangulation fails.
+        """
+        if points.dim_at(1) != 2:
+            raise Error(
+                "CloughTocher2DInterpolator: requires 2D points, got ",
+                points.dim_at(1),
+                "D",
+            )
+        var n = points.dim_at(0)
+        if values.size() != n:
+            raise Error(
+                "CloughTocher2DInterpolator: ",
+                n,
+                " sites for ",
+                values.size(),
+                " values",
+            )
+        self.tri = Delaunay[Self.dtype](points)
+        var ph = points.to_host()
+        var vh = values.to_host()
+        self.px = List[Float64](capacity=n)
+        self.py = List[Float64](capacity=n)
+        self.values = List[Float64](capacity=n)
+        for i in range(n):
+            self.px.append(Float64(ph[2 * i]))
+            self.py.append(Float64(ph[2 * i + 1]))
+            self.values.append(Float64(vh[i]))
+        var sh = self.tri.simplices.to_host()
+        var nsimp = self.tri.nsimplices
+        var grads = _estimate_gradients_2d(
+            self.px, self.py, self.values, sh, nsimp
+        )
+        self.gx = grads[0].copy()
+        self.gy = grads[1].copy()
+        self.fill_value = fill_value
+
+    def __call__[
+        Q: TensorLike
+    ](self, xi: Q) raises -> Dynamic[Self.dtype, 1] where (
+        Q.dtype == Self.dtype
+        and Q.LayoutType.rank == 2
+        and Self.dtype.is_floating_point()
+    ):
+        """Evaluate the C^1 Clough-Tocher interpolant at the rows of `xi`."""
+        if xi.dim_at(1) != 2:
+            raise Error(
+                "CloughTocher2DInterpolator: xi must have 2 columns, got ",
+                xi.dim_at(1),
+            )
+        var m = xi.dim_at(0)
+        var xh = xi.to_host()
+        var sh = self.tri.simplices.to_host()
+        var out_h = List[Scalar[Self.dtype]](capacity=m)
+        for i in range(m):
+            var loc = self.tri.locate_point(
+                Float64(xh[2 * i]), Float64(xh[2 * i + 1])
+            )
+            var sidx = loc[0]
+            if sidx < 0:
+                out_h.append(Scalar[Self.dtype](self.fill_value))
+            else:
+                var v0 = Int(sh[3 * sidx])
+                var v1 = Int(sh[3 * sidx + 1])
+                var v2 = Int(sh[3 * sidx + 2])
+                var val = _eval_clough_tocher_triangle(
+                    self.px[v0],
+                    self.py[v0],
+                    self.values[v0],
+                    self.gx[v0],
+                    self.gy[v0],
+                    self.px[v1],
+                    self.py[v1],
+                    self.values[v1],
+                    self.gx[v1],
+                    self.gy[v1],
+                    self.px[v2],
+                    self.py[v2],
+                    self.values[v2],
+                    self.gx[v2],
+                    self.gy[v2],
+                    loc[1],
+                    loc[2],
+                    loc[3],
+                )
+                out_h.append(Scalar[Self.dtype](val))
+        return asarray(out_h^, self.tri.points.context())

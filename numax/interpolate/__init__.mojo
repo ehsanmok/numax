@@ -42,7 +42,13 @@ from .spline import (
 from .chebyshev import Chebyshev, chebval
 from .grid import RegularGridInterpolator, interpn
 from .bspline import BSpline, make_interp_spline
-from .scattered import NearestNDInterpolator, RBFInterpolator, griddata
+from .scattered import (
+    CloughTocher2DInterpolator,
+    LinearNDInterpolator,
+    NearestNDInterpolator,
+    RBFInterpolator,
+    griddata,
+)
 from ._array import (
     ArrayChebyshev,
     ArrayCubicSpline,

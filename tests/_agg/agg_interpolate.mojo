@@ -104,6 +104,9 @@ from test_scattered import (
 from test_scattered import (
     test_nearest_and_griddata as test_scattered__test_nearest_and_griddata,
 )
+from test_scattered import (
+    test_linear_and_cubic_griddata as test_scattered__test_linear_and_cubic_griddata,
+)
 from test_tensor_fitting import (
     test_chebyshev_fit_matches_numpy as test_tensor_fitting__test_chebyshev_fit_matches_numpy,
 )
@@ -257,6 +260,7 @@ def main() raises:
     suite.test[test_scattered__test_smoothing_and_degree]()
     suite.test[test_scattered__test_interpolates_the_data]()
     suite.test[test_scattered__test_nearest_and_griddata]()
+    suite.test[test_scattered__test_linear_and_cubic_griddata]()
     # tests/interpolate/test_tensor_fitting.mojo
     suite.test[test_tensor_fitting__test_chebyshev_fit_matches_numpy]()
     suite.test[

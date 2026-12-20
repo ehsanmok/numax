@@ -3,11 +3,23 @@ against SciPy on scattered 2-D data: every kernel at SciPy's default
 degree, smoothing, no polynomial tail, and the nearest-site rule; and
 that an interpolant reproduces its data."""
 
+from layout.layout import row_major
 from max.gpu.host import DeviceContext
-from std.testing import TestSuite, assert_almost_equal, assert_raises
+from std.testing import (
+    TestSuite,
+    assert_almost_equal,
+    assert_raises,
+    assert_true,
+)
 
-from numax.core.tensor import Static
-from numax.interpolate import NearestNDInterpolator, RBFInterpolator, griddata
+from numax.core.tensor import Static, _dyn_shape, _same_order, asarray
+from numax.interpolate import (
+    CloughTocher2DInterpolator,
+    LinearNDInterpolator,
+    NearestNDInterpolator,
+    RBFInterpolator,
+    griddata,
+)
 
 comptime f64 = DType.float64
 
@@ -220,8 +232,56 @@ def test_nearest_and_griddata() raises:
         ],
         0.0,
     )
-    with assert_raises(contains="Delaunay"):
-        _ = griddata(_y(), _d(), _x())
+    with assert_raises(contains="method"):
+        _ = griddata(_y(), _d(), _x(), "bogus")
+
+
+def test_linear_and_cubic_griddata() raises:
+    # 4x4 grid on [0, 3]^2; linear function is exact for both linear and cubic,
+    # and quadratic function is exact for CloughTocher2DInterpolator.
+    var pts = List[Float64]()
+    var lin_vals = List[Float64]()
+    var quad_vals = List[Float64]()
+    for iy in range(4):
+        for ix in range(4):
+            var x = Float64(ix)
+            var y = Float64(iy)
+            pts.append(x)
+            pts.append(y)
+            lin_vals.append(2.0 * x - 3.0 * y + 5.0)
+            quad_vals.append(1.5 * x * x - 0.8 * x * y + 2.2 * y * y - x + 3.0)
+    var p = _same_order(asarray(pts^), row_major(_dyn_shape[2](16, 2)))
+    var vl = asarray(lin_vals^)
+    var vq = asarray(quad_vals^)
+    var qpts = _same_order(
+        asarray([0.5, 0.5, 1.3, 2.4, 2.7, 1.1]),
+        row_major(_dyn_shape[2](3, 2)),
+    )
+    var out_lin = griddata(p, vl, qpts, "linear").to_host()
+    var exp_lin: List[Float64] = [
+        2.0 * 0.5 - 3.0 * 0.5 + 5.0,
+        2.0 * 1.3 - 3.0 * 2.4 + 5.0,
+        2.0 * 2.7 - 3.0 * 1.1 + 5.0,
+    ]
+    _close(out_lin, exp_lin, 1e-11)
+
+    var out_cub = griddata(p, vq, qpts, "cubic").to_host()
+    var exp_quad: List[Float64] = [
+        1.5 * 0.25 - 0.8 * 0.25 + 2.2 * 0.25 - 0.5 + 3.0,
+        1.5 * 1.69 - 0.8 * 1.3 * 2.4 + 2.2 * 5.76 - 1.3 + 3.0,
+        1.5 * 7.29 - 0.8 * 2.7 * 1.1 + 2.2 * 1.21 - 2.7 + 3.0,
+    ]
+    _close(out_cub, exp_quad, 1e-10)
+
+    # Query point outside convex hull returns fill_value (default nan).
+    var out_hull = LinearNDInterpolator[DType.float64](p, vl, fill_value=-99.0)(
+        _same_order(
+            asarray([-1.0, 0.5, 1.5, 1.5]),
+            row_major(_dyn_shape[2](2, 2)),
+        )
+    ).to_host()
+    assert_true(abs(out_hull[0] - (-99.0)) < 1e-12)
+    assert_true(abs(out_hull[1] - (2.0 * 1.5 - 3.0 * 1.5 + 5.0)) < 1e-11)
 
 
 def main() raises:

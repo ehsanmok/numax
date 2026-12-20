@@ -585,7 +585,9 @@ from .integrate.integrate import (
 )
 from .integrate.bvp import BVPResult, solve_bvp
 from .spatial.distance import cdist, pdist, squareform
+from .spatial.geometry import ConvexHull, Delaunay, Voronoi
 from .spatial.kdtree import BallPoints, KDQuery, KDTree
+from .spatial.transform import Rotation, Slerp
 from .cluster.hierarchy import fcluster, inconsistent, linkage
 from .cluster.vq import (
     KMeans2Result,
@@ -627,6 +629,8 @@ from .interpolate.spline import (
 from .interpolate.chebyshev import Chebyshev, chebval
 from .interpolate.grid import RegularGridInterpolator, interpn
 from .interpolate.scattered import (
+    CloughTocher2DInterpolator,
+    LinearNDInterpolator,
     NearestNDInterpolator,
     RBFInterpolator,
     griddata,

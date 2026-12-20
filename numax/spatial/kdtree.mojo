@@ -26,6 +26,7 @@ Nothing: MAX has no spatial index. **Extend.**
 
 from std.builtin.sort import sort as _std_sort
 from std.collections import Array
+from std.math import isinf as _isinf, sqrt as _sqrt
 
 from layout import Coord, coord_to_index_list
 from layout.layout import row_major
@@ -34,6 +35,41 @@ from max.gpu.host import DeviceContext
 
 from ..core.tensorlike import TensorLike
 from ..core.tensor import Dynamic, _dyn_shape, _same_order, asarray
+
+
+def _minkowski_dist[
+    dt_a: DType, dt_b: DType
+](
+    a: List[Scalar[dt_a]],
+    a_off: Int,
+    b: List[Scalar[dt_b]],
+    b_off: Int,
+    k: Int,
+    p: Float64,
+) -> Float64:
+    if _isinf(p) or p > 1e100:
+        var m = 0.0
+        for c in range(k):
+            var d = abs(Float64(a[a_off + c]) - Float64(b[b_off + c]))
+            if d > m:
+                m = d
+        return m
+    if p == 1.0:
+        var s = 0.0
+        for c in range(k):
+            s += abs(Float64(a[a_off + c]) - Float64(b[b_off + c]))
+        return s
+    if p == 2.0:
+        var s = 0.0
+        for c in range(k):
+            var d = Float64(a[a_off + c]) - Float64(b[b_off + c])
+            s += d * d
+        return _sqrt(s)
+    var s = 0.0
+    for c in range(k):
+        s += abs(Float64(a[a_off + c]) - Float64(b[b_off + c])) ** p
+    return s ** (1.0 / p)
+
 
 comptime _STACK = 64
 """The traversal stack's depth. A median-split tree over `n` points is
@@ -235,7 +271,7 @@ struct KDTree[dtype: DType, gpu: Bool = False](Movable):
 
     def query[
         count: Int = 1, Q: TensorLike = Dynamic[Self.dtype, 2]
-    ](self, x: Q) raises -> KDQuery[Self.dtype] where (
+    ](self, x: Q, p: Float64 = 2.0) raises -> KDQuery[Self.dtype] where (
         Q.dtype == Self.dtype
         and Q.LayoutType.rank == 2
         and Self.dtype.is_floating_point()
@@ -272,6 +308,46 @@ struct KDTree[dtype: DType, gpu: Bool = False](Movable):
             )
         var q = x.dim_at(0)
         var ctx = self.points.context()
+        if p != 2.0:
+            if p < 1.0:
+                raise Error("KDTree.query: p must be >= 1.0")
+            var xh = x.to_host()
+            var ph = self.points.to_host()
+            var ih = self.index.to_host()
+            var out_d = List[Scalar[Self.dtype]](
+                length=q * count, fill=Scalar[Self.dtype].max
+            )
+            var out_i = List[Scalar[DType.int64]](
+                length=q * count, fill=Int64(-1)
+            )
+            for qi in range(q):
+                var best_d = Array[Float64, count](fill=Float64.max)
+                var best_i = Array[Int64, count](fill=Int64(-1))
+                for pi in range(self.n):
+                    var dval = _minkowski_dist[Q.dtype, Self.dtype](
+                        xh, qi * self.k, ph, pi * self.k, self.k, p
+                    )
+                    if dval < best_d[count - 1]:
+                        var slot = count - 1
+                        while slot > 0 and best_d[slot - 1] > dval:
+                            best_d[slot] = best_d[slot - 1]
+                            best_i[slot] = best_i[slot - 1]
+                            slot -= 1
+                        best_d[slot] = dval
+                        best_i[slot] = ih[pi]
+                for j in range(count):
+                    out_d[qi * count + j] = (
+                        Scalar[Self.dtype](best_d[j]) if best_i[j]
+                        >= 0 else Scalar[Self.dtype].MAX
+                    )
+                    out_i[qi * count + j] = best_i[j]
+            var d_t = _same_order(
+                asarray(out_d^, ctx), row_major(_dyn_shape[2](q, count))
+            )
+            var i_t = _same_order(
+                asarray(out_i^, ctx), row_major(_dyn_shape[2](q, count))
+            )
+            return KDQuery[Self.dtype](d_t^, i_t^)
         var xs = rebind_var[Dynamic[Self.dtype, 2]](
             _same_order(x, row_major(_dyn_shape[2](q, self.k)))
         )
@@ -384,7 +460,7 @@ struct KDTree[dtype: DType, gpu: Bool = False](Movable):
 
     def query_ball_point[
         Q: TensorLike
-    ](self, x: Q, r: Float64) raises -> BallPoints where (
+    ](self, x: Q, r: Float64, p: Float64 = 2.0) raises -> BallPoints where (
         Q.dtype == Self.dtype
         and Q.LayoutType.rank == 2
         and Self.dtype.is_floating_point()
@@ -416,6 +492,34 @@ struct KDTree[dtype: DType, gpu: Bool = False](Movable):
             )
         var q = x.dim_at(0)
         var ctx = self.points.context()
+        if p != 2.0:
+            if p < 1.0:
+                raise Error("KDTree.query_ball_point: p must be >= 1.0")
+            var xh = x.to_host()
+            var ph = self.points.to_host()
+            var ih = self.index.to_host()
+            var offsets_host = List[Scalar[DType.int64]](capacity=q + 1)
+            var idx_host = List[Scalar[DType.int64]]()
+            offsets_host.append(Int64(0))
+            for qi in range(q):
+                var row_hits = List[Int64]()
+                for pi in range(self.n):
+                    if (
+                        _minkowski_dist[Q.dtype, Self.dtype](
+                            xh, qi * self.k, ph, pi * self.k, self.k, p
+                        )
+                        <= r
+                    ):
+                        row_hits.append(ih[pi])
+                _std_sort(row_hits)
+                for h in range(len(row_hits)):
+                    idx_host.append(row_hits[h])
+                offsets_host.append(Int64(len(idx_host)))
+            if len(idx_host) == 0:
+                idx_host.append(Int64(0))
+            return BallPoints(
+                asarray(offsets_host^, ctx), asarray(idx_host^, ctx)
+            )
         var xs = rebind_var[Dynamic[Self.dtype, 2]](
             _same_order(x, row_major(_dyn_shape[2](q, self.k)))
         )
@@ -552,3 +656,95 @@ struct KDTree[dtype: DType, gpu: Bool = False](Movable):
             body, Coord(q), ctx
         )
         ctx.synchronize()
+
+    def query_pairs(
+        self, r: Float64, p: Float64 = 2.0
+    ) raises -> Dynamic[DType.int64, 2] where Self.dtype.is_floating_point():
+        """All distinct pairs `(i, j)` with `i < j` whose Minkowski `p`-norm
+        distance is at most `r`. `scipy.spatial.KDTree.query_pairs(r, p=p)`.
+
+        Args:
+            r: Maximum distance.
+            p: Minkowski norm (`1.0`, `2.0`, `inf`, or any `p >= 1.0`).
+
+        Returns:
+            An `m x 2` int64 tensor of sorted `(i, j)` pairs (`0 x 2` if none).
+
+        Raises:
+            If `p < 1.0` or `r < 0.0`.
+        """
+        if p < 1.0:
+            raise Error("KDTree.query_pairs: p must be >= 1.0")
+        if r < 0.0:
+            raise Error("KDTree.query_pairs: r must be non-negative")
+        var ctx = self.points.context()
+        var ph = self.points.to_host()
+        var ih = self.index.to_host()
+        var n = self.n
+        var k = self.k
+        var orig = List[Scalar[Self.dtype]](
+            length=n * k, fill=Scalar[Self.dtype](0)
+        )
+        for pi in range(n):
+            var oi = Int(ih[pi])
+            for c in range(k):
+                orig[oi * k + c] = ph[pi * k + c]
+        var pairs = List[Scalar[DType.int64]]()
+        for i in range(n):
+            for j in range(i + 1, n):
+                if (
+                    _minkowski_dist[Self.dtype, Self.dtype](
+                        orig, i * k, orig, j * k, k, p
+                    )
+                    <= r
+                ):
+                    pairs.append(Int64(i))
+                    pairs.append(Int64(j))
+        var m = len(pairs) // 2
+        if m == 0:
+            return Dynamic[DType.int64, 2](row_major(_dyn_shape[2](0, 2)), ctx)
+        return _same_order(asarray(pairs^, ctx), row_major(_dyn_shape[2](m, 2)))
+
+    def count_neighbors(
+        self,
+        other: KDTree[Self.dtype, Self.gpu],
+        r: Float64,
+        p: Float64 = 2.0,
+    ) raises -> Int where Self.dtype.is_floating_point():
+        """Count pairs `(i, j)` with `i` in `self` and `j` in `other` at
+        Minkowski `p`-norm distance `<= r`.
+        `scipy.spatial.KDTree.count_neighbors(other, r, p=p)`.
+
+        Args:
+            other: Second `KDTree` of the same dimension `k`.
+            r: Maximum distance.
+            p: Minkowski norm (`1.0`, `2.0`, `inf`, or any `p >= 1.0`).
+
+        Returns:
+            Number of pairs within distance `r`.
+
+        Raises:
+            If dimensions mismatch, `p < 1.0`, or `r < 0.0`.
+        """
+        if self.k != other.k:
+            raise Error(
+                "KDTree.count_neighbors: trees must have same dimension"
+            )
+        if p < 1.0:
+            raise Error("KDTree.count_neighbors: p must be >= 1.0")
+        if r < 0.0:
+            raise Error("KDTree.count_neighbors: r must be non-negative")
+        var ah = self.points.to_host()
+        var bh = other.points.to_host()
+        var k = self.k
+        var total = 0
+        for i in range(self.n):
+            for j in range(other.n):
+                if (
+                    _minkowski_dist[Self.dtype, Self.dtype](
+                        ah, i * k, bh, j * k, k, p
+                    )
+                    <= r
+                ):
+                    total += 1
+        return total

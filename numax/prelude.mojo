@@ -532,6 +532,8 @@ from .interpolate.spline import (
 from .interpolate.chebyshev import Chebyshev, chebval
 from .interpolate.grid import RegularGridInterpolator, interpn
 from .interpolate.scattered import (
+    CloughTocher2DInterpolator,
+    LinearNDInterpolator,
     NearestNDInterpolator,
     RBFInterpolator,
     griddata,
