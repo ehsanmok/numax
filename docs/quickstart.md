@@ -1,58 +1,98 @@
+---
+title: Quickstart
+section: Start Here
+order: 1
+summary: Install νMAX and run your first tensor, autodiff, and GPU programs in five minutes.
+---
+
 # Quickstart
 
-From a clean project to printed answers: a tensor, a derivative, a GPU
-call. Every block below is a complete program; `pixi run doc-check`
-compiles all of them.
+This guide takes you from a fresh Pixi project to working tensor math, exact forward-mode derivatives, GPU execution, and the seam between `Tensor` and `Array`. Every `mojo` block on this page is compiled in CI by `pixi run doc-check`.
 
 ## Install
 
-Add numax to a pixi project:
+Add `numax` from [mojo-forge](https://prefix.dev/channels/mojo-forge) to your project's `pixi.toml`:
 
 ```toml
 [workspace]
-channels = ["https://conda.modular.com/max", "conda-forge"]
-preview = ["pixi-build"]
+channels = [
+  "https://prefix.dev/mojo-forge",
+  "https://conda.modular.com/max",
+  "https://prefix.dev/conda-forge",
+]
 
 [dependencies]
-numax = { git = "https://github.com/ehsanmok/numax.git" }
+numax = ">=0.4.0,<0.5"
 ```
 
-Pin a `tag = "..."` for a release. Inside a clone of numax itself, every
-`mojo` call needs the repository on the import path: `pixi run mojo -I .
-file.mojo`, or `pixi run run file.mojo`, which adds `-I .` for you.
+```bash
+pixi install
+```
 
-## A tensor
+Requires [pixi](https://pixi.sh). `mojo` and `max-core` install as transitive dependencies (`max-core` is governed by the [MAX License](https://www.modular.com/legal/max-license)).
+
+For the latest development version from git (requires `preview = ["pixi-build"]` under `[workspace]`):
+
+```toml
+[dependencies]
+numax = { git = "https://github.com/ehsanmok/numax.git", branch = "main" }
+```
+
+Inside a local clone of `numax` itself, pass `-I .` so Mojo resolves the package from the working tree:
+
+```bash
+pixi run mojo -I . examples/basic/npy_interop.mojo
+pixi run run examples/basic/npy_interop.mojo   # supplies -I . for you
+```
+
+## Your first tensor program
+
+`Static[dtype, *dims]` is a `Tensor` whose shape lives in its type. Factories (`linspace`, `zeros`, `ones`, `eye`) default to the host when you omit the trailing `DeviceContext`.
+
+```mojo
+from numax.prelude import *
+from numax.stats import sum  # shadows Mojo's builtin sum, so it stays outside prelude
+
+
+def main() raises:
+    var x = linspace[5, f64](0.0, 1.0)
+    print(x)
+
+    var y = exp(x) * 2.0 + 1.0
+    print(y)
+    print(mean(y), sum(y))
+
+    var a = Static[f64, 2, 2]([4.0, 2.0, 2.0, 3.0])
+    print(cholesky(a))
+    print(a @ a)
+
+    var mask = x > 0.5
+    print(mask)
+```
+
+When extents are only known at runtime (such as a matrix read from disk), use the `*_dyn` factories to create a `Dynamic[dtype, rank]` tensor:
 
 ```mojo
 from numax.prelude import *
 
 
 def main() raises:
-    var x = linspace[5, DType.float64](0.0, 1.0)
-    print(x)
-    var y = exp(x) * 2.0 + 1.0
-    print(y)
-    var a = Static[DType.float64, 2, 2]([4.0, 2.0, 2.0, 3.0])
-    print(cholesky(a))
-    print(a @ a)
-    var mask = x > 0.5
-    print(mask)
+    var rows = 3
+    var cols = 4
+    var m = zeros_dyn[f64, 2](rows, cols)
+    print(m.dim[0](), m.dim[1](), m.size())
 ```
 
-`Static[dtype, *dims]` is a tensor whose shape is part of its type; the
-factories (`linspace`, `zeros`, `eye`, ...) and the constructor take the
-device last and default to the host. Operators, `@` and comparisons work
-as in NumPy.
+`Tensor` is `Movable`, not `Copyable`. Assigning `var b = a` moves ownership; call `copy(a)` when you want a duplicate buffer.
 
-## A derivative
+## Exact derivatives without a second function
 
-The same function, evaluated at a `Dual`, returns its value and its
-derivative -- no second function, no finite difference.
+Write a function once against the `FloatLike` trait. Calling it with `Plain[f64]` computes the value; calling it with `Dual[Plain[f64]]` computes both $f(x)$ and $f'(x)$ in one pass using dual-number arithmetic, with no finite-difference step size to tune.
 
 ```mojo
-from numax import Dual, FloatLike, Plain
+from numax import Dual, FloatLike, Plain, f64
 
-comptime P = Plain[DType.float64]
+comptime P = Plain[f64]
 
 
 def f[T: FloatLike](x: T) -> T:
@@ -66,11 +106,11 @@ def main():
     print("f'(2) =", result.deriv)
 ```
 
-## On a GPU
+Because `FloatLike` conformers nest, `Gradient[Dual[P], 2]` computes a full $2 \times 2$ Hessian, and `Complex[Dual[P]]` computes holomorphic derivatives.
 
-A tensor lives where its `DeviceContext` says. Tensors know where they live,
-so routines auto-dispatch to the operand's device when `gpu` is omitted
-(and still accept explicit `gpu=True`/`gpu=False`).
+## Running on a GPU
+
+A `Tensor` owns a MAX `DeviceBuffer` and tracks which device holds it. Pass a `DeviceContext()` as the last argument to any factory, and subsequent operations auto-dispatch to that device when `gpu` is omitted.
 
 ```mojo
 from max.gpu.host import DeviceContext
@@ -79,19 +119,46 @@ from numax.prelude import *
 
 def main() raises:
     var gpu = DeviceContext()
-    var x = linspace[1024, DType.float32](0.0, 1.0, gpu)
+    var x = linspace[1024, f32](0.0, 1.0, gpu)
     var y = exp(x)
     var z = y * 2.0
     print(z.on_host(), z.to_host()[1023])
 ```
 
-Use `float32` on a device: Metal has no `double`, and on CUDA everything
-routed through `matmul` (the factorizations, `solve`, `eigh`, `svd`) is
-`float32` only at the 26.8 pin. A `float64` device tensor falls back to the
-host with a one-line notice.
+Use `f32` (`DType.float32`) on accelerators: Metal has no `float64`, and on CUDA every routine backed by MAX's `matmul` (factorizations, `solve`, `eigh`, `svd`) requires `float32` at MAX 26.8. Calling `to_host()` copies results back to host memory safely on both Metal and CUDA.
 
-## Next
+## Crossing between `Tensor` and `Array`
 
-`examples/` runs the rest of the library end to end, `docs/features.md`
-lists every public name, and `llms.txt` is the one-page guide to the
-traps.
+Six subpackages (`linalg`, `optimize`, `integrate`, `interpolate`, `fft`, `signal`) overload the same function names across two array types:
+
+- `Tensor` for device-resident arrays and large runtime-shaped problems backed by MAX kernels.
+- `Array[T, n]` for small compile-time-sized values in registers that accept any `FloatLike` conformer (`Dual`, `Gradient`, `Compensated`, `Interval`, `Complex`, `Decimal`).
+
+`to_array` and `to_tensor` cross between the two explicitly:
+
+```mojo
+from numax.prelude import *
+
+comptime P = Plain[f64]
+
+
+def main() raises:
+    var m = eye[3, f64]()
+    var lifted = to_array[P](m)
+    var chol = cholesky[P, 3](lifted)
+    var back = to_tensor[f64, 3, 3](chol)
+    print(back)
+```
+
+## Choosing imports
+
+- `from numax.prelude import *` brings in `Tensor`, `Static`, `Dynamic`, `f32`/`f64`, the conformers, elementwise math, and the common entry points. It intentionally omits names that shadow Mojo builtins (`sum`, `prod`, `min`, `max`, `abs`, `all`, `any`, `round`, `copysign`) and the distribution namespaces (`norm`, `gamma`, `beta`, and siblings).
+- `from numax import ...` reaches the full flat public surface.
+- `from numax.linalg import ...` (or any other subpackage) scopes imports to one subsystem.
+- `numax.ndimage` is always imported by subpackage (`from numax.ndimage import gaussian_filter`) so its n-d `convolve` and `correlate` never collide with `numax.signal`.
+
+## Next steps
+
+- Coming from Python? Read [Coming from NumPy and SciPy](coming-from-numpy-scipy.md).
+- Want to understand memory layouts, views, and `map_blocks`? Read [Tensors and devices](concepts/tensors-and-devices.md).
+- Ready to solve domain problems? Jump to [Linear algebra](guides/linear-algebra.md), [Optimization](guides/optimization.md), or [FFTs and signal processing](guides/fft-and-signal-processing.md).

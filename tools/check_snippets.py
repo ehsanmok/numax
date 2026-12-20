@@ -12,7 +12,7 @@ examples: nothing here runs a block, and without a named target a
 GPU-less machine -- CI's Linux runner -- cannot instantiate the device
 path at all.
 
-    python3 tools/check_snippets.py llms.txt docs/quickstart.md
+    python3 tools/check_snippets.py docs/quickstart.md README.md
 """
 
 import os

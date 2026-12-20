@@ -1,150 +1,88 @@
-"""numax: one kernel, several meanings.
+"""numax: numerical computing for Mojo on MAX.
 
-A numerical computing library built on MAX -- what NumPy and SciPy
-provide, on MAX's tensors: special functions, dense linear algebra with
-its spectral decompositions (`eigh`, `eig`, `svd`, `schur`, `qz`, `einsum`),
-sparse matrices and Krylov/direct solvers (`CSR`, `CSC`, `COO`, SpMV/SpMM,
-`cg`, `minres`, `bicgstab`, `gmres`, `lsqr`, `eigsh`, `eigs`, `svds`,
-`spsolve`), optimization (constrained, global, assignment and linear
-programming too), quadrature and stiff/non-stiff ODE solvers, interpolation,
-FFTs at any length with first-class `ComplexTensor`, signal processing,
-computational geometry and spatial search, clustering and n-d image
-processing, distributions and statistics, and a NumPy-named array surface
-with `.npy`, `.npz` and text interchange, written in Mojo against MAX's
-`TileTensor` and kernel infrastructure. Tensors know where they live, so
-every `Tensor` entry point auto-dispatches to the operand's device when
-`gpu` is omitted (and still accepts explicit `gpu=True`/`False`).
+One kernel, several meanings, any device.
 
-Two axes, co-equal: a composable type layer, where one kernel written
-against `FloatLike` means several things depending on the type it is
-called with, and NumPy/SciPy parity built MAX-first, where every kernel
-MAX ships is called rather than rewritten and every one it lacks is
-written in MAX's idiom.
+νMAX (`numax`) brings NumPy and SciPy's numerical computing surface to Mojo on
+MAX.
 
-**One kernel, several meanings.** Every function is written once against
-the `FloatLike` trait. The type you call it with decides what comes back:
-a value (`Plain`), a derivative (`Dual`), a full gradient (`Gradient`),
-extra precision (`Compensated`), exact base-10 fixed point (`Decimal`), a
-complex result (`Complex`), or an interval bound (`Interval`). They nest,
-so autodiff, precision and complex arithmetic compose instead of each
-needing its own copy of every kernel. Because the decompositions,
-quadrature rules, ODE steps and root solvers are themselves written this
-way, a whole algorithm -- a 24x24 eigensolve, a Newton iteration over it
--- runs inside one GPU thread at `Dual` as readily as at `Plain`
-(`examples/advanced/quantum_well.mojo`). `map_blocks` is the batched entry
-point: one small problem per lane or per thread, structure-of-arrays so a
-lane load is consecutive (`examples/advanced/batched_solve.mojo`, 4096 SPD
-4x4 Cholesky solves plus a derivative through them).
+`Tensor` owns a MAX `DeviceBuffer` and exposes MAX's `TileTensor`. Operations
+auto-dispatch to the operand's device when `gpu` is omitted, calling MAX
+kernels where MAX ships them and extending the rest in MAX's idiom with zero
+per-vendor code.
 
-**One tensor, every device.** `Tensor` owns a MAX `DeviceBuffer`, so the
-`DeviceContext` passed to a factory decides host or device memory: the
-same kernel, any accelerator, unmodified. Nothing else changes, and
-`.tile()` yields the `TileTensor` every MAX kernel takes, borrowing the
-tensor at the mutability of the binding. `Tensor` and the borrowed `TensorView`
-both conform to `TensorLike`, so a routine written once against that bound
-runs on a whole tensor or on a sub-block of one without a copy, and a
-`Tensor` is `DevicePassable`: `enqueue_function` takes it directly and the
-kernel receives the view. Its shape lives
-in its layout type, so `Static[f32, 2, 3]` and `Dynamic[f32, 2]` -- extents
-compiled in, extents supplied at run time -- are one type, not two.
-`to_array` lifts a tensor into the conformer tier and `to_tensor` lowers
-the answer back: a `Dual` projects to a `(value, derivative)` pair and a
-`Gradient[.., n]` to a value plus its partials, one `dtype` tensor per
-conformer field, because a tensor element cannot hold the conformer
-itself.
+Kernels, decompositions, quadrature rules, ODE steps, and root finders written
+against `FloatLike` run unchanged at `Plain` (hardware SIMD), `Dual` (exact
+forward-mode derivatives), `Gradient` (full gradients), `Compensated`
+(extended precision), `Complex`, `Interval`, or `Decimal`, and they nest.
 
-**NumPy and SciPy's ground.** The SciPy entry points are spelled the way
-SciPy spells them, method strings included, and `.npy`/`.npz`/text files
-round-trip byte for byte with NumPy, so a program ported from NumPy ingests
-the files it has and hands results back the same way. The full inventory is
-`docs/features.md`; what is routed to MAX, written here, or left out on
-purpose -- distributed execution, dtype promotion, reverse-mode autodiff --
-is `docs/parity.md`, which carries a disposition for every name left out
-rather than only the themes.
-
-**Measured, per processor.** CPU and GPU numbers are never mixed into one
-comparison, and `docs/performance.md` carries every figure with the
-harness that produced it, on an Apple M3 Pro (Metal), an AMD EPYC +
-NVIDIA A10G (CUDA), and an Intel Xeon Platinum 8559C + NVIDIA B200 (SM100),
-including where this version is slow: the dense factorizations and spectral
-decompositions still trail vendor cuSOLVER/LAPACK on small/medium blocks
-because each panel step is host-orchestrated, even as `matmul`, `einsum`,
-`map`, BLAS-1, sparse SpMV and CPU `rfft` match or beat CuPy, PyTorch and
-SciPy on the same machine.
-
-**Accurate on purpose.** Every approximation documents an error bound,
-`pixi run accuracy` checks it against mpmath references at 50 digits, and
-`Plain` carries its own one-ulp `exp`, `ln` and `erf` at `float64`.
-
-Young and experimental, so APIs may change. Not here yet, each on purpose:
-fancy indexing (`take`, `compress`, `put_mask`, `set_at` and `select` are
-the spellings), dtype promotion (`astype` is explicit), reverse-mode
-autodiff (`Gradient` is forward and was measured against a tape), and
-distributed execution. One hardware/upstream limit is not a decision: on a
-device everything routed through `matmul` is `float32` only, since MAX's
-GEMV has no `float64` shuffle at the 26.8 pin (and Metal has no `float64`).
+Subpackages cover dense and sparse linear algebra, FFTs with `ComplexTensor`,
+signal processing, special functions, statistics and distributions,
+optimization, ODEs and quadrature, interpolation, spatial geometry,
+clustering, n-d image processing, arbitrary-precision integers, and
+`.npy`/`.npz`/text I/O.
 
 ```mojo
 from numax import Dual, FloatLike, Plain, f32
 
-def g[T: FloatLike](x: T) -> T:              # written once, no `dtype`
+def g[T: FloatLike](x: T) -> T:
     return (-(x * x)).exp()
 
 def main():
-    print(g(Plain[f32](0.5)).v)              # 0.7788008  -- just the value
+    print(g(Plain[f32](0.5)).v)              # 0.7788008  value
     var d = g(Dual[Plain[f32]].seed(0.5))    # derivative seeded to 1
     print(d.value.v, d.deriv.v)              # 0.7788008 -0.7788008
 ```
 
 ## Layout
 
-Subpackages follow NumPy/SciPy naming, so a NumPy or SciPy import has an
-obvious counterpart. Each one re-exports its own public surface, and this
-root package re-exports all of them, so both spellings work:
+Subpackages follow NumPy and SciPy naming. Each re-exports its own public
+surface, and this root package re-exports all of them (except `numax.ndimage`,
+which stays a qualified import so its n-d `convolve`/`correlate` never collide
+with `numax.signal`).
 
 ```mojo
-from numax.prelude import *                # the common surface, one line
-from numax import Dual, cholesky, quad     # flat, everything in one place
-from numax.linalg import cholesky          # or by subsystem
-from numax.linalg import cholesky
+from numax.prelude import *                # common surface in one line
+from numax import Dual, cholesky, quad     # flat root surface
+from numax.linalg import cholesky          # single subsystem
 ```
 
-`numax.prelude` leaves out the names that would shadow a Mojo builtin
-(`sum`, `prod`, `min`, `max`, `abs`, `all`, `any`, `round`, `copysign`) so
-that a star import is safe; its own docstring lists them and where to
-reach them.
+`numax.prelude` omits names that shadow Mojo builtins (`sum`, `prod`, `min`,
+`max`, `abs`, `all`, `any`, `round`, `copysign`) and the distribution
+namespaces (`norm`, `gamma`, `beta`, and siblings) so a star import stays safe.
 
-| Subpackage | Contents |
+| Subpackage | Domain |
 |---|---|
-| `numax.core` | `FloatLike` and its conformers, `Tensor` and `ComplexTensor` (SoA `re`/`im` with full arithmetic, `@`, `vdot`) creation and manipulation, fluent `Tensor` methods (`.to`, `.cpu`, `.gpu`, `.T`, `.sum`, `.mean`, `.norm`, `.step_slice`, `a[i, :]`, `a[:, j]`), `broadcast_arrays`/`put_mask`/`set_at`, arithmetic and operators, elementwise math, comparisons and logic, sorting and searching, `pi`/`e`. The tensor engine itself -- `map`/`reduce`/`reduce_axis`/`broadcast_op_rows`/`map_blocks` -- is `numax.core.functional`. The NumPy-named surface shares one residency-aware launcher: omit `gpu` and a device-resident tensor runs on its device automatically |
-| `numax.special` | Γ and B with their incomplete forms, `erf`/`erfc`/`erfinv`/`erfcinv`, Bessel at integer (`j0`...`y1`) and arbitrary order (`jv`/`yv`/`iv`/`kv`, `spherical_jn`/`spherical_yn`), Airy, Struve, the exponential integrals `expi`/`exp1`/`expn`, `sici`/`fresnel`, `zeta`, `hyp1f1`/`hyp2f1`, Owen's T, Lambert `W`, elliptic `K`/`E`, orthogonal polynomials, `factorial`/`comb`/`perm`/`poch`, the information-theoretic `xlogy`/`rel_entr`/`kl_div`/`entr`, activations, and `logsumexp` over `Tensor` through MAX's `OnlineLogSumExp` monoid. Every one is tier 1: fixed iteration, launchable inside a kernel, with its error bound checked by `pixi run accuracy` |
-| `numax.linalg` | The `Tensor` tier, through MAX: `matmul`/`matvec`/`batched_matmul`/`inner`/`tensordot`/`cross` and comptime/runtime `einsum`/`einsum_path` lowered to MAX GEMM; `cholesky`/`lu_factor`/`lu`/`qr_factor`/`qr`/`ldl` (blocked `sytrf`)/`solve` with `.unpack()` tuple destructuring; `solve_triangular`/`cholesky_solve`/`lstsq`/`inverse`/`det`/`slogdet`/`norm`/`trace`/`tensorsolve`/`tensorinv`; full spectral decompositions (`sytrd`, `eigvalsh`/`eigh`, `eig_banded`, `svdvals`/`svd`, `pinv`/`cond`/`matrix_rank`, `hessenberg`, `eigvals`, full complex `eig`, `schur`, `qz`), matrix equations (`solve_sylvester`, `solve_continuous_lyapunov`, `solve_discrete_lyapunov`, `solve_continuous_are`, `solve_discrete_are`), and matrix functions (`expm`, `expm_frechet`, `sqrtm`, `logm`, `funm`, `cosm`/`sinm`, `fractional_matrix_power`) with `Dynamic` parity; structured constructors (`toeplitz`, `hankel`, `circulant`, `companion`, `hilbert`, `pascal`, `hadamard`, ...) and banded/Toeplitz solves. `numax.linalg`'s `Array` tier shares these names for register-resident `FloatLike` differentiation |
-| `numax.sparse` | CPU- and GPU-resident sparse formats (`CSRMatrix`, `CSCMatrix`, `COOMatrix`) with format conversions, sparse arithmetic and Gustavson `CSR @ CSR`; parallel CPU and warp-cooperative GPU `spmv`/`spmv_into`/`spmm` and level-scheduled `spsolve_triangular`; `LinearOperator` and device-resident Krylov solvers (`cg`, `minres`, `bicgstab`, `gmres`, `lsqr`), sparse spectral solvers (`eigsh`, `eigs`, `svds`), and direct RCM-ordered `splu`/`spsolve` |
-| `numax.optimize` | `minimize` (`bfgs`, `l-bfgs`, `cg`, `powell`, box bounds, `slsqp` under `LinearConstraint`/`NonlinearConstraint`, and `cobyla`), `linprog` and `milp`, `linear_sum_assignment` (rectangular Jonker-Volgenant Hungarian), global optimizers (`differential_evolution`, GPU-batched `differential_evolution_batched`, `dual_annealing`), `root`, `nnls`/`lsq_linear` and `least_squares`/`curve_fit` over `Tensor`; `numax.optimize`'s `Array` tier holds fixed-iteration `newton`/`halley`/`bisection` and `root_scalar`, `root`, `minimize`, `minimize_scalar` and exact-AD `least_squares`/`curve_fit` |
-| `numax.integrate` | `trapezoid`/`simpson`/`cumulative_trapezoid`/`cumulative_simpson`/`romb` over sampled `Tensor`s; adaptive `quad`, `quad_vec`, variable-bound `dblquad` and `tplquad`, `solve_ivp` (`RK45`, `Radau` 3-stage 5th-order implicit RK, variable-order 1–5 `BDF` with dense output), `solve_ivp_stiff`, `solve_bvp`; `numax.integrate`'s `Array` tier holds fixed-node Gauss-Legendre/Simpson/trapezoid and `rk4`/`dopri5` that differentiate at `Dual` |
-| `numax.interpolate` | `interp`, `horner`, `BSpline`/`make_interp_spline`, non-uniform cubic splines (`CubicSpline`, `PchipInterpolator`, `Akima1DInterpolator`, `CubicHermiteSpline`), `Chebyshev.fit`/`chebval`, `RegularGridInterpolator`/`interpn`, and scattered-data `RBFInterpolator`, `NearestNDInterpolator`, Delaunay-backed `LinearNDInterpolator`, `CloughTocher2DInterpolator` and `griddata(method="nearest"|"linear"|"cubic")`; plus the `Array` tier's differentiable splines and Chebyshev fits |
-| `numax.fft` | `fft`/`ifft`, `rfft`/`irfft`, `hfft`/`ihfft`, `fft2`/`ifft2`/`rfft2`/`fftn`/`ifftn`/`rfftn`/`irfftn`, `fftshift`/`ifftshift`, `fftfreq`/`rfftfreq` over `Tensor` and `ComplexTensor` at any length -- SIMD radix-4/radix-2 on CPU, single-CTA shared-memory GPU FFT up to `n = 4096`, Bluestein for arbitrary lengths; `dct`/`idct`/`dst`/`idst`/`dctn`/`dstn` types I–IV; plus the differentiable `Array` tier |
-| `numax.signal` | `convolve`/`correlate`/`convolve2d`/`correlate2d` and `rfft`-backed `fftconvolve`, window factories, `lfilter`/`filtfilt`/`sosfilt`/`sosfiltfilt`/`deconvolve`, `medfilt`, `detrend`, `savgol_filter`, `resample`/`resample_poly`/`upfirdn`, `firwin`, `periodogram`/`welch`/`spectrogram`/`stft`, `hilbert` (`numax.signal.hilbert`), `find_peaks`/`find_peaks_cwt`/`peak_widths`, and IIR design `butter`/`cheby1`/`cheby2`/`ellip`/`bessel`/`iirfilter` with `freqz`/`sosfreqz`/`group_delay` |
-| `numax.stats` | NumPy reductions (`sum`/`mean`/`median`/`mode`/`argmax`/`cumsum`/...), `quantile`/`percentile` (13 methods), `nan*` reductions, `histogram`/`histogram2d`/`histogramdd`/`bincount`/`digitize`, correlation/regression (`cov`, `corrcoef`, `pearsonr`, `spearmanr`, `kendalltau`, `linregress`, `rankdata`, `zscore`), shape statistics, hypothesis tests (`ttest_*`, `chisquare`, `ks_1samp`/`ks_2samp`, `f_oneway`, `mannwhitneyu`, `wilcoxon`, `shapiro`, `anderson`, `kruskal`, `levene`, `bartlett`, `fisher_exact`, `chi2_contingency`, `binomtest`, `normaltest`, `jarque_bera`), `ecdf`/`gaussian_kde`/`gaussian_kde_nd`, `bootstrap`/`permutation_test`, `scipy.stats` univariate distributions over scalars and `Tensor`s, multivariate distributions (`multivariate_normal`, `dirichlet`, `wishart`), and Philox `Generator` sampling on host or device |
-| `numax.spatial` | `cdist`/`pdist`/`squareform` in seven metrics, `KDTree` (`query`, `query_ball_point`, `query_pairs`, `count_neighbors`, Minkowski `p`-norms), computational geometry (`ConvexHull`, `Delaunay` with `find_simplex`, `Voronoi`), and 3-D `Rotation` (`from_quat`/`from_matrix`/`from_euler`/`from_rotvec`, `.apply` on CPU/GPU) with `Slerp` |
-| `numax.cluster` | `kmeans`/`kmeans2`/`vq`/`whiten` and `hierarchy.linkage`/`inconsistent`/`fcluster` |
-| `numax.ndimage` | N-d filters (`gaussian_filter`, `uniform_filter`, `median_filter`, `minimum_filter`, `maximum_filter`, `correlate`, `convolve`, per-axis `sigma`/`size`), B-spline `zoom`/`shift`/`map_coordinates`/`affine_transform`/`rotate` (CPU+GPU), `label`, `find_objects`, `sum_labels`, `center_of_mass`, binary (`binary_erosion`/`dilation`/`opening`/`closing`/`fill_holes`) and greyscale (`grey_erosion`/`dilation`) morphology, and exact Euclidean distance transform. Qualified import only (`from numax.ndimage import ...`) |
-| `numax.io` | NumPy `.npy` (`numpy.load`/`numpy.save`) and `.npz` archive (`savez`/`loadz`/`NpzArchive`/`NpzFile`) byte-compatible with NumPy, delimited text (`savetxt`/`loadtxt`/`loadtxt_1d`), and numax's `NMX1` (`nmx.save`/`nmx.load`). Printing is `print(a)` |
+| `numax.core` | `FloatLike` and its seven conformers, `Tensor`, `ComplexTensor`, `TensorView`, elementwise math, comparisons, sorting, and `numax.core.functional` (`map`, `reduce`, `map_blocks`) |
+| `numax.linalg` | Dense BLAS, `einsum`, factorizations (`cholesky`, `lu`, `qr`, `ldl`), spectral decompositions (`eigh`, `eig`, `svd`, `schur`, `qz`), matrix functions, control equations, and differentiable `Array` overloads |
+| `numax.sparse` | CPU and GPU `CSRMatrix`/`CSCMatrix`/`COOMatrix`, `spmv`/`spmm`, `LinearOperator`, Krylov solvers (`cg`, `minres`, `bicgstab`, `gmres`, `lsqr`), `eigsh`/`eigs`/`svds`, and `splu`/`spsolve` |
+| `numax.optimize` | `minimize` (`bfgs`, `l-bfgs`, `cg`, `powell`, `slsqp`, `cobyla`), `linprog`, `milp`, `linear_sum_assignment`, global optimizers, `root`, `nnls`/`lsq_linear`, `least_squares`, and exact-AD `Array` overloads |
+| `numax.integrate` | Sampled quadrature, adaptive `quad`/`dblquad`/`tplquad`, `solve_ivp` (`RK45`, `Radau`, `BDF`), `solve_bvp`, and Tier-1 `gauss_legendre`/`rk4`/`dopri5` |
+| `numax.interpolate` | `interp`, `CubicSpline`, `PchipInterpolator`, `Akima1DInterpolator`, `BSpline`, `Chebyshev`, `RegularGridInterpolator`, `RBFInterpolator`, Delaunay `griddata` |
+| `numax.fft` | Arbitrary-length 1-D/2-D/N-D FFTs, `rfft`/`irfft`, `dct`/`dst` (Types I-IV), `ComplexTensor` native, and differentiable `Array` FFT |
+| `numax.signal` | Convolution (`convolve`, `fftconvolve`), windows, FIR/IIR design (`firwin`, `butter`, `cheby1`/`cheby2`, `ellip`, `bessel`), `lfilter`/`filtfilt`/`sosfilt`, spectral estimators (`welch`, `stft`), and `find_peaks` |
+| `numax.stats` | Reductions, NaN-safe stats, 13-method quantiles, histograms, correlation/regression, univariate and multivariate distributions, KDE/ECDF, hypothesis tests, resampling, and Philox `Generator` |
+| `numax.special` | Tier-1 gamma/beta, error/Faddeeva, Bessel/Airy/Struve, exponential/elliptic/hypergeometric/zeta, orthogonal polynomials, information theory, activations, and `logsumexp` |
+| `numax.spatial` | Pairwise distances (`cdist`/`pdist`), Minkowski `KDTree`, `ConvexHull`, `Delaunay`, `Voronoi`, 3-D `Rotation`, and `Slerp` |
+| `numax.cluster` | `kmeans`/`kmeans2`, `vq`/`whiten`, and hierarchical `linkage`/`inconsistent`/`fcluster` |
+| `numax.ndimage` | Rank 1-8 filters, CPU/GPU B-spline `zoom`/`rotate`/`affine_transform`, labeling, binary/greyscale morphology, and `distance_transform_edt` (qualified import only) |
+| `numax.io` | Byte-compatible `.npy` and `.npz` interchange with NumPy, delimited text (`loadtxt`/`savetxt`), and `NMX1` |
+| `numax.mp` | Host-only arbitrary-precision integer arithmetic (`BigInt`) |
 
-## The two tiers
+## Execution tiers and limits
 
-**Tier 1** is everything with a fixed iteration count and no per-lane
-branching, and therefore launchable inside a GPU thread: the special
-functions, `numax.linalg`'s `Array` tier, the fixed-step algorithms. **Tier 2**
-is `numax.linalg`'s `Tensor` tier (host-orchestrated, though `gpu=True` still
-runs MAX's GPU kernels), `optimize`, the adaptive half of `integrate`,
-`sorting` and `io`: `Plain`-only, free to loop or branch on data. `ops`,
-`elementwise`, `logic` and the reductions are tier 2 in shape and run
-through MAX on either processor, chosen by one `gpu` parameter. Every
-subpackage's docstring declares its tier, and tier 1 never calls tier 2.
+**Tier 1** (`FloatLike`-generic) runs a fixed iteration count with no per-lane
+branching, so it launches inside a GPU thread unmodified. **Tier 2**
+(`Plain`-only) may loop to a tolerance or branch on data; `Tensor` routines
+still dispatch MAX GPU kernels on device buffers. Tier 1 never calls Tier 2.
 
-Design rationale: `docs/architecture.md`. What numax absorbs from
-NumPy/SciPy, routes to MAX, or leaves out: `docs/parity.md`.
+Every special function carries an error bound checked against 50-digit `mpmath`
+references (`pixi run accuracy`). Fancy indexing, implicit dtype promotion,
+reverse-mode autodiff, and distributed execution are intentionally omitted. On
+GPUs, `matmul`-backed routines are `float32` only at MAX 26.8.
+
+See the user guides in `docs/` for walkthroughs, [Why νMAX](../docs/why/index.html),
+[Architecture](../docs/architecture/index.html), [Parity](../docs/parity/index.html),
+and [Performance](../docs/performance/index.html).
 """
 
 # Numeric types: the `FloatLike` trait and its conformers, plus the

@@ -4,19 +4,11 @@ on:
   push:
     branches: [main]
     paths-ignore:
-      - '**/*.md'
-      - '**/*.png'
-      - '**/*.svg'
-      - 'docs/**'
       - '.cursor/**'
       - 'LICENSE'
   pull_request:
     branches: [main]
     paths-ignore:
-      - '**/*.md'
-      - '**/*.png'
-      - '**/*.svg'
-      - 'docs/**'
       - '.cursor/**'
       - 'LICENSE'
   workflow_dispatch:
@@ -38,32 +30,6 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v5
-
-      # mojodoc's pixi-build-backend pin ("pixi-build-rattler-build
-      # ==0.3.13") is incompatible with numax's (">=0.4"), and the
-      # 0.3.x backend has no candidates on the channels numax solves
-      # against today -- so mojodoc is invoked as a CLI rather than
-      # depended on via pixi. CI clones it as a sibling so the
-      # MOJODOC_CLI path that pixi.toml's docs-build task expects
-      # resolves. See the comment above [feature.dev.dependencies] in
-      # pixi.toml. Revisit when mojodoc's backend pin is bumped.
-      - name: Clone mojodoc as a sibling checkout
-        run: |
-          git clone --depth 1 https://github.com/ehsanmok/mojodoc.git ../mojodoc
-          cd ../mojodoc
-          # Install the CLI's build dependencies (pnpm + nodejs are
-          # in mojodoc's own [dependencies] when its pixi env solves,
-          # but its env currently fails the same way numax's would).
-          # Install via the system package manager + npm instead.
-          sudo apt-get update && sudo apt-get install -y nodejs npm
-          sudo npm install -g pnpm
-          # `--no-frozen-lockfile` because mojodoc's .gitignore excludes
-          # pnpm-lock.yaml, so a fresh clone has no lockfile and pnpm's
-          # CI default (frozen) fails with ERR_PNPM_NO_LOCKFILE. Commit
-          # the lockfile upstream and this can go back to frozen.
-          pnpm install --no-frozen-lockfile
-          pnpm run build
-          ls packages/cli/dist/index.js
 
       - name: Setup Pixi
         uses: prefix-dev/setup-pixi@v0.11.2

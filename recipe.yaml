@@ -50,57 +50,29 @@ requirements:
 about:
   homepage: https://github.com/ehsanmok/numax
   license: Apache-2.0 WITH LLVM-exception
-  summary: Numerical computing for Mojo on MAX -- what NumPy and SciPy provide, on MAX's tensors, each kernel written once and running on any device MAX drives.
+  license_file: LICENSE
+  summary: Numerical computing for Mojo on MAX. One kernel, several meanings, any device.
   description: |
-    numax is a numerical computing library for Mojo built on MAX -- what
-    NumPy and SciPy provide, on MAX's tensors: special functions, dense
-    linear algebra with its spectral decompositions (eigh, eig, svd, schur,
-    qz, einsum, and the matrix functions on the Schur form), sparse matrices
-    and Krylov/direct solvers (CSR, CSC, COO, SpMV/SpMM, CG, MINRES,
-    BiCGSTAB, GMRES, LSQR, eigsh, eigs, svds, spsolve), optimization
-    (minimize with l-bfgs, bounds, SLSQP and COBYLA, linprog, milp,
-    linear_sum_assignment, GPU-batched differential_evolution,
-    dual_annealing, root, nnls), quadrature (including variable-bound
-    dblquad/tplquad) and stiff/non-stiff ODE solvers (RK45, Radau, BDF,
-    solve_bvp), interpolation (including Delaunay linear/cubic griddata),
-    FFTs at any length with first-class ComplexTensor, signal processing,
-    computational geometry and spatial search (ConvexHull, Delaunay,
-    Voronoi, Rotation/Slerp, cdist, Minkowski KDTree), clustering (kmeans,
-    linkage), n-d image processing (ndimage), the scipy.stats distributions
-    over tensors, the NumPy/SciPy statistics surface from quantile and
-    histogram through multivariate distributions, multi-D KDE and hypothesis
-    tests, and a NumPy-named array surface with .npy, .npz and text
-    interchange. The SciPy entry points are spelled the way SciPy spells
-    them, method strings included. Tensors know where they live, so every
-    Tensor entry point auto-dispatches to the operand's device when gpu is
-    omitted (and still takes explicit gpu=True/False), and device-resident
-    work -- factorizations, sparse Krylov loops, reductions, transforms,
-    sampling -- never rounds through the host.
+    numax brings NumPy and SciPy's numerical computing surface to Mojo on MAX.
+    Tensor owns a MAX DeviceBuffer, exposes TileTensor, and auto-dispatches
+    operations to the operand's device when gpu is omitted, calling MAX
+    kernels where MAX ships them and extending the rest in MAX's idiom with
+    zero per-vendor code.
 
-    Every kernel is written once against a trait (FloatLike), so the type
-    you call it with decides what comes back: a value (Plain), a derivative
-    (Dual), a full gradient (Gradient), extra precision (Compensated),
-    exact base-10 fixed point (Decimal), a complex result (Complex), or an
-    interval bound (Interval). They nest, so a Hessian or a holomorphic
-    derivative needs no separate implementation. Tensors own MAX
-    DeviceBuffers and carry their shape in their layout type, with extents
-    either compiled in or supplied at run time, so numax.core.functional drives
-    any of it across MAX's TileTensor on CPU or GPU. A borrowed TensorView
-    conforms to the same TensorLike bound as Tensor, so a routine written
-    once takes a whole tensor or a sub-block of one without a copy, and a
-    Tensor is DevicePassable: a kernel launch takes the tensor itself.
+    Kernels, decompositions, quadrature rules, ODE steps, and root finders
+    written against the FloatLike trait run unchanged at Plain (hardware
+    SIMD), Dual (exact forward-mode derivatives), Gradient (full gradients),
+    Compensated (extended precision), Complex, Interval, or Decimal, and they
+    nest for Hessians and holomorphic derivatives.
 
-    Every approximation documents an error bound and pixi run accuracy
-    checks it against mpmath references at 50 digits; Plain carries its own
-    one-ulp exp, ln and erf at float64, where std.math's are far off there.
+    Subpackages cover dense and sparse linear algebra, arbitrary-length FFTs
+    with ComplexTensor, signal processing, special functions verified against
+    50-digit mpmath references, statistics and distributions, optimization
+    (unconstrained, constrained, LP/MILP, global), quadrature and stiff/non-stiff
+    ODEs, interpolation, spatial geometry, clustering, n-d image processing,
+    arbitrary-precision integers, and byte-compatible .npy/.npz/text I/O.
 
-    Young and experimental, so APIs may change. Not here yet, each on
-    purpose: fancy indexing (take, compress, put_mask, set_at and select are
-    the spellings), dtype promotion (astype is explicit), reverse-mode
-    autodiff (Gradient is forward and was measured against a tape), and
-    distributed execution. One hardware/upstream limit is not a decision: on
-    a device everything routed through matmul is float32 only, since MAX's
-    GEMV has no float64 shuffle at the 26.8 pin (and Metal has no float64).
-    docs/why.md says what numax is for and what it does not claim;
-    docs/parity.md carries a disposition for every NumPy and SciPy name left
-    out.
+    Young and experimental, so APIs may change. Fancy indexing, implicit
+    dtype promotion, reverse-mode autodiff, and distributed execution are
+    intentionally omitted. On GPUs, matmul-backed routines are float32 only
+    at MAX 26.8. Documentation: https://ehsanmok.github.io/numax/.

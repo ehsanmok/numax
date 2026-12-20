@@ -1,3 +1,10 @@
+---
+title: Performance
+section: Reference
+order: 5
+summary: Per-processor CPU and GPU benchmark measurements, roofline analysis, and where νMAX currently trails LAPACK or cuSOLVER.
+---
+
 # Performance
 
 > Companion to [bench/README.md](../bench/README.md), which has the

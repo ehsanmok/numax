@@ -1,3 +1,10 @@
+---
+title: NumPy and SciPy parity
+section: Reference
+order: 4
+summary: Per-area survey of what νMAX delegates to MAX, extends in MAX's idiom, or intentionally leaves out.
+---
+
 # NumPy/SciPy parity: what numax absorbs, and what it doesn't
 
 For every piece of NumPy/SciPy surface a caller might expect, this records

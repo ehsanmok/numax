@@ -1,0 +1,69 @@
+/* νMAX documentation brand styling for mojodoc */
+
+:root {
+  --content-max-width: 920px;
+  --sidebar-width: 288px;
+  --numax-cyan: #22d3ee;
+  --numax-violet: #7c5cff;
+}
+
+:root, [data-theme="dark"] {
+  --bg-void: #070a10;
+  --bg-deep: #0b1019;
+  --bg-surface: #111827;
+  --bg-raised: #161f31;
+  --bg-elevated: #1e293b;
+  --border-subtle: rgba(148, 163, 184, 0.14);
+  --border-default: rgba(148, 163, 184, 0.24);
+}
+
+[data-theme="light"] {
+  --bg-void: #f8fafc;
+  --bg-deep: #f1f5f9;
+  --bg-surface: #ffffff;
+  --bg-raised: #f8fafc;
+  --bg-elevated: #e2e8f0;
+  --border-subtle: rgba(15, 23, 42, 0.09);
+  --border-default: rgba(15, 23, 42, 0.16);
+}
+
+.logo-img {
+  height: 28px;
+  border-radius: 4px;
+}
+
+.prose p,
+.prose ul,
+.prose ol {
+  max-width: 78ch;
+}
+
+.prose table {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+
+.prose thead {
+  background: var(--bg-raised);
+}
+
+.prose tr:last-child td {
+  border-bottom: 0;
+}
+
+.prose code:not(pre code) {
+  padding: 0.12em 0.38em;
+  border-radius: 5px;
+  background: var(--bg-elevated);
+  font-size: 0.88em;
+}
+
+.prose pre {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+}
+
+.prose blockquote {
+  border-left: 3px solid var(--numax-cyan);
+  background: color-mix(in srgb, var(--ember) 8%, transparent);
+}

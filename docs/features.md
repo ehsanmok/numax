@@ -1,3 +1,10 @@
+---
+title: Feature inventory
+section: Reference
+order: 3
+summary: Complete inventory of the public νMAX surface organized by subpackage.
+---
+
 # Features
 
 Complete inventory of what ships in [`numax/`](../numax/), walking

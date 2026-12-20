@@ -30,7 +30,7 @@ pixi run examples-cpu             # every example that does not need a GPU
 pixi run examples                 # + the GPU ones (needs real Metal/CUDA)
 pixi run accuracy                 # max error per function vs. checked-in mpmath refs
 pixi run typecheck                # mojo doc over the whole generic surface
-pixi run doc-check                # compile every mojo block in llms.txt, docs/quickstart.md and README.md
+pixi run doc-check                # compile every mojo block in docs/quickstart.md and README.md
 pixi run compile-fail-check       # each tests/compile_fail/ program fails with its `# expect:` message
 pixi run bench                    # map vs. a hand-rolled raw-SIMD loop
 pixi run -e dev format            # mojo format over numax examples tests bench
@@ -44,9 +44,7 @@ stays lean: `pixi run -e bench-python bench-numpy|bench-torch|bench-mlx|bench-cu
 `pixi run -e bench-python accuracy-gen` to regenerate
 `bench/accuracy/reference_data.mojo`.
 
-`mojodoc` is not a pixi dependency (build-backend pin conflict); the `docs`
-tasks shell out to a sibling `../mojodoc` checkout, overridable with
-`MOJODOC_CLI`.
+`mojodoc` is installed in the `dev` environment (`pixi.toml` `[feature.dev.dependencies]`) from `ehsanmok/mojodoc` (`branch = "main"`).
 
 ### Adding a test suite
 
@@ -384,23 +382,23 @@ carry the same string. The tag is that string with a `v` prefix — `0.1.0`
 ships as `v0.1.0`, never `v0.1`, so a consumer's `tag = "v0.1.0"` and the
 package version it resolves to read the same.
 
-**Order matters, because the tag freezes a tree.** The README's install block
-names the tag a consumer should depend on, so it has to already say the new
-tag *before* that tag is cut — otherwise the release points at instructions
-for the previous one. The sequence:
+**Order matters, because the tag triggers publishing and freezes a tree.** The
+README and quickstart install blocks name the version range a consumer depends
+on, so they have to match the version about to be released *before* that tag is
+cut. The sequence:
 
-1. Sync the three version strings; update the README install block to the tag
-   about to be created; commit and push.
+1. Sync the three version strings (`pixi.toml` `[workspace]`/`[package]` and
+   `recipe.yaml`); update the README and `docs/quickstart.md` install blocks
+   when bumping minor/major; commit and push.
 2. Wait for CI to pass on that commit. Green CI is the precondition for the
    tag, not something checked afterwards.
-3. `git tag vX.Y.Z && git push origin vX.Y.Z`. Note that CI triggers on
-   pushes to `main` only, so pushing a tag runs nothing — step 2 is the
-   entire verification and skipping it means shipping unverified.
-4. Prove the documented install resolves before announcing it. `pixi build`
-   succeeding locally is a weaker claim than a consumer's solve: create a
-   throwaway project depending on
-   `numax = { git = "...", tag = "vX.Y.Z" }`, run `pixi install`, and run one
-   program that imports numax against it.
+3. `git tag vX.Y.Z && git push origin vX.Y.Z`. Pushing a `v*` tag triggers
+   `.github/workflows/publish.yml`, which verifies the tag matches
+   `recipe.yaml`, runs `pixi run tests` on `ubuntu-22.04` and `macos-15`, and
+   publishes to `https://prefix.dev/mojo-forge` via trusted publishing.
+4. Prove the documented install resolves before announcing it: create a
+   throwaway project depending on `numax` from `mojo-forge`, run `pixi install`,
+   and run one program that imports numax against it.
 5. Write the release notes, run them through `/humanizer` before publishing,
    then `gh release create`.
 

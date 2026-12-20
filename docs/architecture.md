@@ -1,3 +1,10 @@
+---
+title: Architecture
+section: Reference
+order: 2
+summary: Package layout, the FloatLike trait, the fixed-iteration Tier-1 invariant, and the MAX TileTensor engine.
+---
+
 # Architecture
 
 > Companion to the top-level [README](../README.md). For what numax is for,

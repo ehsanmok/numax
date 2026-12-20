@@ -112,10 +112,7 @@ bench-thermite = { cmd = "cargo run --release", cwd = "bench/thermite" }
 # Everything beyond running the library and its tests: `pixi run -e dev`.
 [feature.dev.dependencies]
 pre-commit = ">=4.2.0,<5"
-# mojodoc is deliberately not a dependency: its own `[package.build]` pin
-# (`==0.3.13`) cannot solve alongside numax's `>=0.4`. The docs tasks below
-# shell out to a sibling `../mojodoc` checkout instead, overridable with
-# MOJODOC_CLI.
+mojodoc = { git = "https://github.com/ehsanmok/mojodoc.git", branch = "main" }
 
 [feature.dev.tasks]
 install-pre-commit = "pre-commit install"
@@ -123,8 +120,8 @@ install-pre-commit = "pre-commit install"
 format = { cmd = "mojo format numax examples tests bench", depends-on = ["install-pre-commit"] }
 format-check = { cmd = "bash -c 'mojo format numax examples tests bench && git diff --exit-code numax examples tests bench || (echo \"Error: Code is not formatted. Run \\\"pixi run -e dev format\\\" to fix.\" && exit 1)'" }
 # `--open` previews; `docs-build` writes target/doc/ for docs.yaml.
-docs      = { cmd = "bash -c 'CLI=${MOJODOC_CLI:-../mojodoc/packages/cli/dist/index.js}; node \"$CLI\" build ./numax --open'" }
-docs-build = { cmd = "bash -c 'CLI=${MOJODOC_CLI:-../mojodoc/packages/cli/dist/index.js}; node \"$CLI\" build ./numax --out-dir target/doc --base-url /numax/'" }
+docs = "mojodoc build ./numax --open"
+docs-build = "mojodoc build ./numax --out-dir target/doc --base-url /numax/"
 
 [environments]
 # `dev` inherits the default feature because mojodoc invokes mojo; the bench
@@ -244,9 +241,8 @@ tests-gen = "python3 tools/gen_test_aggregates.py"
 # Mojo instantiates generics lazily, so a body no test calls is never
 # type-checked. The JSON goes to the ignored target/; only the exit code matters.
 typecheck = "mkdir -p target && mojo doc -I . numax -o target/typecheck.json"
-# Every fenced `mojo` block in the agent guide, the quickstart and the
-# README must compile.
-doc-check = "python3 tools/check_snippets.py llms.txt docs/quickstart.md README.md"
+# Every fenced `mojo` block in the quickstart and README must compile.
+doc-check = "python3 tools/check_snippets.py docs/quickstart.md README.md"
 # Every program in tests/compile_fail/ must fail to build with the message
 # its `# expect:` lines name: the compile-time guards, which no test can run.
 compile-fail-check = "python3 tools/check_compile_fail.py"

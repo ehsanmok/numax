@@ -1,3 +1,10 @@
+---
+title: Why νMAX
+section: Reference
+order: 1
+summary: Positioning, runnable proofs for each claim, and what νMAX intentionally does not claim.
+---
+
 # Why numax
 
 > Companion to the top-level [README](../README.md). This page says what
