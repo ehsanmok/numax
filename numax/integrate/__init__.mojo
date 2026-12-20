@@ -42,11 +42,13 @@ from .integrate import (
     IVPResult,
     quad,
     dblquad,
+    tplquad,
     fixed_quad,
     quad_vec,
     solve_ivp,
     solve_ivp_stiff,
 )
+from .stiff import StiffIVPResult, solve_ivp_bdf, solve_ivp_radau
 from .bvp import BVPResult, solve_bvp
 from .ode import Step, dopri5, dopri5_step, rk4_system
 from .quadrature import (

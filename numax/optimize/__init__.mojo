@@ -28,6 +28,14 @@ and `jacobian` -- because a `dtype`-monomorphic tensor cannot hold a
 which is the shape a `Tensor` exists to not be.
 """
 
+from .assignment import AssignmentResult, linear_sum_assignment
+from .global_opt import (
+    GlobalOptResult,
+    cobyla,
+    differential_evolution,
+    differential_evolution_batched,
+    dual_annealing,
+)
 from .least_squares import FitResult, curve_fit, least_squares
 from .linear import LinearResult, lsq_linear, nnls
 from .linprog import Bounds, LinprogResult, linprog

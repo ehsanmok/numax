@@ -54,6 +54,7 @@ from ._array.ode import dopri5_step
 from .ode import dopri5_step as _tensor_dopri5_step
 from .ode import _axpy_into, _dopri5_stages, _Stages
 from .ode import _target as _ode_target
+from .stiff import StiffIVPResult, solve_ivp_bdf, solve_ivp_radau
 from ..core.tensorlike import TensorLike, dim
 from ..core.tensor import _same_order, Dynamic, Static, _dyn_shape, copy
 from layout.layout import row_major
@@ -832,6 +833,161 @@ def dblquad[
     return total * span_x * span_y
 
 
+def dblquad[
+    f: def(Float64, Float64) thin -> Float64,
+    gfun: def(Float64) thin -> Float64,
+    hfun: def(Float64) thin -> Float64,
+    n: Int = 16,
+](ax: Float64, bx: Float64) -> Float64:
+    """Integrate `f(x, y)` over the variable-bound region
+    `ax <= x <= bx`, `gfun(x) <= y <= hfun(x)` using a tensor-product
+    `n`-point Gauss-Legendre rule mapped onto `[gfun(x), hfun(x)]` at every
+    outer node `x`. `scipy.integrate.dblquad(f, ax, bx, gfun, hfun)`.
+
+    Parameters:
+        f: Integrand `f(x, y) -> Float64`.
+        gfun: Lower `y` limit `gfun(x) -> Float64`.
+        hfun: Upper `y` limit `hfun(x) -> Float64`.
+        n: Gauss-Legendre order along each axis (default 16).
+
+    Args:
+        ax: Lower `x` limit.
+        bx: Upper `x` limit.
+
+    Returns:
+        The integral estimate over `{(x, y) : ax <= x <= bx, gfun(x) <= y <= hfun(x)}`.
+    """
+    comptime nodes = _gauss_legendre_nodes[n]()
+    comptime weights = _gauss_legendre_weights[n]()
+
+    var mid_x = 0.5 * (ax + bx)
+    var span_x = 0.5 * (bx - ax)
+
+    var total = 0.0
+    comptime for i in range(n):
+        comptime node_i = nodes[i]
+        comptime weight_i = weights[i]
+        var xi = mid_x + span_x * node_i
+        var ay = gfun(xi)
+        var by = hfun(xi)
+        var mid_y = 0.5 * (ay + by)
+        var span_y = 0.5 * (by - ay)
+        var inner = 0.0
+        comptime for j in range(n):
+            comptime node_j = nodes[j]
+            comptime weight_j = weights[j]
+            var yj = mid_y + span_y * node_j
+            inner += weight_j * f(xi, yj)
+        total += weight_i * inner * span_y
+    return total * span_x
+
+
+def tplquad[
+    f: def(Float64, Float64, Float64) thin -> Float64,
+    gfun: def(Float64) thin -> Float64,
+    hfun: def(Float64) thin -> Float64,
+    qfun: def(Float64, Float64) thin -> Float64,
+    rfun: def(Float64, Float64) thin -> Float64,
+    n: Int = 12,
+](ax: Float64, bx: Float64) -> Float64:
+    """Integrate `f(x, y, z)` over the 3-D variable-bound region
+    `ax <= x <= bx`, `gfun(x) <= y <= hfun(x)`, `qfun(x, y) <= z <= rfun(x, y)`
+    using an `n x n x n` tensor-product Gauss-Legendre rule.
+    `scipy.integrate.tplquad(f, ax, bx, gfun, hfun, qfun, rfun)`.
+
+    Parameters:
+        f: Integrand `f(x, y, z) -> Float64`.
+        gfun: Lower `y` limit `gfun(x)`.
+        hfun: Upper `y` limit `hfun(x)`.
+        qfun: Lower `z` limit `qfun(x, y)`.
+        rfun: Upper `z` limit `rfun(x, y)`.
+        n: Gauss-Legendre order along each axis (default 12).
+
+    Args:
+        ax: Lower `x` limit.
+        bx: Upper `x` limit.
+
+    Returns:
+        The triple integral estimate.
+    """
+    comptime nodes = _gauss_legendre_nodes[n]()
+    comptime weights = _gauss_legendre_weights[n]()
+
+    var mid_x = 0.5 * (ax + bx)
+    var span_x = 0.5 * (bx - ax)
+
+    var total = 0.0
+    comptime for i in range(n):
+        comptime node_i = nodes[i]
+        comptime weight_i = weights[i]
+        var xi = mid_x + span_x * node_i
+        var ay = gfun(xi)
+        var by = hfun(xi)
+        var mid_y = 0.5 * (ay + by)
+        var span_y = 0.5 * (by - ay)
+        var sum_y = 0.0
+        comptime for j in range(n):
+            comptime node_j = nodes[j]
+            comptime weight_j = weights[j]
+            var yj = mid_y + span_y * node_j
+            var az = qfun(xi, yj)
+            var bz = rfun(xi, yj)
+            var mid_z = 0.5 * (az + bz)
+            var span_z = 0.5 * (bz - az)
+            var sum_z = 0.0
+            comptime for k in range(n):
+                comptime node_k = nodes[k]
+                comptime weight_k = weights[k]
+                var zk = mid_z + span_z * node_k
+                sum_z += weight_k * f(xi, yj, zk)
+            sum_y += weight_j * sum_z * span_z
+        total += weight_i * sum_y * span_y
+    return total * span_x
+
+
+def tplquad[
+    f: def(Float64, Float64, Float64) thin -> Float64, n: Int = 10
+](
+    ax: Float64,
+    bx: Float64,
+    ay: Float64,
+    by: Float64,
+    az: Float64,
+    bz: Float64,
+) -> Float64:
+    """Integrate `f(x, y, z)` over the rectangular box
+    `[ax, bx] x [ay, by] x [az, bz]` with an `n x n x n` Gauss-Legendre rule."""
+    comptime nodes = _gauss_legendre_nodes[n]()
+    comptime weights = _gauss_legendre_weights[n]()
+
+    var mid_x = 0.5 * (ax + bx)
+    var span_x = 0.5 * (bx - ax)
+    var mid_y = 0.5 * (ay + by)
+    var span_y = 0.5 * (by - ay)
+    var mid_z = 0.5 * (az + bz)
+    var span_z = 0.5 * (bz - az)
+
+    var total = 0.0
+    comptime for i in range(n):
+        comptime node_i = nodes[i]
+        comptime weight_i = weights[i]
+        var xi = mid_x + span_x * node_i
+        var sum_y = 0.0
+        comptime for j in range(n):
+            comptime node_j = nodes[j]
+            comptime weight_j = weights[j]
+            var yj = mid_y + span_y * node_j
+            var sum_z = 0.0
+            comptime for k in range(n):
+                comptime node_k = nodes[k]
+                comptime weight_k = weights[k]
+                var zk = mid_z + span_z * node_k
+                sum_z += weight_k * f(xi, yj, zk)
+            sum_y += weight_j * sum_z
+        total += weight_i * sum_y
+    return total * span_x * span_y * span_z
+
+
 # ------------------------------------------------ dense output and events
 
 comptime _DENSE_P: Array[Float64, 28] = [
@@ -1552,4 +1708,31 @@ def solve_ivp[
         rtol,
         atol,
         max_steps,
+    )
+
+
+def solve_ivp[
+    f: def(Float64, List[Float64]) thin -> List[Float64]
+](
+    t0: Float64,
+    y0: List[Float64],
+    t1: Float64,
+    method: StaticString = "Radau",
+    rtol: Float64 = 1e-6,
+    atol: Float64 = 1e-9,
+    max_steps: Int = 10000,
+    t_eval: Optional[List[Float64]] = None,
+) raises -> StiffIVPResult:
+    """Integrate a stiff ODE system `dy/dt = f(t, y)` over a host `List[Float64]`
+    state using `method="Radau"` (3-stage 5th-order L-stable Radau IIA) or
+    `method="BDF"` (variable-order 1-5 BDF).
+    `scipy.integrate.solve_ivp(f, (t0, t1), y0, method=method)`."""
+    if method == "Radau" or method == "radau":
+        return solve_ivp_radau[f](t0, y0, t1, rtol, atol, max_steps, t_eval)
+    if method == "BDF" or method == "bdf":
+        return solve_ivp_bdf[f](t0, y0, t1, rtol, atol, max_steps, t_eval)
+    raise Error(
+        "solve_ivp: unknown stiff method '",
+        method,
+        "' (expected 'Radau' or 'BDF')",
     )

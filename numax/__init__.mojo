@@ -564,6 +564,14 @@ from .linalg import (
 from .optimize.least_squares import FitResult, curve_fit, least_squares
 from .optimize.linear import LinearResult, lsq_linear, nnls
 from .optimize.linprog import Bounds, LinprogResult, linprog
+from .optimize.assignment import AssignmentResult, linear_sum_assignment
+from .optimize.global_opt import (
+    GlobalOptResult,
+    cobyla,
+    differential_evolution,
+    differential_evolution_batched,
+    dual_annealing,
+)
 from .optimize.milp import LinearConstraint, MilpResult, milp
 from .optimize.slsqp import NonlinearConstraint
 from .optimize.minimize import MinimizeResult, minimize
@@ -582,7 +590,9 @@ from .integrate.integrate import (
     quad_vec,
     solve_ivp,
     solve_ivp_stiff,
+    tplquad,
 )
+from .integrate.stiff import StiffIVPResult, solve_ivp_bdf, solve_ivp_radau
 from .integrate.bvp import BVPResult, solve_bvp
 from .spatial.distance import cdist, pdist, squareform
 from .spatial.geometry import ConvexHull, Delaunay, Voronoi
