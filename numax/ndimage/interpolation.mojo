@@ -35,7 +35,7 @@ prefilter; it cannot express B-spline interpolation of order 2 to 5, the
 modes above, or arbitrary coordinates. **Extend.**
 """
 
-from std.math import floor, pow
+from std.math import cos, floor, pow, sin
 
 from layout import Coord, coord_to_index_list
 from layout.layout import row_major
@@ -948,3 +948,331 @@ def zoom[
         cval,
     )
     return _shaped[T.dtype, rank](flat^, out_dims)
+
+
+def _evaluate_affine[
+    dtype: DType, rank: Int, gpu: Bool
+](
+    coeffs: Dynamic[dtype, 1],
+    dims: SIMD[DType.int64, 8],
+    npad: Int,
+    matrix: SIMD[dtype, 64],
+    offset: SIMD[dtype, 8],
+    out_dims: SIMD[DType.int64, 8],
+    count: Int,
+    order: Int,
+    mode: Int,
+    cval: Float64,
+) raises -> Dynamic[dtype, 1] where dtype.is_floating_point():
+    """General affine transform evaluator: for each output multi-index `o`,
+    evaluates input coordinate `i = matrix @ o + offset` via B-spline
+    interpolation on CPU or GPU."""
+    comptime S = Scalar[dtype]
+    var ctx = coeffs.context()
+    var out = Dynamic[dtype, 1](row_major(_dyn_shape[1](count)), ctx)
+    var strides = _strides(dims, rank)
+    var ostrides = _strides(out_dims, rank)
+    var cp = coeffs.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
+    var op = out.tile()
+    var spline = _spline_mode(mode)
+    var footprint = 1
+    for _ in range(rank):
+        footprint *= order + 1
+    var fill = S(cval)
+    var pad = S(npad)
+
+    @always_inline
+    def body[
+        w: Int, alignment: Int = 1
+    ](coord: Coord) {
+        var cp,
+        var op,
+        var dims,
+        var strides,
+        var ostrides,
+        var matrix,
+        var offset,
+        var pad,
+        var order,
+        var mode,
+        var spline,
+        var fill,
+        var footprint,
+    }:
+        var k = coord_to_index_list(coord)[0]
+        var oidx = SIMD[dtype, 8](0)
+        var rest = k
+        comptime for a in range(rank):
+            oidx[a] = S(rest // Int(ostrides[a]))
+            rest = rest % Int(ostrides[a])
+
+        var starts = SIMD[DType.int64, 8](0)
+        var constant = False
+        var weights = SIMD[dtype, 64](0)
+        comptime for a in range(rank):
+            var cc = offset[a]
+            comptime for b in range(rank):
+                cc += matrix[a * 8 + b] * oidx[b]
+            cc += pad
+            var n = Int(dims[a])
+            if mode != _GRID_CONSTANT and mode != _NEAREST:
+                cc = _map_coordinate[dtype](cc, n, mode)
+            if cc > S(-1) or mode == _GRID_CONSTANT or mode == _NEAREST:
+                var start: Int
+                if order % 2 == 1:
+                    start = Int(floor(cc)) - order // 2
+                else:
+                    start = Int(floor(cc + S(0.5))) - order // 2
+                starts[a] = Int64(start)
+                var wv = SIMD[dtype, 8](0)
+                if order == 0:
+                    wv[0] = S(1)
+                else:
+                    wv = _weights[dtype](cc, order)
+                comptime for j in range(8):
+                    weights[a * 8 + j] = wv[j]
+            else:
+                constant = True
+
+        var result = fill
+        if not constant:
+            result = S(0)
+            for f in range(footprint):
+                var fr = f
+                var idx = 0
+                var weight = S(1)
+                var is_cval = False
+                comptime for a in range(rank - 1, -1, -1):
+                    var j = fr % (order + 1)
+                    fr //= order + 1
+                    var n = Int(dims[a])
+                    var i = Int(starts[a]) + j
+                    if i < 0 or i >= n:
+                        if mode == _GRID_CONSTANT:
+                            is_cval = True
+                        else:
+                            i = Int(_map_coordinate[dtype](S(i), n, spline))
+                    idx += i * Int(strides[a])
+                    weight *= weights[a * 8 + j]
+                var sample = fill if is_cval else cp[unsafe_offset=idx]
+                result += weight * sample
+        op.ptr[unsafe_offset=k] = result
+
+    elementwise[simd_width=1, target=_target[gpu]()](body, Coord(count), ctx)
+    ctx.synchronize()
+    return out^
+
+
+def affine_transform[
+    T: TensorLike, M: TensorLike, gpu: Bool = False
+](
+    input: T,
+    matrix: M,
+    offset: Optional[List[Float64]] = None,
+    output_shape: Optional[List[Int]] = None,
+    order: Int = 3,
+    mode: StaticString = "constant",
+    cval: Float64 = 0.0,
+    prefilter: Bool = True,
+) raises -> Dynamic[T.dtype, T.LayoutType.rank] where (
+    T.dtype.is_floating_point()
+    and T.LayoutType.rank >= 1
+    and T.LayoutType.rank <= 8
+    and M.dtype.is_floating_point()
+    and (M.LayoutType.rank == 1 or M.LayoutType.rank == 2)
+):
+    """Apply an affine transformation to `input` via B-spline interpolation.
+    `scipy.ndimage.affine_transform(input, matrix, offset, output_shape, ...)`.
+
+    For each output coordinate `o`, samples `input` at `matrix @ o + offset`.
+    If `matrix` is 1-D of length `rank`, it is treated as a diagonal matrix.
+
+    Parameters:
+        T: The tensor type of `input`, rank 1 to 8, floating point.
+        M: Transformation matrix (`(rank, rank)` or diagonal `(rank,)`).
+        gpu: Whether to filter and evaluate on `input`'s device.
+
+    Args:
+        input: The input array.
+        matrix: The inverse coordinate transformation matrix.
+        offset: Optional offset vector of length `rank` (defaults to zeros).
+        output_shape: Optional output shape of length `rank` (defaults to
+            `input`'s shape).
+        order: B-spline order in `[0, 5]`.
+        mode: Boundary mode (`"constant"`, `"nearest"`, `"reflect"`, `"mirror"`,
+            `"wrap"`, `"grid-wrap"`, `"grid-constant"`).
+        cval: Constant fill value for outside coordinates.
+        prefilter: Whether to run the spline prefilter when `order > 1`.
+
+    Returns:
+        The transformed array.
+
+    Raises:
+        On shape mismatch, invalid `order` or `mode`, or device failure.
+    """
+    comptime dtype = T.dtype
+    comptime rank = T.LayoutType.rank
+    if order < 0 or order > 5:
+        raise Error("affine_transform: order must be in [0, 5], got ", order)
+    var code = _mode_code(mode)
+
+    var m_host = matrix.to_host()
+    var mat = SIMD[dtype, 64](0)
+    comptime if M.LayoutType.rank == 1:
+        if matrix.dim_at(0) != rank:
+            raise Error("affine_transform: 1-D matrix length must equal rank")
+        for a in range(rank):
+            mat[a * 8 + a] = Scalar[dtype](Float64(m_host[a]))
+    else:
+        if matrix.dim_at(0) != rank or matrix.dim_at(1) != rank:
+            raise Error("affine_transform: 2-D matrix must be (rank, rank)")
+        for a in range(rank):
+            for b in range(rank):
+                mat[a * 8 + b] = Scalar[dtype](Float64(m_host[a * rank + b]))
+
+    var off = SIMD[dtype, 8](0)
+    if Bool(offset):
+        var ol = offset.value().copy()
+        if len(ol) != rank:
+            raise Error("affine_transform: offset length must equal rank")
+        for a in range(rank):
+            off[a] = Scalar[dtype](ol[a])
+
+    var out_dims = _dims(input)
+    if Bool(output_shape):
+        var os = output_shape.value().copy()
+        if len(os) != rank:
+            raise Error("affine_transform: output_shape length must equal rank")
+        for a in range(rank):
+            if os[a] < 1:
+                raise Error(
+                    "affine_transform: output_shape entries must be >= 1"
+                )
+            out_dims[a] = Int64(os[a])
+
+    var prepared = _coefficients[T, gpu](input, order, code, cval, prefilter)
+    var flat = _evaluate_affine[dtype, rank, gpu](
+        prepared[0],
+        prepared[1],
+        prepared[2],
+        mat,
+        off,
+        out_dims,
+        _count(out_dims, rank),
+        order,
+        code,
+        cval,
+    )
+    return _shaped[dtype, rank](flat^, out_dims)
+
+
+def rotate[
+    T: TensorLike, gpu: Bool = False
+](
+    input: T,
+    angle: Float64,
+    axes: Tuple[Int, Int] = (1, 0),
+    reshape: Bool = True,
+    order: Int = 3,
+    mode: StaticString = "constant",
+    cval: Float64 = 0.0,
+    prefilter: Bool = True,
+) raises -> Dynamic[T.dtype, T.LayoutType.rank] where (
+    T.dtype.is_floating_point()
+    and T.LayoutType.rank >= 2
+    and T.LayoutType.rank <= 8
+):
+    """Rotate `input` by `angle` degrees in the plane defined by `axes`.
+    `scipy.ndimage.rotate(input, angle, axes=axes, reshape=reshape, ...)`.
+
+    Parameters:
+        T: The tensor type of `input`, rank 2 to 8, floating point.
+        gpu: Whether to filter and evaluate on `input`'s device.
+
+    Args:
+        input: The array to rotate.
+        angle: Rotation angle in degrees.
+        axes: Pair of axes `(ax0, ax1)` defining the rotation plane (default
+            `(1, 0)`, matching SciPy).
+        reshape: If `True`, expand the output shape so the entire rotated input
+            is contained without cropping.
+        order: B-spline interpolation order in `[0, 5]`.
+        mode: Boundary extension mode.
+        cval: Constant value outside boundaries.
+        prefilter: Whether to prefilter for spline orders `> 1`.
+
+    Returns:
+        The rotated array.
+
+    Raises:
+        On invalid `axes`, `order`, `mode`, or device failure.
+    """
+    comptime dtype = T.dtype
+    comptime rank = T.LayoutType.rank
+    if order < 0 or order > 5:
+        raise Error("rotate: order must be in [0, 5], got ", order)
+    var code = _mode_code(mode)
+
+    var ax0 = axes[0] + rank if axes[0] < 0 else axes[0]
+    var ax1 = axes[1] + rank if axes[1] < 0 else axes[1]
+    if ax0 < 0 or ax0 >= rank or ax1 < 0 or ax1 >= rank or ax0 == ax1:
+        raise Error("rotate: axes must be two distinct valid axes")
+
+    var dims = _dims(input)
+    var rad = angle * 3.141592653589793 / 180.0
+    var c = cos(rad)
+    var s = sin(rad)
+    # Snap exact multiples of 90 deg to clean {0, +-1} as SciPy does.
+    if abs(c) < 1e-15:
+        c = 0.0
+    if abs(s) < 1e-15:
+        s = 0.0
+
+    # Inverse rotation mapping output coords -> input coords:
+    # i[ax1] =  c * o[ax1] + s * o[ax0] + offset[ax1]
+    # i[ax0] = -s * o[ax1] + c * o[ax0] + offset[ax0]
+    var mat = SIMD[dtype, 64](0)
+    for a in range(rank):
+        mat[a * 8 + a] = Scalar[dtype](1)
+    mat[ax1 * 8 + ax1] = Scalar[dtype](c)
+    mat[ax1 * 8 + ax0] = Scalar[dtype](s)
+    mat[ax0 * 8 + ax1] = Scalar[dtype](-s)
+    mat[ax0 * 8 + ax0] = Scalar[dtype](c)
+
+    var out_dims = dims
+    if reshape:
+        var n1 = Float64(dims[ax1])
+        var n0 = Float64(dims[ax0])
+        var new_n1 = Int(abs(n1 * c) + abs(n0 * s) + 0.5)
+        var new_n0 = Int(abs(n1 * s) + abs(n0 * c) + 0.5)
+        out_dims[ax1] = Int64(max(new_n1, 1))
+        out_dims[ax0] = Int64(max(new_n0, 1))
+
+    # offset = center_in - M @ center_out
+    var c_in = SIMD[DType.float64, 8](0)
+    var c_out = SIMD[DType.float64, 8](0)
+    for a in range(rank):
+        c_in[a] = 0.5 * Float64(Int(dims[a]) - 1)
+        c_out[a] = 0.5 * Float64(Int(out_dims[a]) - 1)
+
+    var off = SIMD[dtype, 8](0)
+    for a in range(rank):
+        var mco = 0.0
+        for b in range(rank):
+            mco += Float64(mat[a * 8 + b]) * c_out[b]
+        off[a] = Scalar[dtype](c_in[a] - mco)
+
+    var prepared = _coefficients[T, gpu](input, order, code, cval, prefilter)
+    var flat = _evaluate_affine[dtype, rank, gpu](
+        prepared[0],
+        prepared[1],
+        prepared[2],
+        mat,
+        off,
+        out_dims,
+        _count(out_dims, rank),
+        order,
+        code,
+        cval,
+    )
+    return _shaped[dtype, rank](flat^, out_dims)

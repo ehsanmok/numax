@@ -17,6 +17,7 @@ MAX has nothing for this; **extend**.
 """
 
 from std.builtin.sort import sort as _sort
+from std.math import exp as _exp, sqrt as _sqrt
 
 from numax.core.rowwise import RowCoord
 from layout import Coord, coord_to_index_list
@@ -789,3 +790,168 @@ def argrelmin[
         As `argrelextrema` does.
     """
     return argrelextrema[T, "less", order, mode, gpu](data)
+
+
+def find_peaks_cwt[
+    T: TensorLike
+](
+    vector: T,
+    widths: List[Float64],
+    min_length: Int = 0,
+    min_snr: Float64 = 1.0,
+    noise_perc: Float64 = 10.0,
+) raises -> Dynamic[DType.int64, 1] where (
+    T.dtype.is_floating_point() and T.LayoutType.rank == 1
+):
+    """Find peaks in a 1-D signal using the Continuous Wavelet Transform (CWT)
+    with a Ricker (Mexican hat) wavelet and ridge-line linking across scales.
+    `scipy.signal.find_peaks_cwt(vector, widths, ...)`.
+
+    Parameters:
+        T: The tensor type of `vector`, rank 1, floating point.
+
+    Args:
+        vector: 1-D input signal.
+        widths: Ascending positive wavelet widths (scales) to probe.
+        min_length: Minimum ridge length in scales (`0` defaults to
+            `max(len(widths) // 4, 1)`).
+        min_snr: Minimum signal-to-noise ratio for a ridge to be kept.
+        noise_perc: Percentile of the smallest-scale CWT magnitudes used as the
+            noise floor (`0 < noise_perc <= 100`).
+
+    Returns:
+        1-D `int64` tensor of detected peak sample indices, ascending.
+
+    Raises:
+        If `vector` or `widths` is empty or any width is non-positive.
+    """
+    var n = vector.size()
+    var nw = len(widths)
+    if n == 0:
+        raise Error("find_peaks_cwt: vector must be non-empty")
+    if nw == 0:
+        raise Error("find_peaks_cwt: widths must be non-empty")
+    for w_idx in range(nw):
+        if not (widths[w_idx] > 0.0):
+            raise Error("find_peaks_cwt: widths must be positive")
+
+    var host = vector.to_host()
+    var x = List[Float64](capacity=n)
+    for i in range(n):
+        x.append(Float64(host[i]))
+
+    # Compute CWT matrix (nw x n) with normalized Ricker wavelet:
+    # psi(t, a) = (2 / (sqrt(3 a) * pi^(1/4))) * (1 - (t/a)^2) * exp(-t^2 / (2 a^2))
+    var cwt = List[Float64](length=nw * n, fill=0.0)
+    comptime _INV_PI_QRT = 0.7511255444649425  # pi^(-1/4)
+    for wi in range(nw):
+        var a = widths[wi]
+        var half = min(Int(5.0 * a) + 1, n)
+        var norm_c = 2.0 * _INV_PI_QRT / _sqrt(3.0 * a)
+        var wlen = 2 * half + 1
+        var wav = List[Float64](capacity=wlen)
+        for j in range(wlen):
+            var t = Float64(j - half)
+            var u = t / a
+            var u2 = u * u
+            wav.append(norm_c * (1.0 - u2) * _exp(-0.5 * u2))
+        for i in range(n):
+            var acc = 0.0
+            for j in range(wlen):
+                var idx = i + j - half
+                if idx >= 0 and idx < n:
+                    acc += x[idx] * wav[j]
+            cwt[wi * n + i] = acc
+
+    # Estimate noise floor from percentile of |cwt[0, :]|.
+    var abs0 = List[Float64](capacity=n)
+    for i in range(n):
+        abs0.append(abs(cwt[i]))
+    _sort(abs0)
+    var p_idx = Int(Float64(n - 1) * min(max(noise_perc, 0.0), 100.0) / 100.0)
+    var noise_floor = max(abs0[p_idx], 1e-12)
+
+    # Link local maxima from coarsest scale down to finest scale into ridges.
+    # Each ridge tracks (cur_col, length, best_col, max_cwt, gap_count).
+    var ridge_col = List[Int]()
+    var ridge_len = List[Int]()
+    var ridge_best_col = List[Int]()
+    var ridge_max = List[Float64]()
+    var ridge_gap = List[Int]()
+    var ridge_active = List[Bool]()
+    var max_gap = max(nw // 4, 1)
+
+    for wi in range(nw - 1, -1, -1):
+        var a = widths[wi]
+        var order_w = max(Int(a), 1)
+        var max_dist = max(Int(a), 2)
+        # Find local maxima at scale wi.
+        var scale_peaks = List[Int]()
+        for i in range(n):
+            var v = cwt[wi * n + i]
+            if v <= 0.0:
+                continue
+            var lo = max(0, i - order_w)
+            var hi = min(n - 1, i + order_w)
+            var is_max = True
+            for k in range(lo, hi + 1):
+                if k != i and cwt[wi * n + k] > v:
+                    is_max = False
+                    break
+            if is_max:
+                scale_peaks.append(i)
+
+        var used = List[Bool](length=len(scale_peaks), fill=False)
+        for r in range(len(ridge_col)):
+            if not ridge_active[r]:
+                continue
+            var best_p = -1
+            var best_d = max_dist + 1
+            for p in range(len(scale_peaks)):
+                if used[p]:
+                    continue
+                var d = abs(scale_peaks[p] - ridge_col[r])
+                if d <= max_dist and d < best_d:
+                    best_d = d
+                    best_p = p
+            if best_p >= 0:
+                used[best_p] = True
+                var col = scale_peaks[best_p]
+                ridge_col[r] = col
+                ridge_len[r] += 1
+                ridge_gap[r] = 0
+                var val = cwt[wi * n + col]
+                if val > ridge_max[r]:
+                    ridge_max[r] = val
+                    ridge_best_col[r] = col
+            else:
+                ridge_gap[r] += 1
+                if ridge_gap[r] > max_gap:
+                    ridge_active[r] = False
+
+        for p in range(len(scale_peaks)):
+            if not used[p]:
+                var col = scale_peaks[p]
+                ridge_col.append(col)
+                ridge_len.append(1)
+                ridge_best_col.append(col)
+                ridge_max.append(cwt[wi * n + col])
+                ridge_gap.append(0)
+                ridge_active.append(True)
+
+    var req_len = min_length if min_length > 0 else max(nw // 4, 1)
+    var found = List[Int64]()
+    for r in range(len(ridge_col)):
+        if ridge_len[r] >= req_len and ridge_max[r] / noise_floor >= min_snr:
+            # Refine peak location near ridge_best_col in the finest-scale window.
+            var col = ridge_best_col[r]
+            var dup = False
+            for k in range(len(found)):
+                if abs(Int(found[k]) - col) <= max(Int(widths[0]), 1):
+                    dup = True
+                    break
+            if not dup:
+                found.append(Int64(col))
+
+    _sort(found)
+    return asarray(found^, vector.context())

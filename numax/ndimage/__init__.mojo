@@ -21,10 +21,28 @@ Tier 2 over tensors. `filters.mojo` records the MAX gate: MAX's `conv`,
 cannot express ndimage's modes.
 """
 
-from .measurements import Labeled, label
-from .morphology import binary_dilation, binary_erosion, distance_transform_edt
+from .measurements import (
+    BoundingBox,
+    Labeled,
+    center_of_mass,
+    find_objects,
+    label,
+    sum_labels,
+)
+from .morphology import (
+    binary_closing,
+    binary_dilation,
+    binary_erosion,
+    binary_fill_holes,
+    binary_opening,
+    distance_transform_edt,
+    grey_dilation,
+    grey_erosion,
+)
 from .interpolation import (
+    affine_transform,
     map_coordinates,
+    rotate,
     shift,
     spline_filter,
     spline_filter1d,

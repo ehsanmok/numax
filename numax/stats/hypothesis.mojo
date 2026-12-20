@@ -48,6 +48,7 @@ Nothing: MAX has no statistical tests. **Extend.**
 
 from std.builtin.sort import sort as _sort
 from std.math import (
+    asin as _asin,
     ceil as _ceil,
     exp as _exp,
     floor as _floor,
@@ -2375,3 +2376,400 @@ def _nan_f64() -> Float64:
 
 def _inf_f64() -> Float64:
     return Float64.MAX * 2.0
+
+
+def shapiro[
+    T: TensorLike
+](x: T) raises -> TestResult where (
+    is_row_major[T] and T.dtype.is_floating_point()
+):
+    """Shapiro-Wilk test for normality (Royston AS R94 algorithm).
+    `scipy.stats.shapiro(x)`.
+
+    Computes the Shapiro-Wilk `W` statistic and Royston's p-value for sample
+    sizes `n >= 3` (recommended for `3 <= n <= 5000`).
+
+    Parameters:
+        T: The tensor type of `x`, row-major and floating point.
+
+    Args:
+        x: Sample observations, read flat (`len >= 3`).
+
+    Returns:
+        A `TestResult` with `statistic = W`, `pvalue`, and `df = 0`.
+
+    Raises:
+        If `x.size() < 3`.
+    """
+    var n = x.size()
+    if n < 3:
+        raise Error("shapiro: sample size must be at least 3, got ", n)
+
+    var vals = _values(x)
+    _sort(vals)
+
+    var mean = 0.0
+    for i in range(n):
+        mean += vals[i]
+    mean /= Float64(n)
+
+    var ss = 0.0
+    for i in range(n):
+        var d = vals[i] - mean
+        ss += d * d
+    if ss == 0.0:
+        return TestResult(1.0, 1.0, 0.0)
+
+    # Expected normal order statistics m_i = Phi^{-1}((i + 1 - 3/8) / (n + 1/4)).
+    var m = List[Float64](capacity=n)
+    var m_sum2 = 0.0
+    var fn_val = Float64(n)
+    for i in range(n):
+        var p = (Float64(i + 1) - 0.375) / (fn_val + 0.25)
+        var mi = Float64(norm.ppf[_P](_P(p), _P(0.0), _P(1.0)).v)
+        m.append(mi)
+        m_sum2 += mi * mi
+
+    var a = List[Float64](length=n, fill=0.0)
+    if n == 3:
+        a[0] = -0.7071067811865476
+        a[1] = 0.0
+        a[2] = 0.7071067811865476
+    else:
+        var u = 1.0 / _sqrt(fn_val)
+        var u2 = u * u
+        var u3 = u2 * u
+        var u4 = u2 * u2
+        var u5 = u4 * u
+        var inv_sqrt_m = 1.0 / _sqrt(m_sum2)
+        var cn = m[n - 1] * inv_sqrt_m
+        var an = cn + (
+            -2.706056 * u5
+            + 4.434685 * u4
+            - 2.071190 * u3
+            - 0.147981 * u2
+            + 0.221157 * u
+        )
+        a[n - 1] = an
+        a[0] = -an
+        if n <= 5:
+            var phi = (m_sum2 - 2.0 * m[n - 1] * m[n - 1]) / (
+                1.0 - 2.0 * an * an
+            )
+            var inv_phi = 1.0 / _sqrt(phi)
+            for i in range(1, n - 1):
+                a[i] = m[i] * inv_phi
+        else:
+            var cn1 = m[n - 2] * inv_sqrt_m
+            var an1 = cn1 + (
+                -3.582633 * u5
+                + 5.682633 * u4
+                - 1.752461 * u3
+                - 0.293762 * u2
+                + 0.042981 * u
+            )
+            a[n - 2] = an1
+            a[1] = -an1
+            var phi = (
+                m_sum2 - 2.0 * m[n - 1] * m[n - 1] - 2.0 * m[n - 2] * m[n - 2]
+            ) / (1.0 - 2.0 * an * an - 2.0 * an1 * an1)
+            var inv_phi = 1.0 / _sqrt(phi)
+            for i in range(2, n - 2):
+                a[i] = m[i] * inv_phi
+
+    var num = 0.0
+    for i in range(n):
+        num += a[i] * vals[i]
+    var w = min(max((num * num) / ss, 0.0), 1.0)
+
+    # Royston (1992/1995) p-value transformation.
+    var pval: Float64
+    if n == 3:
+        comptime _SIX_OVER_PI = 1.909859317102744
+        comptime _ASIN_SQRT_3_4 = 1.0471975511965979
+        pval = _SIX_OVER_PI * (_asin(_sqrt(w)) - _ASIN_SQRT_3_4)
+        pval = min(max(pval, 0.0), 1.0)
+    elif w >= 1.0 - 1e-15:
+        pval = 1.0
+    elif n <= 11:
+        var gamma_r = 0.459 * fn_val - 2.273
+        var l1w = _log(1.0 - w)
+        if l1w >= gamma_r:
+            pval = 0.0
+        else:
+            var y = -_log(gamma_r - l1w)
+            var mu = (
+                -0.0006714 * fn_val * fn_val * fn_val
+                + 0.025054 * fn_val * fn_val
+                - 0.39978 * fn_val
+                + 0.5440
+            )
+            var sigma = _exp(
+                -0.0020322 * fn_val * fn_val * fn_val
+                + 0.062767 * fn_val * fn_val
+                - 0.77857 * fn_val
+                + 1.3822
+            )
+            var z = (y - mu) / sigma
+            pval = Float64(norm.sf[_P](_P(z), _P(0.0), _P(1.0)).v)
+    else:
+        var xl = _log(fn_val)
+        var y = _log(1.0 - w)
+        var mu = (
+            0.0038915 * xl * xl * xl
+            - 0.083751 * xl * xl
+            - 0.31082 * xl
+            - 1.5861
+        )
+        var sigma = _exp(0.0030302 * xl * xl - 0.082676 * xl - 0.4803)
+        var z = (y - mu) / sigma
+        pval = Float64(norm.sf[_P](_P(z), _P(0.0), _P(1.0)).v)
+
+    return TestResult(w, pval, 0.0)
+
+
+struct AndersonResult(Copyable, Movable):
+    """Result of `anderson(x, dist)`: Anderson-Darling test statistic, critical
+    values, and corresponding significance levels (in percent)."""
+
+    var statistic: Float64
+    var critical_values: List[Float64]
+    var significance_level: List[Float64]
+
+    def __init__(
+        out self,
+        statistic: Float64,
+        var critical_values: List[Float64],
+        var significance_level: List[Float64],
+    ):
+        self.statistic = statistic
+        self.critical_values = critical_values^
+        self.significance_level = significance_level^
+
+
+def _fit_logistic_mle(vals: List[Float64]) -> Tuple[Float64, Float64]:
+    """MLE for logistic location `mu` and scale `s` via damped Newton."""
+    var n = len(vals)
+    var fn_val = Float64(n)
+    var mu = 0.0
+    for i in range(n):
+        mu += vals[i]
+    mu /= fn_val
+    var v = 0.0
+    for i in range(n):
+        var d = vals[i] - mu
+        v += d * d
+    var s = max(_sqrt(3.0 * v / fn_val) / 3.141592653589793, 1e-8)
+
+    for _ in range(40):
+        var g_mu = 0.0
+        var g_s = 0.0
+        var h_mm = 0.0
+        var h_ms = 0.0
+        var h_ss = 0.0
+        for i in range(n):
+            var z = (vals[i] - mu) / s
+            var ez = _exp(-abs(z))
+            var p = 1.0 / (1.0 + ez) if z >= 0.0 else ez / (1.0 + ez)
+            var pq = p * (1.0 - p)
+            # d log f / d mu = (2 p - 1) / s
+            # d log f / d s  = (-1 + z * (2 p - 1)) / s
+            var t = 2.0 * p - 1.0
+            g_mu += t / s
+            g_s += (-1.0 + z * t) / s
+            h_mm -= 2.0 * pq / (s * s)
+            h_ms -= (t + 2.0 * z * pq) / (s * s)
+            h_ss -= (-1.0 + 2.0 * z * t + 2.0 * z * z * pq) / (s * s)
+        var det = h_mm * h_ss - h_ms * h_ms
+        if abs(det) < 1e-20:
+            break
+        var dmu = -(h_ss * g_mu - h_ms * g_s) / det
+        var ds = -(-h_ms * g_mu + h_mm * g_s) / det
+        var alpha = 1.0
+        while s + alpha * ds <= 0.0 and alpha > 1e-6:
+            alpha *= 0.5
+        mu += alpha * dmu
+        s += alpha * ds
+        if abs(dmu) < 1e-12 * max(abs(mu), 1.0) and abs(ds) < 1e-12 * s:
+            break
+    return (mu, s)
+
+
+def _fit_gumbel_l_mle(vals: List[Float64]) -> Tuple[Float64, Float64]:
+    """MLE for left-skewed Gumbel (`gumbel_l` / `extreme1`) `F(x) = 1 - exp(-exp((x-mu)/beta))`.
+    """
+    # Y = -X follows right-skewed Gumbel: E[e^{-Y/beta}]... solve directly in z = (x - mu)/beta:
+    # MLE equations: sum(e^{x_i/beta} * x_i) / sum(e^{x_i/beta}) - mean(x) - beta = 0,
+    # and mu = beta * ln(mean(e^{x_i/beta})).
+    var n = len(vals)
+    var fn_val = Float64(n)
+    var mean = 0.0
+    var max_x = vals[0]
+    for i in range(n):
+        mean += vals[i]
+        if vals[i] > max_x:
+            max_x = vals[i]
+    mean /= fn_val
+    var v = 0.0
+    for i in range(n):
+        var d = vals[i] - mean
+        v += d * d
+    var beta = max(_sqrt(6.0 * v / fn_val) / 3.141592653589793, 1e-8)
+
+    for _ in range(50):
+        var s0 = 0.0
+        var s1 = 0.0
+        var s2 = 0.0
+        for i in range(n):
+            var e = _exp((vals[i] - max_x) / beta)
+            var dx = vals[i] - max_x
+            s0 += e
+            s1 += e * dx
+            s2 += e * dx * dx
+        var r = s1 / s0
+        var f_val = max_x + r - mean - beta
+        # d/d(beta) (r - beta) = -(s2/s0 - r^2) / beta^2 - 1
+        var df_val = -(s2 / s0 - r * r) / (beta * beta) - 1.0
+        if abs(df_val) < 1e-20:
+            break
+        var step = f_val / df_val
+        var nb = beta - step
+        if nb <= 0.0:
+            nb = 0.5 * beta
+        if abs(nb - beta) < 1e-12 * beta:
+            beta = nb
+            break
+        beta = nb
+
+    var sum_e = 0.0
+    for i in range(n):
+        sum_e += _exp((vals[i] - max_x) / beta)
+    var mu = max_x + beta * _log(sum_e / fn_val)
+    return (mu, beta)
+
+
+def anderson[
+    T: TensorLike
+](x: T, dist: StaticString = "norm") raises -> AndersonResult where (
+    is_row_major[T] and T.dtype.is_floating_point()
+):
+    """Anderson-Darling goodness-of-fit test for `"norm"`, `"expon"`,
+    `"logistic"`, or `"gumbel"` (`"extreme1"` / `"gumbel_l"`).
+    `scipy.stats.anderson(x, dist=dist)`.
+
+    Parameters:
+        T: The tensor type of `x`, row-major and floating point.
+
+    Args:
+        x: Sample observations, read flat (`len >= 2`).
+        dist: Distribution family (`"norm"`, `"expon"`, `"logistic"`,
+            `"gumbel"`, `"gumbel_l"`, or `"extreme1"`).
+
+    Returns:
+        An `AndersonResult` with `statistic`, `critical_values`, and
+        `significance_level` (in percent), matching SciPy's Stephens tables.
+
+    Raises:
+        If `x.size() < 2` or `dist` is unrecognized.
+    """
+    var n = x.size()
+    if n < 2:
+        raise Error("anderson: sample size must be at least 2, got ", n)
+    var vals = _values(x)
+    _sort(vals)
+    var fn_val = Float64(n)
+
+    var log_cdf = List[Float64](capacity=n)
+    var log_sf = List[Float64](capacity=n)
+    var crit = List[Float64]()
+    var sig = List[Float64]()
+
+    if dist == "norm":
+        var mean = 0.0
+        for i in range(n):
+            mean += vals[i]
+        mean /= fn_val
+        var ss = 0.0
+        for i in range(n):
+            var d = vals[i] - mean
+            ss += d * d
+        var s = _sqrt(ss / Float64(n - 1))
+        if s == 0.0:
+            raise Error("anderson: sample has zero variance")
+        for i in range(n):
+            var z = (vals[i] - mean) / s
+            log_cdf.append(Float64(norm.logcdf[_P](_P(z), _P(0.0), _P(1.0)).v))
+            log_sf.append(Float64(norm.logsf[_P](_P(z), _P(0.0), _P(1.0)).v))
+        var adj = 1.0 + 0.75 / fn_val + 2.25 / (fn_val * fn_val)
+        var base: List[Float64] = [0.561, 0.631, 0.752, 0.873, 1.035]
+        sig = [15.0, 10.0, 5.0, 2.5, 1.0]
+        for k in range(len(base)):
+            crit.append(base[k] / adj)
+    elif dist == "expon":
+        var mean = 0.0
+        for i in range(n):
+            mean += vals[i]
+        mean /= fn_val
+        if mean <= 0.0:
+            raise Error("anderson: exponential sample mean must be positive")
+        for i in range(n):
+            var z = vals[i] / mean
+            var c = 1.0 - _exp(-z)
+            log_cdf.append(_log(max(c, 1e-300)))
+            log_sf.append(-z)
+        var adj = 1.0 + 0.6 / fn_val
+        var base: List[Float64] = [0.916, 1.062, 1.321, 1.591, 1.959]
+        sig = [15.0, 10.0, 5.0, 2.5, 1.0]
+        for k in range(len(base)):
+            crit.append(base[k] / adj)
+    elif dist == "logistic":
+        var fit = _fit_logistic_mle(vals)
+        var mu = fit[0]
+        var s = fit[1]
+        for i in range(n):
+            var z = (vals[i] - mu) / s
+            # log(1 / (1 + e^-z)) = -log(1 + e^-z); log(1 / (1 + e^z)) = -log(1 + e^z)
+            var lc = -_log(1.0 + _exp(-z)) if z >= 0.0 else z - _log(
+                1.0 + _exp(z)
+            )
+            var ls = -_log(1.0 + _exp(z)) if z <= 0.0 else -z - _log(
+                1.0 + _exp(-z)
+            )
+            log_cdf.append(lc)
+            log_sf.append(ls)
+        var adj = 1.0 + 0.25 / fn_val
+        var base: List[Float64] = [0.426, 0.563, 0.660, 0.769, 0.906, 1.010]
+        sig = [25.0, 10.0, 5.0, 2.5, 1.0, 0.5]
+        for k in range(len(base)):
+            crit.append(base[k] / adj)
+    elif dist == "gumbel" or dist == "gumbel_l" or dist == "extreme1":
+        var fit = _fit_gumbel_l_mle(vals)
+        var mu = fit[0]
+        var beta = fit[1]
+        for i in range(n):
+            var z = (vals[i] - mu) / beta
+            var ez = _exp(z)
+            var c = 1.0 - _exp(-ez)
+            log_cdf.append(_log(max(c, 1e-300)))
+            log_sf.append(-ez)
+        var adj = 1.0 + 0.2 / _sqrt(fn_val)
+        var base: List[Float64] = [0.474, 0.637, 0.757, 0.877, 1.038]
+        sig = [25.0, 10.0, 5.0, 2.5, 1.0]
+        for k in range(len(base)):
+            crit.append(base[k] / adj)
+    else:
+        raise Error(
+            (
+                "anderson: dist must be 'norm', 'expon', 'logistic', or"
+                " 'gumbel', got '"
+            ),
+            dist,
+            "'",
+        )
+
+    var s_sum = 0.0
+    for i in range(n):
+        var w = Float64(2 * i + 1)
+        s_sum += w * (log_cdf[i] + log_sf[n - 1 - i])
+    var a2 = -fn_val - s_sum / fn_val
+    return AndersonResult(a2, crit^, sig^)

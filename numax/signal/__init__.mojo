@@ -52,7 +52,9 @@ from .windows import (
     tukey,
 )
 from .filters import (
+    DeconvolveResult,
     decimate,
+    deconvolve,
     detrend,
     filtfilt,
     firwin,
@@ -89,6 +91,7 @@ from .peaks import (
     argrelmax,
     argrelmin,
     find_peaks,
+    find_peaks_cwt,
     peak_prominences,
     peak_widths,
 )
@@ -101,6 +104,7 @@ from .design import (
     GroupDelay,
     TransferFunction,
     ZerosPolesGain,
+    bessel,
     bilinear,
     butter,
     buttord,

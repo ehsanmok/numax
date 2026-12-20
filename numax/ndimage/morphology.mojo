@@ -40,6 +40,7 @@ from ..core.tensor import (
     _same_order,
     copy,
 )
+from .filters import maximum_filter, minimum_filter
 
 
 def _target[gpu: Bool]() -> StaticString:
@@ -394,3 +395,293 @@ def distance_transform_edt[
     ctx.synchronize()
     _ = src^
     return _shaped[dtype, rank](f^, dims)
+
+
+def binary_opening[
+    T: TensorLike, gpu: Bool = False
+](
+    input: T,
+    iterations: Int = 1,
+    connectivity: Int = 1,
+    border_value: Bool = False,
+) raises -> Dynamic[T.dtype, T.LayoutType.rank] where (
+    T.dtype.is_floating_point()
+    and T.LayoutType.rank >= 1
+    and T.LayoutType.rank <= 8
+):
+    """Binary morphological opening: erosion followed by dilation.
+    `scipy.ndimage.binary_opening`.
+
+    Parameters:
+        T: The tensor type of `input`, rank 1 to 8, floating point.
+        gpu: Whether to run on `input`'s device.
+
+    Args:
+        input: Binary array (`0` background, nonzero foreground).
+        iterations: Number of erosion and dilation steps (`>= 1`).
+        connectivity: Structuring-element connectivity in `[1, rank]`.
+        border_value: Value assumed outside the array.
+
+    Returns:
+        Opened binary array (`0` and `1`) with `input`'s shape.
+
+    Raises:
+        On invalid `iterations` / `connectivity` or device failure.
+    """
+    comptime dtype = T.dtype
+    comptime rank = T.LayoutType.rank
+    if iterations < 1:
+        raise Error("binary_opening: iterations must be >= 1")
+    if connectivity < 1 or connectivity > rank:
+        raise Error(
+            "binary_opening: connectivity must be in [1, ",
+            rank,
+            "], got ",
+            connectivity,
+        )
+    var dims = _shape_of(input)
+    var flat = _same_order(input, row_major(_dyn_shape[1](input.size())))
+    for _ in range(iterations):
+        flat = _morph[dtype, rank, gpu, False](
+            flat, dims, connectivity, border_value
+        )
+    for _ in range(iterations):
+        flat = _morph[dtype, rank, gpu, True](
+            flat, dims, connectivity, border_value
+        )
+    return _shaped[dtype, rank](flat^, dims)
+
+
+def binary_closing[
+    T: TensorLike, gpu: Bool = False
+](
+    input: T,
+    iterations: Int = 1,
+    connectivity: Int = 1,
+    border_value: Bool = False,
+) raises -> Dynamic[T.dtype, T.LayoutType.rank] where (
+    T.dtype.is_floating_point()
+    and T.LayoutType.rank >= 1
+    and T.LayoutType.rank <= 8
+):
+    """Binary morphological closing: dilation followed by erosion.
+    `scipy.ndimage.binary_closing`.
+
+    Parameters:
+        T: The tensor type of `input`, rank 1 to 8, floating point.
+        gpu: Whether to run on `input`'s device.
+
+    Args:
+        input: Binary array (`0` background, nonzero foreground).
+        iterations: Number of dilation and erosion steps (`>= 1`).
+        connectivity: Structuring-element connectivity in `[1, rank]`.
+        border_value: Value assumed outside the array.
+
+    Returns:
+        Closed binary array (`0` and `1`) with `input`'s shape.
+
+    Raises:
+        On invalid `iterations` / `connectivity` or device failure.
+    """
+    comptime dtype = T.dtype
+    comptime rank = T.LayoutType.rank
+    if iterations < 1:
+        raise Error("binary_closing: iterations must be >= 1")
+    if connectivity < 1 or connectivity > rank:
+        raise Error(
+            "binary_closing: connectivity must be in [1, ",
+            rank,
+            "], got ",
+            connectivity,
+        )
+    var dims = _shape_of(input)
+    var flat = _same_order(input, row_major(_dyn_shape[1](input.size())))
+    for _ in range(iterations):
+        flat = _morph[dtype, rank, gpu, True](
+            flat, dims, connectivity, border_value
+        )
+    for _ in range(iterations):
+        flat = _morph[dtype, rank, gpu, False](
+            flat, dims, connectivity, border_value
+        )
+    return _shaped[dtype, rank](flat^, dims)
+
+
+def binary_fill_holes[
+    T: TensorLike, gpu: Bool = False
+](input: T, connectivity: Int = 1) raises -> Dynamic[
+    T.dtype, T.LayoutType.rank
+] where (
+    T.dtype.is_floating_point()
+    and T.LayoutType.rank >= 1
+    and T.LayoutType.rank <= 8
+):
+    """Fill holes in binary objects (`scipy.ndimage.binary_fill_holes`).
+
+    Any background (`0`) element not reachable from the array boundary through
+    background neighbors of the given `connectivity` is filled to `1`.
+
+    Parameters:
+        T: The tensor type of `input`, rank 1 to 8, floating point.
+        gpu: Whether to upload the result to `input`'s device when resident
+            on GPU.
+
+    Args:
+        input: Binary array (`0` background, nonzero foreground).
+        connectivity: Structuring-element connectivity in `[1, rank]`.
+
+    Returns:
+        Binary array (`0` and `1`) with interior holes filled.
+
+    Raises:
+        On invalid `connectivity` or device failure.
+    """
+    comptime dtype = T.dtype
+    comptime rank = T.LayoutType.rank
+    if connectivity < 1 or connectivity > rank:
+        raise Error(
+            "binary_fill_holes: connectivity must be in [1, ",
+            rank,
+            "], got ",
+            connectivity,
+        )
+    var dims = _shape_of(input)
+    var strides = _strides(dims, rank)
+    var count = input.size()
+    var ctx = input.context()
+    var host_in = input.to_host()
+
+    # Exterior mask: 1 = background reachable from image border, 0 = foreground or hole.
+    var ext = List[Int8](length=count, fill=0)
+    var queue = List[Int](capacity=count)
+
+    # Seed BFS from all boundary background pixels.
+    for i in range(count):
+        if host_in[i] != Scalar[dtype](0):
+            continue
+        var rest = i
+        var on_border = False
+        comptime for a in range(rank):
+            var coord = rest // Int(strides[a])
+            rest = rest % Int(strides[a])
+            if coord == 0 or coord == Int(dims[a]) - 1:
+                on_border = True
+        if on_border:
+            ext[i] = 1
+            queue.append(i)
+
+    var neighbors = 1
+    for _ in range(rank):
+        neighbors *= 3
+
+    var head = 0
+    while head < len(queue):
+        var cur = queue[head]
+        head += 1
+        var at = SIMD[DType.int64, 8](0)
+        var rest = cur
+        comptime for a in range(rank):
+            at[a] = Int64(rest // Int(strides[a]))
+            rest = rest % Int(strides[a])
+        for code in range(neighbors):
+            var c = code
+            var nonzero = 0
+            var off = 0
+            var inside = True
+            comptime for a in range(rank):
+                var d = c % 3 - 1
+                c //= 3
+                if d != 0:
+                    nonzero += 1
+                var j = Int(at[a]) + d
+                if j < 0 or j >= Int(dims[a]):
+                    inside = False
+                off += j * Int(strides[a])
+            if nonzero == 0 or nonzero > connectivity or not inside:
+                continue
+            if ext[off] == 0 and host_in[off] == Scalar[dtype](0):
+                ext[off] = 1
+                queue.append(off)
+
+    var out_vals = List[Scalar[dtype]](capacity=count)
+    for i in range(count):
+        out_vals.append(Scalar[dtype](0) if ext[i] == 1 else Scalar[dtype](1))
+    var flat = Dynamic[dtype, 1](row_major(_dyn_shape[1](count)), ctx)
+    flat.copy_from_host(out_vals^)
+    return _shaped[dtype, rank](flat^, dims)
+
+
+def grey_erosion[
+    T: TensorLike, gpu: Bool = False
+](
+    input: T,
+    size: Int = 3,
+    mode: StaticString = "reflect",
+    cval: Float64 = 0.0,
+) raises -> Dynamic[T.dtype, T.LayoutType.rank] where (
+    T.dtype.is_floating_point()
+    and T.LayoutType.rank >= 1
+    and T.LayoutType.rank <= 8
+):
+    """Greyscale morphological erosion over a flat `size`-wide box footprint.
+    `scipy.ndimage.grey_erosion`.
+
+    For a symmetric flat structuring element, greyscale erosion equals the
+    local minimum filter.
+
+    Parameters:
+        T: The tensor type of `input`, rank 1 to 8, floating point.
+        gpu: Whether to run on `input`'s device.
+
+    Args:
+        input: The greyscale array.
+        size: Box footprint width on every axis.
+        mode: Boundary extension mode (`"reflect"`, `"mirror"`, `"nearest"`,
+            `"wrap"`, `"constant"`).
+        cval: Constant boundary value.
+
+    Returns:
+        Eroded array with `input`'s shape.
+
+    Raises:
+        On invalid `size`, unknown `mode`, or device failure.
+    """
+    return minimum_filter[T, gpu](input, size=size, mode=mode, cval=cval)
+
+
+def grey_dilation[
+    T: TensorLike, gpu: Bool = False
+](
+    input: T,
+    size: Int = 3,
+    mode: StaticString = "reflect",
+    cval: Float64 = 0.0,
+) raises -> Dynamic[T.dtype, T.LayoutType.rank] where (
+    T.dtype.is_floating_point()
+    and T.LayoutType.rank >= 1
+    and T.LayoutType.rank <= 8
+):
+    """Greyscale morphological dilation over a flat `size`-wide box footprint.
+    `scipy.ndimage.grey_dilation`.
+
+    For a symmetric flat structuring element, greyscale dilation equals the
+    local maximum filter.
+
+    Parameters:
+        T: The tensor type of `input`, rank 1 to 8, floating point.
+        gpu: Whether to run on `input`'s device.
+
+    Args:
+        input: The greyscale array.
+        size: Box footprint width on every axis.
+        mode: Boundary extension mode (`"reflect"`, `"mirror"`, `"nearest"`,
+            `"wrap"`, `"constant"`).
+        cval: Constant boundary value.
+
+    Returns:
+        Dilated array with `input`'s shape.
+
+    Raises:
+        On invalid `size`, unknown `mode`, or device failure.
+    """
+    return maximum_filter[T, gpu](input, size=size, mode=mode, cval=cval)

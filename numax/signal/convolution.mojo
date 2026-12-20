@@ -54,12 +54,14 @@ without changing the answer.
 """
 
 from layout import Coord, coord_to_index_list
+from layout.layout import row_major
 from numax.core._drive import elementwise
 
 from ..core._drive import _check_device, _notice
 from ..core.tensorlike import TensorLike, TensorView, dim, is_row_major
-from ..core.tensor import Static
+from ..core.tensor import Dynamic, Static, _dyn_shape
 from ..fft.fft import Spectrum, _rfft, irfft, next_fast_len
+from std.math import cos as _cos, sin as _sin
 from std.collections import Array
 from ..core.numeric import FloatLike
 from ._array.signal import _convolve_len
@@ -734,3 +736,127 @@ def correlate[
         term at index `k - 1`.
     """
     return _array_correlate[T=T, m=m, k=k](a, b)
+
+
+def _fft_pow2_inplace(
+    mut re: List[Float64], mut im: List[Float64], inverse: Bool
+):
+    """Iterative radix-2 Cooley-Tukey FFT on power-of-2 host buffers."""
+    var n = len(re)
+    # Bit-reversal permutation.
+    var j = 0
+    for i in range(1, n):
+        var bit = n >> 1
+        while j & bit != 0:
+            j ^= bit
+            bit >>= 1
+        j ^= bit
+        if i < j:
+            var tr = re[i]
+            re[i] = re[j]
+            re[j] = tr
+            var ti = im[i]
+            im[i] = im[j]
+            im[j] = ti
+
+    var sign = 1.0 if inverse else -1.0
+    var step = 2
+    while step <= n:
+        var half = step >> 1
+        var ang = sign * 6.283185307179586 / Float64(step)
+        var w_r = _cos(ang)
+        var w_i = _sin(ang)
+        var start = 0
+        while start < n:
+            var ur = 1.0
+            var ui = 0.0
+            for k in range(half):
+                var u_idx = start + k
+                var v_idx = u_idx + half
+                var vr = re[v_idx] * ur - im[v_idx] * ui
+                var vi = re[v_idx] * ui + im[v_idx] * ur
+                re[v_idx] = re[u_idx] - vr
+                im[v_idx] = im[u_idx] - vi
+                re[u_idx] += vr
+                im[u_idx] += vi
+                var nur = ur * w_r - ui * w_i
+                var nui = ur * w_i + ui * w_r
+                ur = nur
+                ui = nui
+            start += step
+        step <<= 1
+
+    if inverse:
+        var inv_n = 1.0 / Float64(n)
+        for i in range(n):
+            re[i] *= inv_n
+            im[i] *= inv_n
+
+
+def fftconvolve[
+    A: TensorLike,
+    B: TensorLike,
+    mode: Int = MODE_FULL,
+](a: A, b: B) raises -> Dynamic[A.dtype, 1] where (
+    A.dtype.is_floating_point()
+    and B.dtype == A.dtype
+    and A.LayoutType.rank == 1
+    and B.LayoutType.rank == 1
+    and (not A.LayoutType.all_dims_known or not B.LayoutType.all_dims_known)
+    and (mode == MODE_FULL or mode == MODE_SAME or mode == MODE_VALID)
+):
+    """Runtime-shape `rfft`-accelerated linear convolution over `Dynamic`
+    1-D tensors, packing both real inputs into one complex FFT pair
+    (`z = a + i b`) for 2x fewer forward transforms.
+    `scipy.signal.fftconvolve(a, b, mode)`."""
+    comptime dtype = A.dtype
+    var m = a.size()
+    var k = b.size()
+    if m == 0 or k == 0:
+        raise Error("fftconvolve: inputs must be non-empty")
+    var full_n = m + k - 1
+    var n = 1
+    while n < full_n:
+        n <<= 1
+
+    var ah = a.to_host()
+    var bh = b.to_host()
+    # Two-for-one real FFT trick: pack a into Re(z) and b into Im(z) of one
+    # length-n complex FFT, extract A[k] and B[k] via conjugate symmetry,
+    # multiply A[k]*B[k], and run one inverse FFT!
+    var zr = List[Float64](length=n, fill=0.0)
+    var zi = List[Float64](length=n, fill=0.0)
+    for i in range(m):
+        zr[i] = Float64(ah[i])
+    for i in range(k):
+        zi[i] = Float64(bh[i])
+
+    _fft_pow2_inplace(zr, zi, False)
+
+    var pr = List[Float64](length=n, fill=0.0)
+    var pi = List[Float64](length=n, fill=0.0)
+    for idx in range(n):
+        var conj_idx = (n - idx) & (n - 1)
+        var z_re = zr[idx]
+        var z_im = zi[idx]
+        var zc_re = zr[conj_idx]
+        var zc_im = zi[conj_idx]
+        # A[k] = 0.5 * (Z[k] + conj(Z[n-k]))
+        # B[k] = -0.5 i * (Z[k] - conj(Z[n-k]))
+        var ar = 0.5 * (z_re + zc_re)
+        var ai = 0.5 * (z_im - zc_im)
+        var br = 0.5 * (z_im + zc_im)
+        var bi = 0.5 * (zc_re - z_re)
+        pr[idx] = ar * br - ai * bi
+        pi[idx] = ar * bi + ai * br
+
+    _fft_pow2_inplace(pr, pi, True)
+
+    var out_n = _out_len(m, k, mode)
+    var off = _offset(m, k, mode)
+    var out_vals = List[Scalar[dtype]](capacity=out_n)
+    for o in range(out_n):
+        out_vals.append(Scalar[dtype](pr[o + off]))
+    var out = Dynamic[dtype, 1](row_major(_dyn_shape[1](out_n)), a.context())
+    out.copy_from_host(out_vals^)
+    return out^

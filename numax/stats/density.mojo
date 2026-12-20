@@ -11,7 +11,7 @@ SciPy uses too. Both run where their inputs live at `gpu=True`.
 Nothing: MAX has neither. **Extend.**
 """
 
-from std.math import exp as _exp, sqrt as _sqrt
+from std.math import exp as _exp, log as _log, sqrt as _sqrt
 
 from layout import Coord, coord_to_index_list
 from layout.layout import row_major
@@ -297,6 +297,236 @@ struct gaussian_kde[dtype: DType](Movable):
                 var z = (x - rebind[Scalar[dt]](dp[unsafe_offset=i])) * inv_h
                 total += _exp(-z * z / 2)
             op[unsafe_offset=j] = total * scale
+
+        elementwise[simd_width=1, target=_target[gpu]()](lane, Coord(m), ctx)
+        ctx.synchronize()
+        return out^
+
+
+def _chol_spd(cov: List[Float64], d: Int) raises -> List[Float64]:
+    """Lower-triangular Cholesky factor `L` (`cov = L L^T`) for `d x d` SPD."""
+    var L = List[Float64](length=d * d, fill=0.0)
+    for j in range(d):
+        var s = cov[j * d + j]
+        for k in range(j):
+            s -= L[j * d + k] * L[j * d + k]
+        if s <= 0.0:
+            raise Error(
+                "gaussian_kde_nd: sample covariance is not positive definite"
+            )
+        var ljj = _sqrt(s)
+        L[j * d + j] = ljj
+        for i in range(j + 1, d):
+            var t = cov[i * d + j]
+            for k in range(j):
+                t -= L[i * d + k] * L[j * d + k]
+            L[i * d + j] = t / ljj
+    return L^
+
+
+struct gaussian_kde_nd[dtype: DType](Movable):
+    """Multi-dimensional Gaussian kernel density estimator over `(n, d)`
+    observations (`n` points in `d` dimensions), using the Cholesky factor `L`
+    of `factor^2 * Sigma` (`scipy.stats.gaussian_kde` generalized to `d >= 1`).
+
+    Evaluates `f(q) = (1 / (n (2 pi)^{d/2} det(L))) sum_i exp(-0.5 ||L^{-1}(q - x_i)||^2)`
+    on either CPU or GPU (`gpu=True`)."""
+
+    var dataset: Dynamic[Self.dtype, 2]
+    """`(n, d)` sample matrix on the chosen device."""
+    var chol_inv: Dynamic[Self.dtype, 2]
+    """`(d, d)` lower-triangular `L^{-1}` (so `z = L^{-1} (q - x_i)` needs no
+    inner division on GPU)."""
+    var factor: Float64
+    """Bandwidth scaling factor (`n^{-1/(d+4)}` for Scott, etc.)."""
+    var log_norm: Float64
+    """`-ln(n) - 0.5 d ln(2 pi) - sum ln L_ii`."""
+    var d: Int
+    """Dimensionality of each observation."""
+
+    def __init__(
+        out self,
+        var dataset: Dynamic[Self.dtype, 2],
+        var chol_inv: Dynamic[Self.dtype, 2],
+        factor: Float64,
+        log_norm: Float64,
+        d: Int,
+    ):
+        self.dataset = dataset^
+        self.chol_inv = chol_inv^
+        self.factor = factor
+        self.log_norm = log_norm
+        self.d = d
+
+    @staticmethod
+    def _build[
+        T: TensorLike
+    ](dataset: T, factor: Float64) raises -> gaussian_kde_nd[Self.dtype] where (
+        T.dtype == Self.dtype
+        and T.LayoutType.rank == 2
+        and T.dtype.is_floating_point()
+    ):
+        comptime dt = Self.dtype
+        var n = dataset.dim_at(0)
+        var d = dataset.dim_at(1)
+        if n <= d or n < 2 or d < 1:
+            raise Error(
+                "gaussian_kde_nd: require n > d >= 1 observations, got n=",
+                n,
+                " d=",
+                d,
+            )
+        if not (factor > 0.0):
+            raise Error("gaussian_kde_nd: bandwidth factor must be positive")
+        var host = dataset.to_host()
+        var mean = List[Float64](length=d, fill=0.0)
+        for i in range(n):
+            for c in range(d):
+                mean[c] += Float64(host[i * d + c])
+        for c in range(d):
+            mean[c] /= Float64(n)
+
+        # Sample covariance (ddof=1), scaled by factor^2.
+        var scale2 = factor * factor / Float64(n - 1)
+        var cov = List[Float64](length=d * d, fill=0.0)
+        for i in range(n):
+            for r in range(d):
+                var dr = Float64(host[i * d + r]) - mean[r]
+                for c in range(r + 1):
+                    var dc = Float64(host[i * d + c]) - mean[c]
+                    cov[r * d + c] += dr * dc
+        for r in range(d):
+            for c in range(r + 1):
+                var v = cov[r * d + c] * scale2
+                cov[r * d + c] = v
+                cov[c * d + r] = v
+
+        var L = _chol_spd(cov, d)
+        var log_det_l = 0.0
+        for i in range(d):
+            log_det_l += _log(L[i * d + i])
+
+        # Invert lower-triangular L into L_inv so evaluation is a pure FMA dot.
+        var Linv = List[Scalar[dt]](length=d * d, fill=Scalar[dt](0))
+        for col in range(d):
+            for row in range(col, d):
+                var s = 1.0 if row == col else 0.0
+                for k in range(col, row):
+                    s -= L[row * d + k] * Float64(Linv[k * d + col])
+                Linv[row * d + col] = Scalar[dt](s / L[row * d + row])
+
+        comptime _LN_2PI = 1.8378770664093453
+        var log_norm = (
+            -_log(Float64(n)) - 0.5 * Float64(d) * _LN_2PI - log_det_l
+        )
+
+        var ctx = dataset.context()
+        var data_copy = Dynamic[dt, 2](row_major(_dyn_shape[2](n, d)), ctx)
+        var data_vals = List[Scalar[dt]](capacity=n * d)
+        for i in range(n * d):
+            data_vals.append(rebind[Scalar[dt]](host[i]))
+        data_copy.copy_from_host(data_vals^)
+
+        var linv_t = Dynamic[dt, 2](row_major(_dyn_shape[2](d, d)), ctx)
+        linv_t.copy_from_host(Linv^)
+        return gaussian_kde_nd[dt](data_copy^, linv_t^, factor, log_norm, d)
+
+    @staticmethod
+    def scott[
+        T: TensorLike
+    ](dataset: T) raises -> gaussian_kde_nd[Self.dtype] where (
+        T.dtype == Self.dtype
+        and T.LayoutType.rank == 2
+        and T.dtype.is_floating_point()
+    ):
+        """Multi-dimensional KDE with Scott's rule `n^{-1 / (d + 4)}`."""
+        var n = dataset.dim_at(0)
+        var d = dataset.dim_at(1)
+        var factor = Float64(n) ** (-1.0 / Float64(d + 4))
+        return gaussian_kde_nd[Self.dtype]._build(dataset, factor)
+
+    @staticmethod
+    def silverman[
+        T: TensorLike
+    ](dataset: T) raises -> gaussian_kde_nd[Self.dtype] where (
+        T.dtype == Self.dtype
+        and T.LayoutType.rank == 2
+        and T.dtype.is_floating_point()
+    ):
+        """Multi-dimensional KDE with Silverman's rule `(n (d + 2) / 4)^{-1 / (d + 4)}`.
+        """
+        var n = dataset.dim_at(0)
+        var d = dataset.dim_at(1)
+        var factor = (Float64(n) * Float64(d + 2) / 4.0) ** (
+            -1.0 / Float64(d + 4)
+        )
+        return gaussian_kde_nd[Self.dtype]._build(dataset, factor)
+
+    @staticmethod
+    def with_factor[
+        T: TensorLike
+    ](dataset: T, factor: Float64) raises -> gaussian_kde_nd[Self.dtype] where (
+        T.dtype == Self.dtype
+        and T.LayoutType.rank == 2
+        and T.dtype.is_floating_point()
+    ):
+        """Multi-dimensional KDE with an explicit bandwidth factor."""
+        return gaussian_kde_nd[Self.dtype]._build(dataset, factor)
+
+    def evaluate[
+        P: TensorLike, gpu: Bool = False
+    ](self, points: P) raises -> Dynamic[Self.dtype, 1] where (
+        P.dtype == Self.dtype
+        and P.LayoutType.rank == 2
+        and Self.dtype.is_floating_point()
+    ):
+        """Evaluate the `d`-dimensional density at each row of `points` (`(m, d)`).
+        Runs on `points`'s device at `gpu=True`."""
+        comptime dt = Self.dtype
+        var m = points.dim_at(0)
+        var d = points.dim_at(1)
+        if d != self.d:
+            raise Error("gaussian_kde_nd.evaluate: point dimension mismatch")
+        var n = self.dataset.dim_at(0)
+        var ctx = points.context()
+        var out = Dynamic[dt, 1]._uninitialized(
+            ctx, row_major(_dyn_shape[1](m))
+        )
+        var qp = points.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
+        var dp = self.dataset.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
+        var lp = self.chol_inv.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
+        var op = out.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
+        var norm_scale = Scalar[dt](_exp(self.log_norm))
+
+        @always_inline
+        def lane[
+            width: Int, alignment: Int = 1
+        ](coord: Coord) {
+            var qp,
+            var dp,
+            var lp,
+            var op,
+            var n,
+            var d,
+            var norm_scale,
+        }:
+            var j = coord_to_index_list(coord)[0]
+            var qbase = j * d
+            var total = Scalar[dt](0)
+            for i in range(n):
+                var dbase = i * d
+                var q2 = Scalar[dt](0)
+                for r in range(d):
+                    var zr = Scalar[dt](0)
+                    for c in range(r + 1):
+                        var diff = (
+                            rebind[Scalar[dt]](qp[unsafe_offset=qbase + c])
+                            - dp[unsafe_offset=dbase + c]
+                        )
+                        zr += lp[unsafe_offset=r * d + c] * diff
+                    q2 += zr * zr
+                total += _exp(-Scalar[dt](0.5) * q2)
+            op[unsafe_offset=j] = total * norm_scale
 
         elementwise[simd_width=1, target=_target[gpu]()](lane, Coord(m), ctx)
         ctx.synchronize()

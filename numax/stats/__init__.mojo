@@ -132,8 +132,10 @@ from .descriptive import (
     trim_mean,
 )
 from .hypothesis import (
+    AndersonResult,
     Chi2ContingencyResult,
     TestResult,
+    anderson,
     bartlett,
     binomtest,
     chi2_contingency,
@@ -148,13 +150,14 @@ from .hypothesis import (
     levene,
     mannwhitneyu,
     normaltest,
+    shapiro,
     skewtest,
     ttest_1samp,
     ttest_ind,
     ttest_rel,
     wilcoxon,
 )
-from .density import ECDFResult, ecdf, gaussian_kde
+from .density import ECDFResult, ecdf, gaussian_kde, gaussian_kde_nd
 from .resampling import (
     BootstrapResult,
     ConfidenceInterval,
@@ -162,7 +165,7 @@ from .resampling import (
     bootstrap,
     permutation_test,
 )
-from .multivariate import multivariate_normal
+from .multivariate import dirichlet, multivariate_normal, wishart
 from .nanfunctions import (
     nanargmax,
     nanargmin,

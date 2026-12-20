@@ -280,3 +280,321 @@ def label[
 
     _ = src^
     return _renumber_labels[rank, gpu](lab, dims, count, ctx)
+
+
+struct BoundingBox(Copyable, Movable):
+    """Bounding box for one labeled object returned by `find_objects`.
+
+    For an object present in `labels`, `present == True` and axis `a` spans the
+    half-open slice `[starts[a], stops[a])`, matching Python's
+    `slice(starts[a], stops[a])` in `scipy.ndimage.find_objects`.
+    """
+
+    var starts: List[Int]
+    var stops: List[Int]
+    var present: Bool
+
+    def __init__(
+        out self, var starts: List[Int], var stops: List[Int], present: Bool
+    ):
+        self.starts = starts^
+        self.stops = stops^
+        self.present = present
+
+
+def sum_labels[
+    T: TensorLike, L: TensorLike
+](
+    input: T,
+    labels: L,
+    index: Optional[List[Int]] = None,
+) raises -> Dynamic[T.dtype, 1] where (
+    T.dtype.is_floating_point()
+    and T.LayoutType.rank == L.LayoutType.rank
+    and T.LayoutType.rank >= 1
+    and T.LayoutType.rank <= 8
+):
+    """Sum the values of `input` over each labeled region.
+    `scipy.ndimage.sum_labels(input, labels, index)`.
+
+    If `index` is `None`, sums over labels `1 .. max(labels)` (returns an empty
+    length-0 tensor if no positive labels exist). If `index` is provided,
+    returns one sum per requested label in the given order.
+
+    Parameters:
+        T: The tensor type of `input`, floating point.
+        L: The tensor type of `labels`, same rank as `input`.
+
+    Args:
+        input: Value array.
+        labels: Integer/numeric label array of the same shape as `input`.
+        index: Optional list of label values to sum over.
+
+    Returns:
+        1-D tensor of per-label sums.
+
+    Raises:
+        If `input` and `labels` shapes do not match.
+    """
+    comptime dtype = T.dtype
+    comptime rank = T.LayoutType.rank
+    var count = input.size()
+    comptime for a in range(rank):
+        if input.dim_at(a) != labels.dim_at(a):
+            raise Error("sum_labels: input and labels shapes must match")
+    var vals = input.to_host()
+    var labs = labels.to_host()
+
+    var max_lab = 0
+    for i in range(count):
+        var lv = Int(labs[i])
+        if lv > max_lab:
+            max_lab = lv
+
+    var target_idx: List[Int]
+    if Bool(index):
+        target_idx = index.value().copy()
+    else:
+        target_idx = List[Int](capacity=max_lab)
+        for k in range(1, max_lab + 1):
+            target_idx.append(k)
+
+    var m = len(target_idx)
+    var acc = List[Float64](length=max_lab + 1, fill=0.0)
+    for i in range(count):
+        var lv = Int(labs[i])
+        if lv >= 0 and lv <= max_lab:
+            acc[lv] += Float64(vals[i])
+
+    var out_list = List[Scalar[dtype]](capacity=m)
+    for j in range(m):
+        var lbl = target_idx[j]
+        if lbl >= 0 and lbl <= max_lab:
+            out_list.append(Scalar[dtype](acc[lbl]))
+        else:
+            out_list.append(Scalar[dtype](0))
+    var out = Dynamic[dtype, 1](row_major(_dyn_shape[1](m)), input.context())
+    if m > 0:
+        out.copy_from_host(out_list^)
+    return out^
+
+
+def center_of_mass[
+    T: TensorLike
+](input: T) raises -> Dynamic[DType.float64, 1] where (
+    T.dtype.is_floating_point()
+    and T.LayoutType.rank >= 1
+    and T.LayoutType.rank <= 8
+):
+    """Center of mass of the whole array `input`.
+    `scipy.ndimage.center_of_mass(input)`.
+
+    Parameters:
+        T: The tensor type of `input`, rank 1 to 8, floating point.
+
+    Args:
+        input: Mass/intensity array.
+
+    Returns:
+        1-D `float64` tensor of length `rank` holding the centroid coordinates.
+
+    Raises:
+        On device failure.
+    """
+    comptime rank = T.LayoutType.rank
+    var dims = SIMD[DType.int64, 8](1)
+    comptime for a in range(rank):
+        dims[a] = Int64(input.dim_at(a))
+    var strides = SIMD[DType.int64, 8](1)
+    for a in range(rank - 2, -1, -1):
+        strides[a] = strides[a + 1] * dims[a + 1]
+
+    var count = input.size()
+    var vals = input.to_host()
+    var total_mass = 0.0
+    var moments = List[Float64](length=rank, fill=0.0)
+    for i in range(count):
+        var w = Float64(vals[i])
+        total_mass += w
+        var rest = i
+        comptime for a in range(rank):
+            var coord = rest // Int(strides[a])
+            rest = rest % Int(strides[a])
+            moments[a] += w * Float64(coord)
+    for a in range(rank):
+        moments[a] = (
+            moments[a] / total_mass if total_mass != 0.0 else Float64.MAX * 0.0
+        )
+    var out = Dynamic[DType.float64, 1](
+        row_major(_dyn_shape[1](rank)), input.context()
+    )
+    out.copy_from_host(moments^)
+    return out^
+
+
+def center_of_mass[
+    T: TensorLike, L: TensorLike
+](
+    input: T,
+    labels: L,
+    index: Optional[List[Int]] = None,
+) raises -> Dynamic[DType.float64, 2] where (
+    T.dtype.is_floating_point()
+    and T.LayoutType.rank == L.LayoutType.rank
+    and T.LayoutType.rank >= 1
+    and T.LayoutType.rank <= 8
+):
+    """Center of mass of each labeled region in `input`.
+    `scipy.ndimage.center_of_mass(input, labels, index)`.
+
+    Parameters:
+        T: The tensor type of `input`, rank 1 to 8, floating point.
+        L: The tensor type of `labels`, same rank as `input`.
+
+    Args:
+        input: Mass/intensity array.
+        labels: Label array of the same shape as `input`.
+        index: Optional list of labels to measure (defaults to `1 .. max(labels)`).
+
+    Returns:
+        2-D `float64` tensor of shape `(num_labels, rank)` with row `j` holding
+        the centroid coordinates of `index[j]`.
+
+    Raises:
+        If `input` and `labels` shapes do not match.
+    """
+    comptime rank = T.LayoutType.rank
+    var dims = SIMD[DType.int64, 8](1)
+    comptime for a in range(rank):
+        if input.dim_at(a) != labels.dim_at(a):
+            raise Error("center_of_mass: input and labels shapes must match")
+        dims[a] = Int64(input.dim_at(a))
+    var strides = SIMD[DType.int64, 8](1)
+    for a in range(rank - 2, -1, -1):
+        strides[a] = strides[a + 1] * dims[a + 1]
+
+    var count = input.size()
+    var vals = input.to_host()
+    var labs = labels.to_host()
+
+    var max_lab = 0
+    for i in range(count):
+        var lv = Int(labs[i])
+        if lv > max_lab:
+            max_lab = lv
+
+    var target_idx: List[Int]
+    if Bool(index):
+        target_idx = index.value().copy()
+    else:
+        target_idx = List[Int](capacity=max_lab)
+        for k in range(1, max_lab + 1):
+            target_idx.append(k)
+
+    var masses = List[Float64](length=max_lab + 1, fill=0.0)
+    var moments = List[Float64](length=(max_lab + 1) * rank, fill=0.0)
+    for i in range(count):
+        var lv = Int(labs[i])
+        if lv < 0 or lv > max_lab:
+            continue
+        var w = Float64(vals[i])
+        masses[lv] += w
+        var rest = i
+        comptime for a in range(rank):
+            var coord = rest // Int(strides[a])
+            rest = rest % Int(strides[a])
+            moments[lv * rank + a] += w * Float64(coord)
+
+    var m = len(target_idx)
+    var out_vals = List[Float64](capacity=m * rank)
+    for j in range(m):
+        var lbl = target_idx[j]
+        var mass = masses[lbl] if (lbl >= 0 and lbl <= max_lab) else 0.0
+        for a in range(rank):
+            if lbl >= 0 and lbl <= max_lab and mass != 0.0:
+                out_vals.append(moments[lbl * rank + a] / mass)
+            else:
+                out_vals.append(Float64.MAX * 0.0)
+    var out = Dynamic[DType.float64, 2](
+        row_major(_dyn_shape[2](m, rank)), input.context()
+    )
+    if m > 0:
+        out.copy_from_host(out_vals^)
+    return out^
+
+
+def find_objects[
+    L: TensorLike
+](labels: L, max_label: Int = 0) raises -> List[BoundingBox] where (
+    L.LayoutType.rank >= 1 and L.LayoutType.rank <= 8
+):
+    """Find axis-aligned bounding boxes of labeled objects `1 .. max_label`.
+    `scipy.ndimage.find_objects(input, max_label=max_label)`.
+
+    Parameters:
+        L: The tensor type of `labels`, rank 1 to 8.
+
+    Args:
+        labels: Integer label array (`0` is background; positive labels are
+            objects).
+        max_label: Maximum label to search for (`0` uses `max(labels)`).
+
+    Returns:
+        A `List[BoundingBox]` of length `max_label` where entry `k - 1` gives
+        the half-open slice `[starts[a], stops[a])` along each axis for label
+        `k` (or `present == False` if label `k` does not appear).
+    """
+    comptime rank = L.LayoutType.rank
+    var dims = SIMD[DType.int64, 8](1)
+    comptime for a in range(rank):
+        dims[a] = Int64(labels.dim_at(a))
+    var strides = SIMD[DType.int64, 8](1)
+    for a in range(rank - 2, -1, -1):
+        strides[a] = strides[a + 1] * dims[a + 1]
+
+    var count = labels.size()
+    var labs = labels.to_host()
+
+    var limit = max_label
+    if limit <= 0:
+        limit = 0
+        for i in range(count):
+            var lv = Int(labs[i])
+            if lv > limit:
+                limit = lv
+
+    var seen = List[Bool](length=limit, fill=False)
+    var mins = List[Int](length=limit * rank, fill=0)
+    var maxs = List[Int](length=limit * rank, fill=0)
+
+    for i in range(count):
+        var lv = Int(labs[i])
+        if lv < 1 or lv > limit:
+            continue
+        var idx = lv - 1
+        var rest = i
+        if not seen[idx]:
+            seen[idx] = True
+            comptime for a in range(rank):
+                var c = rest // Int(strides[a])
+                rest = rest % Int(strides[a])
+                mins[idx * rank + a] = c
+                maxs[idx * rank + a] = c + 1
+        else:
+            comptime for a in range(rank):
+                var c = rest // Int(strides[a])
+                rest = rest % Int(strides[a])
+                if c < mins[idx * rank + a]:
+                    mins[idx * rank + a] = c
+                if c + 1 > maxs[idx * rank + a]:
+                    maxs[idx * rank + a] = c + 1
+
+    var result = List[BoundingBox](capacity=limit)
+    for idx in range(limit):
+        var st = List[Int](capacity=rank)
+        var sp = List[Int](capacity=rank)
+        for a in range(rank):
+            st.append(mins[idx * rank + a])
+            sp.append(maxs[idx * rank + a])
+        result.append(BoundingBox(st^, sp^, seen[idx]))
+    return result^

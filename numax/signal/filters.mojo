@@ -2463,3 +2463,100 @@ def lfilter[
         The length-`n` filtered signal.
     """
     return _array_lfilter[T=T, n=n, nb=nb, na=na](b, a, x)
+
+
+struct DeconvolveResult[dtype: DType](Movable):
+    """Result of `deconvolve(signal, divisor)`: `quotient` and `remainder`
+    satisfying `convolve(divisor, quotient) + remainder == signal`."""
+
+    var quotient: Dynamic[Self.dtype, 1]
+    var remainder: Dynamic[Self.dtype, 1]
+
+    def __init__(
+        out self,
+        var quotient: Dynamic[Self.dtype, 1],
+        var remainder: Dynamic[Self.dtype, 1],
+    ):
+        self.quotient = quotient^
+        self.remainder = remainder^
+
+    def unpack(
+        deinit self,
+    ) -> Tuple[Dynamic[Self.dtype, 1], Dynamic[Self.dtype, 1]]:
+        """Unpack into `(quotient, remainder)`."""
+        return (self.quotient^, self.remainder^)
+
+
+def deconvolve[
+    S: TensorLike, D: TensorLike
+](signal: S, divisor: D) raises -> DeconvolveResult[S.dtype] where (
+    S.dtype.is_floating_point()
+    and D.dtype == S.dtype
+    and S.LayoutType.rank == 1
+    and D.LayoutType.rank == 1
+):
+    """Deconvolve `divisor` out of `signal` using polynomial long division.
+    `scipy.signal.deconvolve(signal, divisor)`.
+
+    Returns `(quotient, remainder)` such that
+    `convolve(divisor, quotient) + remainder == signal`.
+
+    Parameters:
+        S: The tensor type of `signal`, rank 1, floating point.
+        D: The tensor type of `divisor`, rank 1, same dtype.
+
+    Args:
+        signal: The convolved 1-D signal.
+        divisor: The 1-D filter/divisor (first element must be nonzero).
+
+    Returns:
+        A `DeconvolveResult` with `quotient` and `remainder`.
+
+    Raises:
+        If `divisor` is empty, `divisor[0] == 0`, or `signal` is empty.
+    """
+    comptime dtype = S.dtype
+    var n_sig = signal.size()
+    var n_div = divisor.size()
+    if n_sig == 0:
+        raise Error("deconvolve: signal must be non-empty")
+    if n_div == 0:
+        raise Error("deconvolve: divisor must be non-empty")
+    var sig = signal.to_host()
+    var div = divisor.to_host()
+    var d0 = Float64(div[0])
+    if d0 == 0.0:
+        raise Error("deconvolve: divisor[0] must be nonzero")
+    var ctx = signal.context()
+
+    if n_sig < n_div:
+        var q = Dynamic[dtype, 1](row_major(_dyn_shape[1](1)), ctx)
+        var q_vals = List[Scalar[dtype]](length=1, fill=Scalar[dtype](0))
+        q.copy_from_host(q_vals^)
+        var r = Dynamic[dtype, 1](row_major(_dyn_shape[1](n_sig)), ctx)
+        var r_vals = List[Scalar[dtype]](capacity=n_sig)
+        for i in range(n_sig):
+            r_vals.append(sig[i])
+        r.copy_from_host(r_vals^)
+        return DeconvolveResult[dtype](q^, r^)
+
+    var n_q = n_sig - n_div + 1
+    var rem = List[Float64](capacity=n_sig)
+    for i in range(n_sig):
+        rem.append(Float64(sig[i]))
+    var quot = List[Scalar[dtype]](capacity=n_q)
+    for i in range(n_q):
+        var qi = rem[i] / d0
+        quot.append(Scalar[dtype](qi))
+        for j in range(n_div):
+            rem[i + j] -= qi * Float64(div[j])
+
+    var r_vals = List[Scalar[dtype]](capacity=n_sig)
+    for i in range(n_sig):
+        r_vals.append(Scalar[dtype](rem[i]))
+
+    var q_t = Dynamic[dtype, 1](row_major(_dyn_shape[1](n_q)), ctx)
+    q_t.copy_from_host(quot^)
+    var r_t = Dynamic[dtype, 1](row_major(_dyn_shape[1](n_sig)), ctx)
+    r_t.copy_from_host(r_vals^)
+    return DeconvolveResult[dtype](q_t^, r_t^)

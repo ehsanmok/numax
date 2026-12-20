@@ -73,6 +73,7 @@ from std.math import (
     exp as _exp,
     expm1 as _expm1,
     hypot as _hypot,
+    log as _log,
     log10 as _log10,
     sin as _sin,
     sinh as _sinh,
@@ -3236,3 +3237,206 @@ def _expand_roots(
     for j in range(order + 1):
         out.append(gain * cr[j])
     return out^
+
+
+def _besselap(n: Int, norm: StaticString) raises -> _Zpk:
+    """`scipy.signal.besselap(N, norm=norm)`: roots of the reverse Bessel
+    polynomial `theta_n(s) = sum_{k=0}^n c_k s^k` via Aberth-Ehrlich, scaled
+    according to `norm` (`"phase"`, `"delay"`, or `"mag"`)."""
+    if norm != "phase" and norm != "delay" and norm != "mag":
+        raise Error(
+            "bessel: norm must be 'phase', 'delay', or 'mag', got '", norm, "'"
+        )
+    # Build monic reverse Bessel polynomial coefficients c[0..n], c[n] = 1:
+    # c[k - 1] = c[k] * (2n - k + 1) * k / (2 * (n - k + 1)).
+    var c = List[Float64](length=n + 1, fill=0.0)
+    c[n] = 1.0
+    for k in range(n, 0, -1):
+        c[k - 1] = (
+            c[k] * Float64((2 * n - k + 1) * k) / Float64(2 * (n - k + 1))
+        )
+    var c0 = c[0]
+
+    # Initial root guesses in the left half-plane with asymmetric phases.
+    var pr = List[Float64](capacity=n)
+    var pi = List[Float64](capacity=n)
+    var rad = Float64(n) + 0.5
+    for j in range(n):
+        var angle = _PI * (
+            0.5 + Float64(j + 1) / Float64(n + 1)
+        ) + 0.013 * Float64(j + 1)
+        pr.append(-abs(rad * _cos(angle)) - 0.5)
+        pi.append(rad * _sin(angle))
+
+    # Aberth-Ehrlich iteration on theta_n(z) = sum_{k=0}^n c[k] z^k.
+    for _ in range(80):
+        var max_step = 0.0
+        for i in range(n):
+            var xr = pr[i]
+            var xi = pi[i]
+            # Evaluate p(z) and p'(z) via Horner.
+            var fr = c[n]
+            var fi = 0.0
+            var dfr = 0.0
+            var dfi = 0.0
+            for k in range(n - 1, -1, -1):
+                var ndfr = dfr * xr - dfi * xi + fr
+                var ndfi = dfr * xi + dfi * xr + fi
+                dfr = ndfr
+                dfi = ndfi
+                var nfr = fr * xr - fi * xi + c[k]
+                var nfi = fr * xi + fi * xr
+                fr = nfr
+                fi = nfi
+            var df_m2 = dfr * dfr + dfi * dfi
+            if df_m2 < 1e-300:
+                continue
+            # w = p(z) / p'(z)
+            var wr = (fr * dfr + fi * dfi) / df_m2
+            var wi = (fi * dfr - fr * dfi) / df_m2
+            # s = sum_{j != i} 1 / (z_i - z_j)
+            var sr = 0.0
+            var si = 0.0
+            for j in range(n):
+                if j == i:
+                    continue
+                var dr = xr - pr[j]
+                var di = xi - pi[j]
+                var dm2 = dr * dr + di * di
+                if dm2 > 1e-300:
+                    sr += dr / dm2
+                    si -= di / dm2
+            # denom = 1 - w * s
+            var den_r = 1.0 - (wr * sr - wi * si)
+            var den_i = -(wr * si + wi * sr)
+            var den_m2 = den_r * den_r + den_i * den_i
+            if den_m2 < 1e-300:
+                continue
+            var step_r = (wr * den_r + wi * den_i) / den_m2
+            var step_i = (wi * den_r - wr * den_i) / den_m2
+            pr[i] -= step_r
+            pi[i] -= step_i
+            var st = _hypot(step_r, step_i)
+            if st > max_step:
+                max_step = st
+        if max_step < 1e-14:
+            break
+
+    # Clean tiny imaginary parts on real roots.
+    for i in range(n):
+        if abs(pi[i]) < 1e-12:
+            pi[i] = 0.0
+
+    # Normalization per SciPy's `besselap(N, norm)`:
+    # - "delay": unscaled reverse Bessel polynomial, DC gain = 1 (gain = c0).
+    # - "phase": scale poles by c0^(-1/n) so high-freq asymptote is 1/w^n (gain = 1).
+    # - "mag":   scale poles by 1 / w_3db where |theta_n(j w_3db)|^2 = 2 c0^2.
+    var scale = 1.0
+    var gain = c0
+    if norm == "phase":
+        scale = _exp(-_log(c0) / Float64(n))
+        gain = 1.0
+    elif norm == "mag":
+        var target = 2.0 * c0 * c0
+        var lo = 0.0
+        var hi = 4.0 * Float64(n) + 4.0
+        for _ in range(80):
+            var mid = 0.5 * (lo + hi)
+            # Evaluate |theta_n(j * mid)|^2 using Horner with s = j * mid.
+            var vr = c[n]
+            var vi = 0.0
+            for k in range(n - 1, -1, -1):
+                var nvr = -vi * mid + c[k]
+                var nvi = vr * mid
+                vr = nvr
+                vi = nvi
+            var m2 = vr * vr + vi * vi
+            if m2 < target:
+                lo = mid
+            else:
+                hi = mid
+        var w3 = 0.5 * (lo + hi)
+        scale = 1.0 / w3
+        gain = c0 * _exp(-Float64(n) * _log(w3))
+
+    for i in range(n):
+        pr[i] *= scale
+        pi[i] *= scale
+
+    return _Zpk(List[Float64](), List[Float64](), pr^, pi^, gain)
+
+
+def bessel[
+    dtype: DType, order: Int, output: Int = OUTPUT_BA
+](
+    wn: Float64,
+    btype: StaticString = "lowpass",
+    norm: StaticString = "phase",
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
+) raises -> _Designed[dtype, order, output] where (
+    dtype.is_floating_point() and order >= 1
+):
+    """A digital Bessel/Thomson filter of the given `order`, lowpass or
+    highpass, with maximally flat group delay.
+    `scipy.signal.bessel(order, wn, btype=btype, norm=norm, output=output)`.
+
+    Parameters:
+        dtype: Floating-point dtype of the returned coefficients.
+        order: Filter order (`>= 1`).
+        output: `OUTPUT_BA` (default), `OUTPUT_ZPK`, or `OUTPUT_SOS`.
+
+    Args:
+        wn: Critical frequency as a fraction of Nyquist, strictly in `(0, 1)`.
+        btype: `"lowpass"` (default) or `"highpass"`.
+        norm: Critical-frequency normalization: `"phase"` (default, matches
+            Butterworth asymptote), `"delay"` (unit group delay at DC), or
+            `"mag"` (-3 dB magnitude at `wn`).
+        ctx: Optional target device context.
+
+    Returns:
+        The designed filter in the form selected by `output`.
+
+    Raises:
+        On invalid `btype`, `norm`, or `wn` outside `(0, 1)`.
+    """
+    _check_edge("bessel", btype, wn)
+    return _deliver[dtype, order, output](
+        _design(_besselap(order, norm), wn, 0.0, btype), ctx
+    )
+
+
+def bessel[
+    dtype: DType, order: Int, output: Int = OUTPUT_BA
+](
+    wn: Tuple[Float64, Float64],
+    btype: StaticString = "bandpass",
+    norm: StaticString = "phase",
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
+) raises -> _Designed[dtype, 2 * order, output] where (
+    dtype.is_floating_point() and order >= 1
+):
+    """A digital Bessel/Thomson bandpass or bandstop filter across
+    `wn = (low, high)`.
+    `scipy.signal.bessel(order, (low, high), btype=btype, norm=norm)`.
+
+    Parameters:
+        dtype: Floating-point dtype of the returned coefficients.
+        order: Prototype order (`>= 1`); the band filter has order `2 * order`.
+        output: `OUTPUT_BA` (default), `OUTPUT_ZPK`, or `OUTPUT_SOS`.
+
+    Args:
+        wn: Band edges `(low, high)` as fractions of Nyquist, `0 < low < high < 1`.
+        btype: `"bandpass"` (default) or `"bandstop"`.
+        norm: `"phase"` (default), `"delay"`, or `"mag"`.
+        ctx: Optional target device context.
+
+    Returns:
+        The designed filter in the form selected by `output`.
+
+    Raises:
+        On invalid `btype`, `norm`, or `wn`.
+    """
+    _check_band("bessel", btype, wn)
+    return _deliver[dtype, 2 * order, output](
+        _design(_besselap(order, norm), wn[0], wn[1], btype), ctx
+    )

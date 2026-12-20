@@ -702,6 +702,8 @@ from .signal.windows import (
     tukey,
 )
 from .signal.filters import (
+    DeconvolveResult,
+    deconvolve,
     detrend,
     filtfilt,
     firwin,
@@ -737,6 +739,7 @@ from .signal.peaks import (
     argrelmax,
     argrelmin,
     find_peaks,
+    find_peaks_cwt,
     peak_widths,
 )
 from .signal.design import (
@@ -748,6 +751,7 @@ from .signal.design import (
     GroupDelay,
     TransferFunction,
     ZerosPolesGain,
+    bessel,
     bilinear,
     butter,
     buttord,
@@ -824,17 +828,22 @@ from .stats.descriptive import (
     trim_mean,
 )
 from .stats.hypothesis import (
+    AndersonResult,
     TestResult,
+    anderson,
     chisquare,
     f_oneway,
     ks_1samp,
     ks_2samp,
     mannwhitneyu,
+    shapiro,
     ttest_1samp,
     ttest_ind,
     ttest_rel,
     wilcoxon,
 )
+from .stats.density import ECDFResult, ecdf, gaussian_kde, gaussian_kde_nd
+from .stats.multivariate import dirichlet, multivariate_normal, wishart
 from .stats.nanfunctions import (
     nanargmax,
     nanargmin,

@@ -730,6 +730,105 @@ def gaussian_filter[
     return _shaped[dtype, rank](flat^, dims)
 
 
+def gaussian_filter[
+    T: TensorLike, gpu: Bool = False
+](
+    input: T,
+    sigma: List[Float64],
+    order: Int = 0,
+    mode: StaticString = "reflect",
+    cval: Float64 = 0.0,
+    truncate: Float64 = 4.0,
+) raises -> Dynamic[T.dtype, T.LayoutType.rank] where (
+    T.dtype.is_floating_point()
+    and T.LayoutType.rank >= 1
+    and T.LayoutType.rank <= 8
+):
+    """Per-axis `gaussian_filter`: applies `sigma[axis]` along each axis
+    (axes with `sigma[axis] <= 0.0` are skipped).
+    `scipy.ndimage.gaussian_filter(input, sigma=(s0, s1, ...))`.
+
+    Parameters:
+        T: The tensor type of `input`, rank 1 to 8, floating point.
+        gpu: Whether to filter on `input`'s device.
+
+    Args:
+        input: The array to filter.
+        sigma: Per-axis standard deviations of length `rank`.
+        order: Derivative order in `[0, 3]`.
+        mode: Boundary mode.
+        cval: Constant boundary value.
+        truncate: Kernel half-width in standard deviations.
+
+    Returns:
+        The filtered array with `input`'s shape.
+
+    Raises:
+        If `len(sigma) != rank`, `order` is out of range, or a device call
+        fails.
+    """
+    comptime dtype = T.dtype
+    comptime rank = T.LayoutType.rank
+    if len(sigma) != rank:
+        raise Error("gaussian_filter: sigma list length must equal rank")
+    if order < 0 or order > 3:
+        raise Error("gaussian_filter: order must be in [0, 3], got ", order)
+    var code = _mode_code(mode)
+    var dims = _dims(input)
+    var flat = _flat(input)
+    for axis in range(rank):
+        var s = sigma[axis]
+        if s <= 0.0:
+            continue
+        var radius = Int(truncate * s + 0.5)
+        var raw = _gaussian_weights(s, order, radius)
+        var w = List[Scalar[dtype]](capacity=len(raw))
+        for i in range(len(raw)):
+            w.append(Scalar[dtype](raw[len(raw) - 1 - i]))
+        var weights = asarray(w^, input.context())
+        flat = _correlate_axis[dtype, rank, gpu](
+            flat, dims, weights, axis, 0, code, Scalar[dtype](cval)
+        )
+    return _shaped[dtype, rank](flat^, dims)
+
+
+def uniform_filter[
+    T: TensorLike, gpu: Bool = False
+](
+    input: T,
+    size: List[Int],
+    mode: StaticString = "reflect",
+    cval: Float64 = 0.0,
+) raises -> Dynamic[T.dtype, T.LayoutType.rank] where (
+    T.dtype.is_floating_point()
+    and T.LayoutType.rank >= 1
+    and T.LayoutType.rank <= 8
+):
+    """Per-axis `uniform_filter`: box average of width `size[axis]` along each
+    axis. `scipy.ndimage.uniform_filter(input, size=(k0, k1, ...))`."""
+    comptime dtype = T.dtype
+    comptime rank = T.LayoutType.rank
+    if len(size) != rank:
+        raise Error("uniform_filter: size list length must equal rank")
+    var code = _mode_code(mode)
+    var dims = _dims(input)
+    var flat = _flat(input)
+    for axis in range(rank):
+        var k = size[axis]
+        if k < 1:
+            raise Error("uniform_filter: sizes must be >= 1")
+        if k == 1:
+            continue
+        var w = List[Scalar[dtype]](
+            length=k, fill=Scalar[dtype](1.0 / Float64(k))
+        )
+        var weights = asarray(w^, input.context())
+        flat = _correlate_axis[dtype, rank, gpu](
+            flat, dims, weights, axis, 0, code, Scalar[dtype](cval)
+        )
+    return _shaped[dtype, rank](flat^, dims)
+
+
 comptime _MEDIAN = 0
 comptime _MINIMUM = 1
 comptime _MAXIMUM = 2
@@ -928,3 +1027,154 @@ def maximum_filter[
         As `median_filter`.
     """
     return _rank_filter[T, _MAXIMUM, gpu](input, size, mode, cval)
+
+
+def _rank_filter_sizes[
+    T: TensorLike, kind: Int, gpu: Bool
+](
+    input: T, sizes: List[Int], mode: StaticString, cval: Float64
+) raises -> Dynamic[T.dtype, T.LayoutType.rank] where (
+    T.dtype.is_floating_point()
+    and T.LayoutType.rank >= 1
+    and T.LayoutType.rank <= 8
+):
+    comptime dtype = T.dtype
+    comptime rank = T.LayoutType.rank
+    if len(sizes) != rank:
+        raise Error("ndimage: size list length must equal rank")
+    var sz = SIMD[DType.int64, 8](1)
+    var half = SIMD[DType.int64, 8](0)
+    var footprint = 1
+    for a in range(rank):
+        if sizes[a] < 1:
+            raise Error("ndimage: sizes must be at least 1")
+        sz[a] = Int64(sizes[a])
+        half[a] = Int64(sizes[a] // 2)
+        footprint *= sizes[a]
+    if footprint > _MAX_FOOTPRINT:
+        raise Error(
+            "ndimage: footprint ",
+            footprint,
+            " exceeds max ",
+            _MAX_FOOTPRINT,
+        )
+    var code = _mode_code(mode)
+    var dims = _dims(input)
+    var strides = _strides(dims, rank)
+    var src = _flat(input)
+    var ctx = src.context()
+    var count = src.size()
+    var out = Dynamic[dtype, 1](row_major(_dyn_shape[1](count)), ctx)
+    var sp = src.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
+    var op = out.tile()
+    var fill = Scalar[dtype](cval)
+
+    @always_inline
+    def body[
+        w: Int, alignment: Int = 1
+    ](coord: Coord) {
+        var sp,
+        var op,
+        var dims,
+        var strides,
+        var code,
+        var fill,
+        var sz,
+        var half,
+        var footprint,
+    }:
+        var e = coord_to_index_list(coord)[0]
+        var at = SIMD[DType.int64, 8](0)
+        var rest = e
+        comptime for axis in range(rank):
+            at[axis] = Int64(rest // Int(strides[axis]))
+            rest = rest % Int(strides[axis])
+        var window = Array[Scalar[dtype], _MAX_FOOTPRINT](fill=Scalar[dtype](0))
+        for j in range(footprint):
+            var wr = j
+            var offset = 0
+            var outside = False
+            var wstride = footprint
+            comptime for axis in range(rank):
+                wstride //= Int(sz[axis])
+                var wj = wr // wstride
+                wr = wr % wstride
+                var idx = _fold(
+                    Int(at[axis]) + wj - Int(half[axis]),
+                    Int(dims[axis]),
+                    code,
+                )
+                if idx < 0:
+                    outside = True
+                offset += idx * Int(strides[axis])
+            window[j] = fill if outside else sp[unsafe_offset=offset]
+        var result = window[0]
+        comptime if kind == _MINIMUM:
+            for j in range(1, footprint):
+                result = min(result, window[j])
+        elif kind == _MAXIMUM:
+            for j in range(1, footprint):
+                result = max(result, window[j])
+        else:
+            for a in range(1, footprint):
+                var v = window[a]
+                var b = a
+                while b > 0 and window[b - 1] > v:
+                    window[b] = window[b - 1]
+                    b -= 1
+                window[b] = v
+            result = window[footprint // 2]
+        op.ptr[unsafe_offset=e] = result
+
+    elementwise[simd_width=1, target=_target[gpu]()](body, Coord(count), ctx)
+    ctx.synchronize()
+    _ = src^
+    return _shaped[dtype, rank](out^, dims)
+
+
+def median_filter[
+    T: TensorLike, gpu: Bool = False
+](
+    input: T,
+    size: List[Int],
+    mode: StaticString = "reflect",
+    cval: Float64 = 0.0,
+) raises -> Dynamic[T.dtype, T.LayoutType.rank] where (
+    T.dtype.is_floating_point()
+    and T.LayoutType.rank >= 1
+    and T.LayoutType.rank <= 8
+):
+    """Per-axis `median_filter` with box dimensions `size` (length `rank`)."""
+    return _rank_filter_sizes[T, _MEDIAN, gpu](input, size, mode, cval)
+
+
+def minimum_filter[
+    T: TensorLike, gpu: Bool = False
+](
+    input: T,
+    size: List[Int],
+    mode: StaticString = "reflect",
+    cval: Float64 = 0.0,
+) raises -> Dynamic[T.dtype, T.LayoutType.rank] where (
+    T.dtype.is_floating_point()
+    and T.LayoutType.rank >= 1
+    and T.LayoutType.rank <= 8
+):
+    """Per-axis `minimum_filter` with box dimensions `size` (length `rank`)."""
+    return _rank_filter_sizes[T, _MINIMUM, gpu](input, size, mode, cval)
+
+
+def maximum_filter[
+    T: TensorLike, gpu: Bool = False
+](
+    input: T,
+    size: List[Int],
+    mode: StaticString = "reflect",
+    cval: Float64 = 0.0,
+) raises -> Dynamic[T.dtype, T.LayoutType.rank] where (
+    T.dtype.is_floating_point()
+    and T.LayoutType.rank >= 1
+    and T.LayoutType.rank <= 8
+):
+    """Per-axis `maximum_filter` with box dimensions `size` (length `rank`)."""
+    return _rank_filter_sizes[T, _MAXIMUM, gpu](input, size, mode, cval)
