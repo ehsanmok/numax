@@ -5,8 +5,8 @@ Exceptions.
 
 The source code in this repository is licensed under Apache 2.0 (with LLVM
 exceptions). MAX is distributed as prebuilt binaries and container images,
-which are licensed separately under the Modular Community License
-(https://www.modular.com/legal/community). The applicable license is
+which are licensed separately under the MAX License
+(https://www.modular.com/legal/max-license). The applicable license is
 determined by the artifact you are using, not by how you obtained it.
 
 ==============================================================================
