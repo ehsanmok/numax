@@ -588,20 +588,30 @@ conformer: sampling is not differentiable, so the trait contract does not fit.
 > `pixi run example-random-ensemble` (needs a GPU) ·
 > [`random_ensemble.mojo`](../examples/intermediate/random_ensemble.mojo)
 
+## `numax.sparse`
+
+| Surface | Tier | Where |
+|---|---|---|
+| `CSRMatrix`, `CSCMatrix`, `COOMatrix` — CPU- and GPU-resident sparse formats with `tocsr`/`tocsc`/`tocoo`/`todense`/`from_dense`/`transpose`/`diagonal`/`eliminate_zeros`/`sum_duplicates`/`sort_indices`, sparse arithmetic (`+`, `-`, scalar `*`), Gustavson `CSR @ CSR`, and `eye_sparse`/`diags_sparse`/`spdiags`/`random_sparse` constructors | 2 | [`sparse/formats.mojo`](../numax/sparse/formats.mojo) |
+| `spmv`, `spmv_into`, `spmm`, `spsolve_triangular` — parallel CPU and warp-cooperative GPU CSR SpMV/SpMM plus level-scheduled triangular solve with residency-aware auto-device dispatch | 2 | [`sparse/ops.mojo`](../numax/sparse/ops.mojo) |
+| `LinearOperator`, `cg`, `minres`, `bicgstab`, `gmres`, `lsqr`, `eigsh`, `eigs`, `svds`, `splu`/`SparseLU`, `spsolve` — device-resident Krylov solvers (Jacobi/ILU(0) preconditioning), Lanczos/Arnoldi sparse eigen/SVD, and direct RCM-ordered sparse LU | 2 | [`sparse/linalg.mojo`](../numax/sparse/linalg.mojo) |
+
 ## `numax.spatial`
 
 | Surface | Tier | Where |
 |---|---|---|
 | `cdist`, `pdist`, `squareform` — euclidean, squared euclidean, cityblock, chebyshev, minkowski, cosine and correlation, SciPy's definitions; one lane per pair on the inputs' device, the direct differences rather than the cancelling GEMM expansion | 2 | [`spatial/distance.mojo`](../numax/spatial/distance.mojo) |
-| `KDTree` — median-split build on the host, then `query[k]` (`KDQuery`, nearest first) and `query_ball_point` (`BallPoints`, compressed rows, each run sorted) as device kernels, one lane per query point walking the tree with a fixed-size stack; Euclidean | 2 | [`spatial/kdtree.mojo`](../numax/spatial/kdtree.mojo) |
+| `KDTree` — median-split build on the host, then `query[k]` (`KDQuery`, nearest first), `query_ball_point` (`BallPoints`), `query_pairs`, and `count_neighbors` with Minkowski `p`-norms (`p = 1`, `2`, `inf`, general `p`) | 2 | [`spatial/kdtree.mojo`](../numax/spatial/kdtree.mojo) |
+| `ConvexHull`, `Delaunay` (with `find_simplex` and simplex adjacency), `Voronoi` — 2-D/3-D computational geometry backing `LinearNDInterpolator`, `CloughTocher2DInterpolator`, and `griddata(method="linear"|"cubic")` | 2 | [`spatial/geometry.mojo`](../numax/spatial/geometry.mojo) |
+| `Rotation`, `Slerp` — 3-D rotations (`from_quat`/`as_quat`, `from_matrix`/`as_matrix`, `from_euler`/`as_euler`, `from_rotvec`/`as_rotvec`, `*`, `.inv()`, CPU+GPU `.apply`) and spherical linear interpolation | 2 | [`spatial/transform.mojo`](../numax/spatial/transform.mojo) |
 
 ## `numax.ndimage`
 
 | Surface | Tier | Where |
 |---|---|---|
-| `correlate`, `convolve`, `correlate1d`, `convolve1d`, `uniform_filter`, `gaussian_filter`, `gaussian_filter1d` (derivative order to 3), `median_filter`, `minimum_filter`, `maximum_filter` — rank 1 to 8, SciPy's five boundary modes (`reflect`, `mirror`, `nearest`, `wrap`, `constant`) folded into the index and its origin convention; one lane per output element on the input's device, the separable filters a pass per axis | 2 | [`ndimage/filters.mojo`](../numax/ndimage/filters.mojo) |
-| `map_coordinates`, `shift`, `zoom` (both `grid_mode`s), `spline_filter`, `spline_filter1d` — B-spline interpolation of order 0 to 5, SciPy's prefilter (per-line recursions with its boundary initializations and its twelve-sample prepad for `nearest`/`grid-constant`) and its interpolation modes, `grid-wrap` and `grid-constant` included; one lane per line or per output sample on the input's device | 2 | [`ndimage/interpolation.mojo`](../numax/ndimage/interpolation.mojo) |
-| `label` (`Labeled`), `binary_erosion`, `binary_dilation`, `distance_transform_edt` — connected components by min-label propagation with pointer jumping (SciPy's raster-order numbering), morphology by the default structuring element at any connectivity with iterations and a border value, and the exact EDT by Felzenszwalb's separable lower envelope, one lane per line; all on the input's device | 2 | [`ndimage/measurements.mojo`](../numax/ndimage/measurements.mojo), [`ndimage/morphology.mojo`](../numax/ndimage/morphology.mojo) |
+| `correlate`, `convolve`, `correlate1d`, `convolve1d`, `uniform_filter`, `gaussian_filter`, `gaussian_filter1d` (derivative order to 3), `median_filter`, `minimum_filter`, `maximum_filter` — rank 1 to 8, SciPy's five boundary modes (`reflect`, `mirror`, `nearest`, `wrap`, `constant`), scalar or per-axis `sigma`/`size` lists | 2 | [`ndimage/filters.mojo`](../numax/ndimage/filters.mojo) |
+| `map_coordinates`, `shift`, `zoom` (both `grid_mode`s), `affine_transform`, `rotate` (CPU+GPU, `reshape=True/False`), `spline_filter`, `spline_filter1d` — B-spline interpolation of order 0 to 5 in all seven SciPy interpolation modes | 2 | [`ndimage/interpolation.mojo`](../numax/ndimage/interpolation.mojo) |
+| `label` (`Labeled`), `sum_labels`, `center_of_mass`, `find_objects` (`BoundingBox`), `binary_erosion`, `binary_dilation`, `binary_opening`, `binary_closing`, `binary_fill_holes`, `grey_erosion`, `grey_dilation`, `distance_transform_edt` — connected components, measurements, binary & greyscale morphology, and exact Euclidean distance transform | 2 | [`ndimage/measurements.mojo`](../numax/ndimage/measurements.mojo), [`ndimage/morphology.mojo`](../numax/ndimage/morphology.mojo) |
 
 ## `numax.cluster`
 
@@ -616,10 +626,10 @@ conformer: sampling is not differentiable, so the trait contract does not fit.
 
 | Surface | Where |
 |---|---|
-| `numpy.load` — read a `.npy` file `numpy.save` wrote, straight into a `Tensor`. No Python and no NumPy involved: `.npy` is a self-contained binary format, so this is a header parse plus a payload copy in the default `mojo` + `max` environment | [`io/npy.mojo`](../numax/io/npy.mojo), [`npy_interop.mojo`](../examples/basic/npy_interop.mojo) |
-| `numpy.load_dyn` — the same read for a file whose shape you learn from the file: extents go into the layout, so the result is a `Dynamic` at the rank you named | [`io/npy.mojo`](../numax/io/npy.mojo), [`test_npy.mojo`](../tests/io/test_npy.mojo) |
-| `numpy.save` — write a `.npy` file `numpy.load` opens. Byte-identical to what `numpy.save` would have written for the same array: NumPy's key order, its `, }` terminator, its 64-byte header alignment | [`io/npy.mojo`](../numax/io/npy.mojo), [`test_npy.mojo`](../tests/io/test_npy.mojo) |
-| `nmx.save`, `nmx.load` — numax's own `NMX1` binary format: little-endian, dtype/rank/shape in the header and checked on load. The better choice between numax programs, since it carries the dtype name in full and has no Python literal to parse | [`io/io.mojo`](../numax/io/io.mojo) |
+| `numpy.load`, `numpy.load_dyn`, `numpy.save` — read/write `.npy` files byte-identical to NumPy (`numpy.save`/`numpy.load`) with zero Python dependency | [`io/npy.mojo`](../numax/io/npy.mojo), [`npy_interop.mojo`](../examples/basic/npy_interop.mojo) |
+| `savez`, `loadz`, `NpzArchive`, `NpzFile` — pure-Mojo `.npz` uncompressed ZIP archive writer and reader, byte-compatible with `numpy.savez` / `numpy.load` | [`io/npz.mojo`](../numax/io/npz.mojo), [`test_npz.mojo`](../tests/io/test_npz.mojo) |
+| `savetxt`, `loadtxt`, `loadtxt_1d` — delimited text I/O with `delimiter`, `comments`, `skiprows` and `fmt` support | [`io/text.mojo`](../numax/io/text.mojo), [`test_text.mojo`](../tests/io/test_text.mojo) |
+| `nmx.save`, `nmx.load` — numax's own `NMX1` binary format: little-endian, dtype/rank/shape in the header and checked on load | [`io/io.mojo`](../numax/io/io.mojo) |
 
 
 `numpy.load` and `nmx.load` are *typed*: `dtype` and `dims` are compile-time
@@ -632,11 +642,10 @@ since it is the tensor's type.
 
 `numpy.load` rejects, with a message naming the fix: `fortran_order: True`
 (column-major, so the payload order is not numax's), a big-endian `descr` like
-`'>f4'` (nothing in numax byte-swaps), a `descr` naming a different dtype, and
-`.npz` archives, which are zip containers rather than `.npy` files —
-`numpy.savez` output has to be unzipped, or re-saved per array with
-`numpy.save`, first. `bfloat16` and the float8 formats have no NumPy dtype at
-all, so both directions raise for them.
+`'>f4'` (nothing in numax byte-swaps), and a `descr` naming a different dtype.
+For `.npz` archives use `savez`/`loadz` (`NpzArchive`/`NpzFile`) in
+`numax.io.npz`. `bfloat16` and the float8 formats have no NumPy dtype at all,
+so both directions raise for them.
 
 Tier 2, `Plain`-only, host-side.
 

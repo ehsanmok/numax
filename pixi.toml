@@ -2,7 +2,7 @@
 authors = ["ehsanmok <ehsanmok@users.noreply.github.com>"]
 channels = ["https://conda.modular.com/max", "conda-forge"]
 name = "numax"
-version = "0.3.1"
+version = "0.4.0"
 preview = ["pixi-build"]
 
 # Below this, the aliased platform entries need a newer pixi; an older one
@@ -25,7 +25,7 @@ platforms = [
 
 [package]
 name = "numax"
-version = "0.3.1"
+version = "0.4.0"
 
 [package.build]
 # ">=0.4" is the floor that solves; 0.3.x has no candidates left.
@@ -459,6 +459,10 @@ bench-solvers-gpu = "mojo -I . bench/bench_solvers_gpu.mojo"
 # Diagnoses *why* the GPU path lands where it does: bandwidth vs arithmetic,
 # per-thread width, block size, and sync accounting. Metal hardware too.
 bench-roofline = "mojo -I . bench/bench_gpu_roofline.mojo"
+# Sparse SpMV, SpMM and device-resident CG on CPU and GPU. Needs a real device.
+bench-sparse-gpu = "mojo -I . bench/bench_sparse_gpu.mojo"
+# Contraction-planned einsum on CPU and GPU. Needs a real device.
+bench-einsum-gpu = "mojo -I . bench/bench_einsum_gpu.mojo"
 # Max error per function per domain against checked-in mpmath references.
 # CPU-only and hermetic, so CI can run it; regenerate the references with
 # `pixi run -e bench-python accuracy-gen` after changing a domain.

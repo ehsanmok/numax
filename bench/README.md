@@ -25,6 +25,11 @@ Two kinds of benchmark live here:
   The cross-language halves are `scipy/linalg.py` (LAPACK, CPU) and
   `torch/linalg.py` / `cupy/linalg.py` (cuSOLVER, CUDA). See the linalg
   section below.
+- `bench_sparse_gpu.mojo` (`pixi run bench-sparse-gpu`) -- `numax.sparse`
+  2-D 5-point Laplacian SpMV, SpMM (`k = 16`), and device-resident Conjugate
+  Gradient (`cg`) on CPU and GPU from `n = 10,000` to `n = 1,000,000`.
+- `bench_einsum_gpu.mojo` (`pixi run bench-einsum-gpu`) -- `numax.linalg.einsum`
+  (`ij,jk->ik` and `bij,bjk->bik`) on CPU and GPU.
 - `bench_gpu_roofline.mojo` (`pixi run bench-roofline`) -- not a comparison
   at all, a diagnosis: how much of the device's memory bandwidth
   `map[gpu=True]` actually reaches, whether the ceiling is the memory path
@@ -812,6 +817,35 @@ the short version:
 - `bench-cupy-linalg` does not run on this host (`CUBLAS_STATUS_INVALID_VALUE`
   from `cupy-cuda12x` on a CUDA 13 driver); its column is from the earlier
   session.
+
+### Linux x86_64 + NVIDIA B200 (SM100) baseline for 0.4
+
+Measured on Intel Xeon Platinum 8559C + NVIDIA B200 SM100 (183 GiB, 8 TB/s
+HBM3e, CUDA 13), `max-core 26.8` and `mojo 1.3`, `float32`, CPU and GPU kept
+separate. Full tables are in
+[`docs/performance.md`](../docs/performance.md#nvidia-b200-sm100-and-intel-xeon-platinum-8559c-full-baseline-v04);
+highlights:
+
+- **Elementwise Gaussian (`n = 67M`)**: numax `map[width=8, block=1024]` hits
+  **844,877 M elem/s (6,759 GB/s, 84.5% of HBM3e peak)** amortized and
+  **762,380 M elem/s** per-call against `torch.compile` (778,794 / 578,009)
+  and CuPy's raw CUDA kernel (230,986 / 222,588). On the Xeon host,
+  `map_threaded` hits **30,086 M elem/s** against `torch.compile` (2,536) and
+  NumPy (492).
+- **BLAS-1 (`n = 67M`, per-call)**: `axpy` **6,356 GB/s** (vs. PyTorch 6,253,
+  CuPy 1,341), `asum` **2,211 GB/s** (vs. PyTorch 1,789, CuPy 756), `dot`
+  3,787 GB/s (vs. PyTorch 5,066, CuPy 1,462).
+- **Dense linalg & `einsum`**: `matmul` (`1024^2`) **0.031 ms (69.3 TFLOP/s,
+  TF32)**, `matmul` (`2048^2`) **0.050 ms (341.0 TFLOP/s, TF32)**,
+  `einsum("ij,jk->ik", 1024^2)` **0.029 ms (75.1 TFLOP/s)** vs. CuPy 0.089 ms
+  and PyTorch 0.049 ms; `qr_factor` (`1024^2`) improved 4.33x to 13.51 ms
+  (vs. cuSOLVER 4.84 ms).
+- **Sparse (`numax.sparse`, 2-D Laplacian)**: GPU SpMV reaches **2,636 GB/s**
+  (**19.7 us** vs. CuPy cuSPARSE 33.8 us at `n = 1M`, `5M nnz`), device-resident
+  CG solves `n = 1M` in **32.1 ms** (47 iters), and Xeon CPU SpMM (`k = 16`,
+  `n = 100k`) runs in **363 us** vs. SciPy 1,511 us (4.17x).
+- **CPU FFT (Xeon)**: SIMD radix-4 `rfft` at `n = 262,144` runs in **1,269 us**
+  (net of input construction) against SciPy `pocketfft` 1,323 us (1.04x).
 
 ### ROCm
 

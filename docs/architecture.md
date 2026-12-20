@@ -28,19 +28,35 @@ subsystem.
 ```
 numax/
   core/         FloatLike + conformers (plain, dual, gradient, compensated,
-                decimal, interval, complex), the tensor engine (tensor,
-                array), and the elementwise/ops/logic/sorting surface
-  linalg/       Tensor-tier factorizations, solves and norms, with
-                array/ holding the FloatLike-generic tier of the same names
-  optimize/     minimization (optimize) and scalar root finding (solve)
-  integrate/    quadrature, fixed-step and adaptive ODE, quad/solve_ivp
-  interpolate/  interpolation: `interp` and non-uniform splines over Tensor; uniform splines and Chebyshev over Array
+                decimal, interval, complex), Tensor + ComplexTensor, fluent
+                methods, residency-aware auto-device dispatch, elementwise/
+                ops/logic/sorting surface
+  linalg/       Tensor-tier factorizations, solves, spectral decompositions,
+                einsum/einsum_path, advanced (eig, qz, solve_discrete_are,
+                eig_banded, expm_frechet), with _array/ holding the
+                FloatLike-generic tier of the same names
+  sparse/       CPU+GPU CSR/CSC/COO formats, SpMV/SpMM/triangular solve,
+                LinearOperator, Krylov solvers (cg, minres, bicgstab, gmres,
+                lsqr), sparse eigen/SVD (eigsh, eigs, svds), direct spsolve
+  optimize/     minimization (L-BFGS, SLSQP, COBYLA), linprog, milp,
+                linear_sum_assignment, differential_evolution, dual_annealing,
+                root, least_squares
+  integrate/    quadrature (including variable-bound dblquad/tplquad),
+                fixed-step and adaptive ODE (RK45, Radau, BDF), solve_bvp
+  interpolate/  interp, splines, BSpline, Chebyshev, interpn, scattered
+                (RBF, NearestND, LinearND, CloughTocher2D, griddata)
   special/      erf, gamma, beta, bessel, elliptic, lambertw, orthogonal
-                polynomials, activations
-  stats/        descriptive statistics, distributions, random sampling
-  fft/          discrete Fourier transforms over Complex
-  signal/       convolution, correlation, windows: over Tensor and, in array/, over Array
-  io/           the NMX1 binary format and tensor printing
+                polynomials, Faddeeva wofz, activations
+  stats/        descriptive statistics, univariate & multivariate distributions,
+                hypothesis tests, 1-D & multi-D KDE, random sampling
+  fft/          discrete Fourier and trig transforms over Tensor and ComplexTensor
+  signal/       convolution, correlation, windows, filters (bessel/butter/
+                cheby/ellip, deconvolve), spectral estimators, peaks
+  spatial/      cdist/pdist/squareform, Minkowski KDTree, ConvexHull/Delaunay/
+                Voronoi, 3-D Rotation & Slerp
+  cluster/      kmeans/kmeans2/vq/whiten, hierarchy linkage/fcluster
+  ndimage/      n-d filters, affine/rotate/zoom/shift, morphology, measurements
+  io/           .npy, .npz archives, delimited text (loadtxt/savetxt), NMX1
 ```
 
 Dependencies run one way: `core` depends on nothing else in `numax`, every

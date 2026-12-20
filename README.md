@@ -18,13 +18,18 @@
 A numerical computing library built on
 [MAX](https://max.modular.com/docs/) -- what NumPy and SciPy provide, on MAX's
 tensors: special functions, dense linear algebra with its spectral
-decompositions, optimization (constrained and linear programming too),
-quadrature and ODE solvers, interpolation, FFTs, signal processing, spatial
-search, clustering and n-d image processing, distributions and statistics, and
-a NumPy-named array surface, written in [Mojo](https://mojolang.org) against MAX's `TileTensor` and
-kernel infrastructure. Data lives in a MAX `DeviceBuffer`, so the
-`DeviceContext` you pass decides host or device: the same kernel, any
-accelerator, unmodified.
+decompositions (`eigh`, `eig`, `svd`, `schur`, `qz`, `einsum`), sparse
+matrices and Krylov/direct solvers (`CSR`, `CSC`, `COO`, SpMV/SpMM, `cg`,
+`minres`, `bicgstab`, `gmres`, `lsqr`, `eigsh`, `eigs`, `svds`, `spsolve`),
+optimization (constrained, global, assignment and linear programming too),
+quadrature and stiff/non-stiff ODE solvers, interpolation, FFTs at any length
+with first-class `ComplexTensor`, signal processing, computational geometry
+and spatial search, clustering and n-d image processing, distributions and
+statistics, and a NumPy-named array surface with `.npy`, `.npz` and text
+interchange, written in [Mojo](https://mojolang.org) against MAX's
+`TileTensor` and kernel infrastructure. Data lives in a MAX `DeviceBuffer`,
+so tensors know where they live and auto-dispatch to their device: the same
+kernel, any accelerator, unmodified.
 
 Here is what that buys you. Take the
 [quantum harmonic oscillator](https://en.wikipedia.org/wiki/Quantum_harmonic_oscillator),
@@ -148,21 +153,30 @@ alternatives compared and what numax does not claim, is
   [`enclosures.mojo`](examples/intermediate/enclosures.mojo).
 - **The missing `scipy` for MAX, built MAX-first.** What NumPy and SciPy
   provide, on MAX's tensors: special functions at arbitrary order, dense
-  linear algebra through the spectral decompositions -- `eigh`, `svd`,
-  `schur` and the matrix functions on the Schur form -- optimization with
-  bounds and constraints (`linprog`, `milp`, SLSQP), quadrature and ODE
-  solvers, interpolation, FFTs at any length, signal processing from filter
-  design to the spectral estimators, `cdist` and `KDTree`, `kmeans` and
-  `linkage`, `gaussian_filter` and `label`, the nine
-  `scipy.stats` distributions over whole tensors, the statistics surface from
-  `quantile` and `histogram` through the hypothesis tests, a NumPy-named
-  array surface and `.npy` read/write. Every kernel MAX ships is called, not
+  linear algebra through the spectral decompositions (`eigh`, `eig`, `svd`,
+  `schur`, `qz`, `einsum`, blocked `ldl`, and matrix functions on the Schur
+  form), CPU + GPU sparse matrices and Krylov/direct solvers (`CSR`/`CSC`/`COO`,
+  `spmv`/`spmm`, `cg`/`minres`/`bicgstab`/`gmres`/`lsqr`/`eigsh`/`eigs`/`svds`/`spsolve`),
+  optimization with bounds, constraints, assignment and global search
+  (`linprog`, `milp`, SLSQP, COBYLA, `linear_sum_assignment`, GPU-batched
+  `differential_evolution`, `dual_annealing`), quadrature (including
+  variable-bound `dblquad`/`tplquad`) and stiff/non-stiff ODE solvers
+  (`RK45`, `Radau`, `BDF`, `solve_bvp`), interpolation (including Delaunay
+  linear/cubic `griddata`), FFTs at any length with `ComplexTensor`, signal
+  processing from `bessel`/`butter` filter design to spectral estimators,
+  computational geometry (`ConvexHull`, `Delaunay`, `Voronoi`, `Rotation`/`Slerp`),
+  `cdist` and Minkowski `KDTree`, `kmeans` and `linkage`, `ndimage` filters/
+  transforms/morphology/measurements, `scipy.stats` univariate and
+  multivariate distributions over tensors, hypothesis tests (`shapiro`,
+  `anderson`, ...), multi-D KDE, a NumPy-named array surface with fluent
+  methods and `.npy`/`.npz`/text I/O. Every kernel MAX ships is called, not
   rewritten; every one it lacks is written in MAX's idiom on `TileTensor`,
   with its `O(n^3)` term in `linalg.matmul` and no per-vendor code anywhere.
-  `Tensor` owns a MAX `DeviceBuffer`, so the `DeviceContext` you pass decides
-  host or device, and `target="gpu"` is the whole of numax's device
-  participation. Full inventory in [`docs/features.md`](docs/features.md);
-  what is delegated, extended or left out in [`docs/parity.md`](docs/parity.md).
+  `Tensor` owns a MAX `DeviceBuffer`, tensors know where they live so calls
+  auto-dispatch to the operand's device when `gpu` is omitted, and
+  `target="gpu"` is the whole of numax's device participation. Full inventory
+  in [`docs/features.md`](docs/features.md); what is delegated, extended or
+  left out in [`docs/parity.md`](docs/parity.md).
 
 Under all three: measured per processor, never mixing CPU and GPU numbers
 (`docs/performance.md` has every figure with its harness, including the
@@ -171,14 +185,13 @@ an error bound that `pixi run accuracy` checks against mpmath at 50 digits;
 and `Plain` has its own one-ulp `exp`, `ln` and `erf` at `float64`.
 
 Young and experimental, so APIs may change. Not here yet, each on purpose:
-fancy indexing (`take`, `compress` and `where` are the spellings), dtype
-promotion (`astype` is explicit), reverse-mode autodiff (`Gradient` is
-forward and was measured against a tape), sparse matrices, Krylov solvers
-and distributed execution. Two limits are not decisions: `hessenberg`,
-`sytrd`, `gebrd` and the routines built on the spectral ones still take a
-compile-time shape, and on a device everything routed through
-`matmul` is `float32` only, since MAX's GEMV has no `float64` shuffle at the
-26.6 pin. [`docs/why.md`](docs/why.md) says why for each.
+fancy indexing (`take`, `compress`, `put_mask`, `set_at` and `select` are the
+spellings), dtype promotion (`astype` is explicit), reverse-mode autodiff
+(`Gradient` is forward and was measured against a tape), and distributed
+execution. One hardware/upstream limit is not a decision: on a device
+everything routed through `matmul` is `float32` only, since MAX's GEMV has no
+`float64` shuffle at the 26.8 pin (and Metal has no `float64`).
+[`docs/why.md`](docs/why.md) says why for each.
 
 ## Install
 
@@ -188,7 +201,7 @@ channels = ["https://conda.modular.com/max", "conda-forge"]
 preview = ["pixi-build"]
 
 [dependencies]
-numax = { git = "https://github.com/ehsanmok/numax.git", tag = "v0.3.1" }
+numax = { git = "https://github.com/ehsanmok/numax.git", tag = "v0.4.0" }
 ```
 
 Requires [pixi](https://pixi.sh); `mojo` and `max` come in transitively.
@@ -295,15 +308,15 @@ finish, so that tier suits the small fixed-size problems that appear inside a
 kernel rather than a large matrix read off disk.
 
 Which is what the `Tensor` tier is for, and it no longer stops at the
-factorizations: `eigh`, `svd`, `schur` and the matrix functions on the Schur
-form all run there, blocked and device-resident. What that tier does not do
-is differentiate, because a `Tensor` is monomorphic in a `DType` and a
-conformer is a struct -- so the two tiers are a real choice and not a
-staging area. A `Dynamic` tensor works there directly for `lu_factor`, `qr_factor`,
-`cholesky`, `solve`, `eigh`, `svd`, `eigvals` and `schur`; only
-`hessenberg`, `sytrd`, `gebrd` and what builds on the spectral routines
-(`pinv`, the matrix functions, the matrix-equation solvers) still need the
-shape named first.
+factorizations: `eigh`, `eig`, `svd`, `schur`, `qz`, `einsum`, blocked `ldl`
+and the matrix functions on the Schur form all run there, blocked and
+device-resident, with full `Dynamic` run-time-shape parity across the linalg
+surface (`lu_factor`, `qr_factor`, `cholesky`, `solve`, `eigh`, `eig`, `svd`,
+`eigvals`, `schur`, `qz`, `ldl`, `pinv`, `expm`, `logm`, `sqrtm`,
+`solve_sylvester`, `solve_continuous_lyapunov`, `solve_discrete_are`). What
+that tier does not do is differentiate, because a `Tensor` is monomorphic in
+a `DType` and a conformer is a struct -- so the two tiers are a real choice
+and not a staging area.
 
 ### Coming from NumPy and SciPy
 
@@ -501,7 +514,8 @@ $\partial f/\partial x_i$ at once), `Compensated` (~double the precision),
 | `np.linalg.matrix_rank`, `eigvalsh`, `svdvals` | same names | over `Tensor`, `eigvalsh` is ascending and `svdvals` descending; the `Array` forms are unsorted and `matrix_rank` there returns a count per SIMD lane |
 | `np.linalg.pinv`, `np.linalg.cond` | `pinv`, `cond` | both one SVD and a few lines on top of it; `pinv` takes NumPy's `rcond` |
 | `scipy.linalg.schur`, `hessenberg` | `schur`, `hessenberg` | real Schur form, so a complex pair stays a `2 x 2` block rather than splitting into eigenvalues that are not there |
-| `np.tensordot`, `np.cross` | `tensordot[axes=k]`, `cross` | `tensordot` reshapes to a matrix and hands the contraction to MAX's GEMM; `einsum` stays out |
+| `np.tensordot`, `np.cross`, `np.einsum` | `tensordot[axes=k]`, `cross`, `einsum["ij,jk->ik", 2](a, b)` | `tensordot` and `einsum` (`einsum_path` for multi-operand contractions) lower to MAX's `matmul` / `batched_matmul` on CPU and GPU |
+| `scipy.sparse` (`csr_matrix`, `csc_matrix`, `coo_matrix`, `cg`, `gmres`, `eigsh`, `spsolve`) | `CSRMatrix`, `CSCMatrix`, `COOMatrix`, `spmv`, `spmm`, `cg`, `minres`, `bicgstab`, `gmres`, `lsqr`, `eigsh`, `eigs`, `svds`, `spsolve` | CPU- and GPU-resident sparse formats and Krylov solvers (`numax.sparse`) in portable Mojo/MAX with zero vendor lock-in |
 | `np.linalg.tensorsolve`, `tensorinv` | `tensorsolve`, `tensorinv` | the rank-n shapes read as a square matrix, which is what NumPy's do |
 | `scipy.linalg.toeplitz` / `circulant` / `companion` / `block_diag` | same names | plus `hankel`, `hilbert`, `khatri_rao`, `convolution_matrix`, `pascal`, `invpascal`, `hadamard`, `helmert`, `fiedler`, `fiedler_companion`, `leslie`. `dft` and `invhilbert` stay out, on grounds [`docs/parity.md`](docs/parity.md) records |
 | `scipy.linalg.solve_banded` / `solveh_banded` / `solve_toeplitz` | same names | SciPy's diagonal-ordered `ab` storage verbatim; host-side by declaration |
@@ -539,7 +553,7 @@ $\partial f/\partial x_i$ at once), `Compensated` (~double the precision),
 | `scipy.signal.medfilt` / `savgol_filter` / `detrend` / `resample` | same names | a window per lane, so these are the filters that go to a device unchanged |
 | `scipy.signal.get_window` and the window factories | `hann`, `hamming`, `blackman`, `bartlett`, `kaiser`, `boxcar`, `get_window` | SciPy's symmetric and periodic forms both |
 | `scipy.signal.welch` / `spectrogram` / `stft` / `hilbert` | same names from `numax.signal`, plus `periodogram`, `find_peaks` | each one batched transform over framed input |
-| `np.save` / `np.load` | `numpy.save` / `numpy.load` | real `.npy`, readable by NumPy |
+| `np.save` / `np.load`, `np.savez`, `np.loadtxt` / `np.savetxt` | `numpy.save` / `numpy.load`, `savez` / `loadz`, `loadtxt` / `savetxt` | byte-compatible `.npy` and `.npz` archives readable by NumPy, plus delimited text I/O |
 | `stats.norm.cdf(x)` | `norm.cdf(x, mu, sigma)` | nine distributions, parameters explicit, all eight `scipy.stats` methods each (`pdf`/`logpdf`, `cdf`/`logcdf`, `sf`/`logsf`, `ppf`, `isf`). **`x` may be a whole `Tensor`**, which is one `elementwise` launch and runs on a device with `gpu=True` |
 | `np.quantile`, `np.percentile`, `np.median` | `quantile`, `percentile`, `median` | all thirteen NumPy `method=` interpolations, plus the `nan*` forms and `iqr` |
 | `np.histogram`, `np.bincount`, `np.digitize` | same names, plus `histogram2d`, `histogramdd` | NumPy's edge rules, weights and `density` included |
@@ -782,30 +796,36 @@ implementations running on the same processor.
 
 | Device | numax | CuPy kernel | torch.compile | torch eager | MLX |
 |---|---|---|---|---|---|
+| NVIDIA B200 (SM100, CUDA 13) | **762,380** (`width=8`) | 222,588 | 578,009 | 251,884 | n/a |
 | NVIDIA A10G (CUDA 12.8) | **60,939** | 60,275 | 53,734 | 19,801 | n/a |
 | Apple M3 Pro (Metal) | **14,465** | n/a | 13,831 | 4,807 | 4,866 |
 
-Amortizing the sync over ten launches instead: 61,519 for numax against
-61,037 for CuPy and 56,199 for `torch.compile` on the A10G, 15,755 vs. 14,380
-on the M3 Pro. CuPy is CUDA-only and MLX macOS-only, hence the two gaps.
+Amortizing the sync over ten launches instead: **844,877 M elem/s (6,759 GB/s,
+84.5% of B200's 8 TB/s HBM3e peak)** for numax against 778,794 for
+`torch.compile` and 230,986 for CuPy's raw CUDA kernel on the B200; 61,519 vs.
+61,037 (CuPy) and 56,199 (`torch.compile`) on the A10G; 15,755 vs. 14,380 on
+the M3 Pro. CuPy is CUDA-only and MLX macOS-only, hence the gaps.
 
 CuPy's column is a hand-written `cupy.ElementwiseKernel` — CUDA C for this
-one expression. numax is at parity with it, from a kernel that names no
-device and no dtype, both at about 83% of the card's bandwidth spec by
-`bench-roofline`'s bytes-moved measurement. CuPy's
-*eager* path measures 20,375, the 3x cost of leaving `exp(-(x*x))` unfused;
-numax has no such column, because a `FloatLike` kernel is already fused
-before the walk begins.
+one expression. On the B200 numax's vectorized `map[width=8, block=1024]`
+reaches 84.5% of HBM3e peak bandwidth (3.4x CuPy's raw kernel and 1.32x
+`torch.compile` per-call) from a kernel that names no device and no dtype.
+CuPy's *eager* path measures 75,974 on the B200 and 20,375 on the A10G, the
+cost of leaving `exp(-(x*x))` unfused; numax has no such column, because a
+`FloatLike` kernel is already fused before the walk begins.
 
 **CPU, 67M elements:**
 
 | Host | numax `map_threaded` | numax `map` (1 thread) | torch.compile | torch eager | Rust `thermite` | NumPy |
 |---|---|---|---|---|---|---|
+| Intel Xeon Platinum 8559C (B200 host) | **30,086** | 228* | 2,536 | 802 | n/a | 492 |
 | AMD EPYC (the A10G's host) | **8,298** | 1,418 | 1,813 | 404 | 1,334 (AVX2) | 314 |
 | Apple M3 Pro | **9,026** | 2,347 | 4,046 | 1,935 | 1,632 (NEON) | 493 |
 
-MLX's CPU path measures 1,954 on the M3 Pro (it has no CUDA build, so no EPYC
-row).
+\* Xeon's single-thread column is `bench-elementwise`'s `gaussian` via `Plain`
+at 16-wide AVX-512; `map_threaded` scales 131.5x across cores to 30,086 M
+elem/s (61x NumPy, 11.9x `torch.compile`). MLX's CPU path measures 1,954 on
+the M3 Pro (it has no CUDA build, so no x86_64 row).
 
 - **The GPU work is bandwidth-bound, not compute-bound.** The best
   configuration on the A10G runs at **500.8 GB/s, ~83% of the card's 600 GB/s
@@ -888,8 +908,34 @@ measurements.
 
 BLAS-1 goes the other way: `dot` and `nrm2` on `Tensor` beat OpenBLAS's own
 `sdot`/`snrm2` by 2-8x from 2^20 elements up on the EPYC and Accelerate's by
-1.7-3.2x on the M3 Pro, because `ReduceSum` under MAX's `rowwise` scaffolder threads and they
-do not. On Metal, **MLX has no GPU linalg at all** -- it refuses `cholesky`,
+1.7-3.2x on the M3 Pro, because `ReduceSum` under MAX's `rowwise` scaffolder
+threads and they do not.
+
+**NVIDIA B200 (SM100, 8 TB/s HBM3e) highlights (`float32`, per-call):**
+
+| Workload | numax | CuPy 14.2 (cuBLAS/cuSPARSE/cuSOLVER) | PyTorch 2.13+cu130 |
+|---|---|---|---|
+| `matmul` (`1024x1024`, TF32*) | **0.031 ms (69.3 TFLOP/s)** | 0.065 ms (32.8 TFLOP/s) | 0.078 ms (27.6 TFLOP/s, strict FP32) |
+| `matmul` (`2048x2048`, TF32*) | **0.050 ms (341.0 TFLOP/s)** | n/a | 0.351 ms (49.0 TFLOP/s, strict FP32) |
+| `einsum("ij,jk->ik", 1024^2)` (TF32*) | **0.029 ms (75.1 TFLOP/s)** | 0.089 ms | 0.049 ms |
+| `axpy` (`67M`) | **6,356 GB/s (127 us)** | 1,341 GB/s (601 us) | 6,253 GB/s (129 us) |
+| `asum` (`67M`) | **2,211 GB/s (121 us)** | 756 GB/s (355 us) | 1,789 GB/s (150 us) |
+| `dot` (`67M`) | **3,787 GB/s (142 us)** | 1,462 GB/s (367 us) | **5,066 GB/s (106 us)** |
+| Sparse SpMV (2D Laplacian, `n = 1M`, `5M nnz`) | **19.7 us (2,636 GB/s)** | 33.8 us | n/a |
+| Sparse SpMM (`n = 10k`, `k = 16`) | **19.1 us** | 49.0 us | n/a |
+| Sparse CG (`n = 1M`, 47 iters, device-resident) | **32.1 ms** | n/a | n/a |
+| `cholesky` (`1024x1024`) | 2.85 ms (125 GFLOP/s) | 0.87 ms | **0.40 ms** |
+| `qr_factor` (`1024x1024`, 4.3x v0.4 panel speedup) | 13.51 ms (106 GFLOP/s) | 4.89 ms | **4.84 ms** |
+
+\* MAX's `linalg.matmul` defaults to `use_tf32=True` on NVIDIA tensor cores,
+whereas PyTorch's benchmark script sets `allow_tf32=False` (strict IEEE FP32);
+both precisions are noted explicitly here and in [`docs/performance.md`](docs/performance.md).
+On the B200 host (Intel Xeon Platinum 8559C, CPU-only), numax's SIMD radix-4
+`rfft` at `n = 262,144` runs in **1,269 us** (net of input construction)
+against SciPy `pocketfft`'s 1,323 us (1.04x), and CPU SpMM (`n = 100k`, `k = 16`)
+runs in **363 us** against SciPy's 1,511 us (4.2x).
+
+On Metal, **MLX has no GPU linalg at all** -- it refuses `cholesky`,
 `lu_factor`, `qr` and `solve` on a GPU stream -- so numax's device-resident
 factorizations have no MLX counterpart there. ROCm is reached by the same
 `target="gpu"` with no per-architecture code in numax, and is
@@ -910,7 +956,7 @@ inheriting that floor. Details:
 ## Testing
 
 ```bash
-pixi run tests           # 157 suites, 1824 tests, as 14 parallel binaries
+pixi run tests           # 170 suites, 1873 tests, as 15 parallel binaries
 pixi run examples-cpu    # every example that does not need a GPU
 pixi run bench           # map vs. a hand-rolled raw-SIMD loop
 pixi run accuracy        # max error per function vs. mpmath references
@@ -918,11 +964,11 @@ pixi run accuracy        # max error per function vs. mpmath references
 
 `tests` and `examples-cpu` run in CI on macOS and Linux, and
 `tests-gpu` (each `gpu=True` routine against its host answer at `float32`) and
-the GPU examples run on a machine with a device. Through 0.3 that has been an
-Apple M3 Pro (Metal) and a Linux x86_64 host with an NVIDIA A10G (CUDA), on
-both of which the whole gate passes. CI compiles the device paths for `sm_80`
-on every push. The snippets in this README compile under `pixi run
-doc-check`.
+the GPU examples run on a machine with a device. Through 0.4 that has been an
+Apple M3 Pro (Metal), an AMD EPYC + NVIDIA A10G (CUDA), and an Intel Xeon
+Platinum 8559C + NVIDIA B200 (SM100, CUDA 13), on all of which the whole gate
+passes. CI compiles the device paths for `sm_80` on every push. The snippets
+in this README compile under `pixi run doc-check`.
 
 ## Documentation
 

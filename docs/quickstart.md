@@ -68,8 +68,9 @@ def main():
 
 ## On a GPU
 
-A tensor lives where its `DeviceContext` says. Routines take
-`gpu: Bool = False`; operators follow the tensor.
+A tensor lives where its `DeviceContext` says. Tensors know where they live,
+so routines auto-dispatch to the operand's device when `gpu` is omitted
+(and still accept explicit `gpu=True`/`gpu=False`).
 
 ```mojo
 from max.gpu.host import DeviceContext
@@ -79,14 +80,14 @@ from numax.prelude import *
 def main() raises:
     var gpu = DeviceContext()
     var x = linspace[1024, DType.float32](0.0, 1.0, gpu)
-    var y = exp[gpu=True](x)
+    var y = exp(x)
     var z = y * 2.0
     print(z.on_host(), z.to_host()[1023])
 ```
 
 Use `float32` on a device: Metal has no `double`, and on CUDA everything
 routed through `matmul` (the factorizations, `solve`, `eigh`, `svd`) is
-`float32` only at the 26.6 pin. A `float64` device tensor falls back to the
+`float32` only at the 26.8 pin. A `float64` device tensor falls back to the
 host with a one-line notice.
 
 ## Next

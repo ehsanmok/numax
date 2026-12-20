@@ -180,8 +180,9 @@ and NumPy's and SciPy's names on top, in a language with no JIT.
   `gamma` yields `[nan, nan]` at `Interval`, because the sum's interval
   crosses zero before its `ln`. That is a property of interval arithmetic,
   and the example shows it rather than hiding it.
-- **Sparse matrices, Krylov solvers, distributed execution.** A different
-  library's job.
+- **Distributed execution.** Multi-node / multi-GPU collective communication
+  is a different library's job. (`numax.sparse` and Krylov solvers shipped in
+  0.4 on single-device CPU and GPU.)
 - **ROCm numbers.** ROCm is reached because `linalg.matmul` dispatches it
   and numax names no architecture; nothing on any page is an AMD
   measurement.

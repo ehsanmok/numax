@@ -1396,6 +1396,76 @@ The B200 BLAS-1 speedup comes from splitting `reduce_all[gpu=True]` (`n >=
 512-element final reduction, rather than a single-CTA `axis=0` launch that
 left 147 of 148 SMs idle.
 
+## NVIDIA B200 (SM100) and Intel Xeon Platinum 8559C full baseline (v0.4)
+
+Measured on the same machine: **Intel Xeon Platinum 8559C** (host) and
+**NVIDIA B200 SM100** (183 GiB, 8 TB/s HBM3e, CUDA 13), `max-core 26.8`,
+`mojo 1.3`, against **NumPy 2.5.2**, **SciPy**, **CuPy 14.2.0**, and
+**PyTorch 2.13.0+cu130**. CPU and GPU tables are strictly separated.
+
+### GPU — Elementwise Gaussian (`float32`, 67,108,864 elements, M elem/s)
+
+| Implementation | Amortized (M elem/s) | Per-call (M elem/s) | Notes |
+|---|---:|---:|---|
+| **numax `map[width=8, block=1024]`** | **844,877** (6,759 GB/s) | **762,380** (6,099 GB/s) | 84.5% of 8 TB/s HBM3e peak |
+| PyTorch `torch.compile` (Inductor) | 778,794 | 578,009 | JIT-fused CUDA kernel |
+| numax `map[width=1]` (default) | 322,871 | 301,101 | 1 elem/thread |
+| PyTorch eager | 277,051 | 251,884 | Unfused eager ops |
+| CuPy raw `ElementwiseKernel` | 230,986 | 222,588 | Hand-written CUDA C |
+| CuPy `@cupy.fuse()` | 230,952 | 221,736 | Fused CuPy kernel |
+| CuPy eager | 77,229 | 75,974 | Unfused eager ops |
+
+### GPU — BLAS-1 (`float32`, 67,108,864 elements, per-call)
+
+| Kernel | numax | PyTorch | CuPy |
+|---|---:|---:|---:|
+| `axpy` | **6,356 GB/s (126.7 us)** | 6,253 GB/s (128.8 us) | 1,341 GB/s (600.7 us) |
+| `asum` | **2,211 GB/s (121.4 us)** | 1,789 GB/s (150.0 us) | 756 GB/s (354.9 us) |
+| `dot` | 3,787 GB/s (141.8 us) | **5,066 GB/s (106.0 us)** | 1,462 GB/s (367.2 us) |
+| `nrm2` | 2,209 GB/s (121.5 us) | **4,532 GB/s (59.2 us)** | 753 GB/s (356.5 us) |
+
+### GPU — Dense Linalg & `einsum` (`float32`, per-call)
+
+| Operation | numax | CuPy 14.2 | PyTorch 2.13 |
+|---|---:|---:|---:|
+| `matmul` (`1024x1024`) | **0.031 ms (69.3 TFLOP/s, TF32*)** | 0.065 ms (32.8 TFLOP/s) | 0.078 ms (27.6 TFLOP/s, strict FP32*) |
+| `matmul` (`2048x2048`) | **0.050 ms (341.0 TFLOP/s, TF32*)** | n/a | 0.351 ms (49.0 TFLOP/s, strict FP32*) |
+| `einsum("ij,jk->ik", 1024^2)` | **0.029 ms (75.1 TFLOP/s, TF32*)** | 0.089 ms | 0.049 ms |
+| `einsum("bij,bjk->bik", 16x256^2)` | 0.119 ms (4.51 TFLOP/s) | 0.084 ms | **0.024 ms** |
+| `cholesky` (`1024x1024`) | 2.85 ms (125.4 GFLOP/s) | 0.87 ms | **0.40 ms** |
+| `cholesky` (`2048x2048`) | 5.80 ms (493.6 GFLOP/s) | n/a | **0.75 ms** |
+| `lu_factor` (`1024x1024`) | 9.69 ms (73.8 GFLOP/s) | 2.45 ms | **2.33 ms** |
+| `lu_factor` (`2048x2048`) | 34.11 ms (167.9 GFLOP/s) | n/a | **5.70 ms** |
+| `qr_factor` (`1024x1024`) | 13.51 ms (106.0 GFLOP/s) | 4.89 ms | **4.84 ms** |
+
+\* MAX's `linalg.matmul` defaults to `use_tf32=True` on NVIDIA tensor cores;
+`bench/torch/linalg.py` sets `allow_tf32=False` (strict IEEE FP32). Both
+modes are flagged so TF32 and strict FP32 numbers are never conflated.
+In v0.4, warp-coalesced 2-D panel kernels sped up B200 `qr_factor` (`n = 1024`)
+by **4.33x** (from 58.5 ms to 13.51 ms).
+
+### GPU — Sparse Matrices & Krylov (`numax.sparse`, 2-D 5-point Laplacian, `float32`, per-call)
+
+| Size (`n`, `nnz`) | numax SpMV | CuPy cuSPARSE SpMV | numax SpMM (`k=16`) | CuPy SpMM (`k=16`) | numax Device CG |
+|---|---:|---:|---:|---:|---:|
+| `n = 10,000`, `49,600 nnz` | **14.7 us** (35.2 GB/s) | 33.5 us | **19.1 us** | 49.0 us | 10.55 ms (51 it) |
+| `n = 99,856`, `498,016 nnz` | **14.6 us** (355.5 GB/s) | 33.3 us | 68.2 us | **53.4 us** | 12.67 ms (50 it) |
+| `n = 1,000,000`, `4,996,000 nnz` | **19.7 us** (2,636 GB/s) | 33.8 us | 563.5 us | **272.6 us** | 32.10 ms (47 it) |
+
+### CPU — Intel Xeon Platinum 8559C (`float32`, host-only)
+
+- **Elementwise Gaussian (67,108,864 elements)**: **numax `map_threaded`
+  30,086 M elem/s (2.23 ms)** vs. PyTorch `torch.compile` 2,536 M elem/s
+  (26.5 ms), PyTorch eager 802 M elem/s (83.7 ms), NumPy 492 M elem/s
+  (136.3 ms) — **61.1x NumPy, 11.9x `torch.compile`**.
+- **SIMD radix-4/radix-2 CPU FFT (net of input construction)**:
+  - `n = 65,536`: numax `rfft` 293 us vs. SciPy `pocketfft` 172 us; `fft` 588 us vs. 311 us.
+  - `n = 262,144`: **numax `rfft` 1,269 us vs. SciPy `pocketfft` 1,323 us (1.04x faster)**; `irfft` **1,208 us vs. 1,203 us (parity)**; `fft2` (`512x512`) 1,686 us vs. 1,042 us.
+  - `n = 1,048,576`: numax `rfft` 8,517 us vs. `pocketfft` 6,954 us; `irfft` 7,884 us vs. 5,853 us.
+- **CPU Sparse (2-D 5-point Laplacian)**:
+  - `n = 99,856`, `498,016 nnz`: numax SpMV 293 us vs. SciPy 250 us; **numax SpMM (`k=16`) 362.7 us vs. SciPy 1,511.3 us (4.17x faster)**.
+- **CPU `einsum`**: `einsum("ij,jk->ik", 1024^2)` **0.804 ms (2.67 TFLOP/s)**; `einsum("bij,bjk->bik", 16x256^2)` **0.731 ms (0.735 TFLOP/s)**.
+
 ## Bench tasks
 
 ```bash
@@ -1414,6 +1484,8 @@ pixi run bench-core-surface # CPU: exp, a + b, a * 2, comparison, sum, and map v
 pixi run bench-linalg-gpu # the factorizations on a device (CUDA/Metal)
 pixi run bench-blas1-gpu # BLAS-1 on a device; separate, see the Metal note above
 pixi run bench-solvers-gpu # solve_sylvester against its two schur calls, on a device
+pixi run bench-sparse-gpu # CPU + GPU sparse SpMV, SpMM and device-resident CG
+pixi run bench-einsum-gpu # CPU + GPU contraction-planned einsum
 pixi run bench-core-surface-gpu # the same core surface on a device, both sync shapes
 pixi run bench-numpy    # cross-language: NumPy, CPU
 pixi run bench-mlx      # cross-language: MLX, CPU + GPU (macOS only)

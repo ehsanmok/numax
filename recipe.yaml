@@ -22,7 +22,7 @@
 
 context:
   name: numax
-  version: "0.3.1"
+  version: "0.4.0"
 
 package:
   name: ${{ name }}
@@ -54,19 +54,28 @@ about:
   description: |
     numax is a numerical computing library for Mojo built on MAX -- what
     NumPy and SciPy provide, on MAX's tensors: special functions, dense
-    linear algebra with its spectral decompositions (eigh, svd, schur and
-    the matrix functions on the Schur form), optimization (minimize with
-    l-bfgs, bounds and SLSQP constraints, linprog, milp, root, nnls),
-    quadrature and ODE solvers, interpolation, FFTs at any length, signal
-    processing, spatial search (cdist, KDTree), clustering (kmeans,
-    linkage), n-d image processing (ndimage), the nine
-    scipy.stats distributions over tensors, the NumPy statistics surface
-    from quantile and histogram through the hypothesis tests, and a
-    NumPy-named array surface with .npy interchange. The SciPy entry points
-    are spelled the way SciPy spells them, method strings included. Every
-    Tensor entry point runs on the host or on any device MAX drives through
-    one gpu parameter, and the device-resident work -- factorizations,
-    reductions, transforms, sampling -- never rounds through the host.
+    linear algebra with its spectral decompositions (eigh, eig, svd, schur,
+    qz, einsum, and the matrix functions on the Schur form), sparse matrices
+    and Krylov/direct solvers (CSR, CSC, COO, SpMV/SpMM, CG, MINRES,
+    BiCGSTAB, GMRES, LSQR, eigsh, eigs, svds, spsolve), optimization
+    (minimize with l-bfgs, bounds, SLSQP and COBYLA, linprog, milp,
+    linear_sum_assignment, GPU-batched differential_evolution,
+    dual_annealing, root, nnls), quadrature (including variable-bound
+    dblquad/tplquad) and stiff/non-stiff ODE solvers (RK45, Radau, BDF,
+    solve_bvp), interpolation (including Delaunay linear/cubic griddata),
+    FFTs at any length with first-class ComplexTensor, signal processing,
+    computational geometry and spatial search (ConvexHull, Delaunay,
+    Voronoi, Rotation/Slerp, cdist, Minkowski KDTree), clustering (kmeans,
+    linkage), n-d image processing (ndimage), the scipy.stats distributions
+    over tensors, the NumPy/SciPy statistics surface from quantile and
+    histogram through multivariate distributions, multi-D KDE and hypothesis
+    tests, and a NumPy-named array surface with .npy, .npz and text
+    interchange. The SciPy entry points are spelled the way SciPy spells
+    them, method strings included. Tensors know where they live, so every
+    Tensor entry point auto-dispatches to the operand's device when gpu is
+    omitted (and still takes explicit gpu=True/False), and device-resident
+    work -- factorizations, sparse Krylov loops, reductions, transforms,
+    sampling -- never rounds through the host.
 
     Every kernel is written once against a trait (FloatLike), so the type
     you call it with decides what comes back: a value (Plain), a derivative
@@ -86,13 +95,12 @@ about:
     one-ulp exp, ln and erf at float64, where std.math's are far off there.
 
     Young and experimental, so APIs may change. Not here yet, each on
-    purpose: fancy indexing (take, compress and where are the spellings),
-    dtype promotion (astype is explicit), reverse-mode autodiff (Gradient
-    is forward and was measured against a tape), sparse matrices, Krylov
-    solvers and distributed execution. Two limits are not decisions:
-    hessenberg, sytrd, gebrd and the routines built on the spectral ones
-    still take a compile-time shape, and on a device everything routed
-    through matmul is float32 only, since MAX's GEMV has no float64 shuffle
-    at the 26.6 pin. docs/why.md says what numax is for and what it does not
-    claim; docs/parity.md carries a disposition for every NumPy and SciPy
-    name left out.
+    purpose: fancy indexing (take, compress, put_mask, set_at and select are
+    the spellings), dtype promotion (astype is explicit), reverse-mode
+    autodiff (Gradient is forward and was measured against a tape), and
+    distributed execution. One hardware/upstream limit is not a decision: on
+    a device everything routed through matmul is float32 only, since MAX's
+    GEMV has no float64 shuffle at the 26.8 pin (and Metal has no float64).
+    docs/why.md says what numax is for and what it does not claim;
+    docs/parity.md carries a disposition for every NumPy and SciPy name left
+    out.
