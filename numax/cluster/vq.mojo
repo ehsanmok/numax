@@ -135,8 +135,8 @@ def _vq[
     var c = book.dim[0]()
     var code = Dynamic[DType.int64, 1](row_major(_dyn_shape[1](n)), ctx)
     var dist = Dynamic[dtype, 1](row_major(_dyn_shape[1](n)), ctx)
-    var op = obs.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
-    var bp = book.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
+    var op = obs.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
+    var bp = book.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
     var cp = code.tile()
     var dp = dist.tile()
 
@@ -146,7 +146,7 @@ def _vq[
     ](coord: Coord) {var op, var bp, var cp, var dp, var k, var c}:
         var i = coord_to_index_list(coord)[0]
         var best = 0
-        var best_d = Scalar[dtype].MAX
+        var best_d = Scalar[dtype].max
         for j in range(c):
             var acc = Scalar[dtype](0)
             for f in range(k):
@@ -157,8 +157,8 @@ def _vq[
             if acc < best_d:
                 best_d = acc
                 best = j
-        cp.ptr[unsafe_offset=i] = Int64(best)
-        dp.ptr[unsafe_offset=i] = _sqrt(best_d)
+        cp.unsafe_ptr()[unsafe_offset=i] = Int64(best)
+        dp.unsafe_ptr()[unsafe_offset=i] = _sqrt(best_d)
 
     elementwise[simd_width=1, target=_target[gpu]()](body, Coord(n), ctx)
     ctx.synchronize()
@@ -209,9 +209,9 @@ def _update[
     var c = old.dim[0]()
     var means = Dynamic[dtype, 2](row_major(_dyn_shape[2](c, k)), ctx)
     var members = Dynamic[DType.int64, 1](row_major(_dyn_shape[1](c)), ctx)
-    var op = obs.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
-    var cp = code.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
-    var gp = old.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
+    var op = obs.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
+    var cp = code.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
+    var gp = old.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
     var mp = means.tile()
     var hp = members.tile()
 
@@ -228,11 +228,11 @@ def _update[
             if Int(cp[unsafe_offset=i]) == j:
                 total += op[unsafe_offset=i * k + f]
                 count += 1
-        mp.ptr[unsafe_offset=e] = (
+        mp.unsafe_ptr()[unsafe_offset=e] = (
             total / Scalar[dtype](count) if count > 0 else gp[unsafe_offset=e]
         )
         if f == 0:
-            hp.ptr[unsafe_offset=j] = Int64(count)
+            hp.unsafe_ptr()[unsafe_offset=j] = Int64(count)
 
     elementwise[simd_width=1, target=_target[gpu]()](body, Coord(c * k), ctx)
     ctx.synchronize()
@@ -255,7 +255,7 @@ def _keep_rows[
         idx.append(0)
     var ip = asarray(idx^, ctx)
     var out = Dynamic[dtype, 2](row_major(_dyn_shape[2](rows, k)), ctx)
-    var bp = book.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
+    var bp = book.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
     var ipp = ip.tile()
     var op = out.tile()
 
@@ -266,8 +266,8 @@ def _keep_rows[
         var e = coord_to_index_list(coord)[0]
         var r = e // k
         var f = e % k
-        op.ptr[unsafe_offset=e] = bp[
-            unsafe_offset=Int(ipp.ptr[unsafe_offset=r]) * k + f
+        op.unsafe_ptr()[unsafe_offset=e] = bp[
+            unsafe_offset=Int(ipp.unsafe_ptr()[unsafe_offset=r]) * k + f
         ]
 
     if rows > 0:
@@ -327,7 +327,7 @@ def whiten[
     var k = x.dim[1]()
     var scale = Dynamic[dtype, 1](row_major(_dyn_shape[1](k)), ctx)
     var out = Dynamic[dtype, 2](row_major(_dyn_shape[2](n, k)), ctx)
-    var xp = x.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
+    var xp = x.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
     var sp = scale.tile()
     var op = out.tile()
 
@@ -345,7 +345,7 @@ def whiten[
             var d = xp[unsafe_offset=i * k + f] - mean
             ss += d * d
         var s = _sqrt(ss / Scalar[dtype](n))
-        sp.ptr[unsafe_offset=f] = (
+        sp.unsafe_ptr()[unsafe_offset=f] = (
             Scalar[dtype](1) if s == Scalar[dtype](0) else s
         )
 
@@ -357,8 +357,8 @@ def whiten[
         w: Int, alignment: Int = 1
     ](coord: Coord) {var xp, var sp, var op, var k}:
         var e = coord_to_index_list(coord)[0]
-        op.ptr[unsafe_offset=e] = (
-            xp[unsafe_offset=e] / sp.ptr[unsafe_offset=e % k]
+        op.unsafe_ptr()[unsafe_offset=e] = (
+            xp[unsafe_offset=e] / sp.unsafe_ptr()[unsafe_offset=e % k]
         )
 
     elementwise[simd_width=1, target=_target[gpu]()](divide, Coord(n * k), ctx)
@@ -409,8 +409,8 @@ def _kmeans_run[
 ](
     obs: Dynamic[dtype, 2], var book: Dynamic[dtype, 2], thresh: Float64
 ) raises -> KMeansResult[dtype] where dtype.is_floating_point():
-    var previous = Float64.MAX
-    var diff = Float64.MAX
+    var previous = Float64.max
+    var diff = Float64.max
     var first = True
     while diff > thresh:
         var assigned = _vq[dtype, gpu](obs, book)
@@ -422,7 +422,7 @@ def _kmeans_run[
             if counts[j] > 0:
                 keep.append(j)
         book = _keep_rows[dtype, gpu](updated[0], keep)
-        diff = Float64.MAX if first else abs(previous - mean)
+        diff = Float64.max if first else abs(previous - mean)
         first = False
         previous = mean
     var final = _vq[dtype, gpu](obs, book)
@@ -513,7 +513,7 @@ def kmeans[
     var x = _rows(obs)
     var best = KMeansResult[dtype](
         Dynamic[dtype, 2](row_major(_dyn_shape[2](0, x.dim[1]())), x.context()),
-        Float64.MAX,
+        Float64.max,
     )
     for _ in range(iter):
         var start = _distinct_indices(rng._advance(), n, k)

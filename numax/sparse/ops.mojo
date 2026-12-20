@@ -107,18 +107,20 @@ def _csr_spmv_group_kernel[
                 * x.unsafe_ptr()[unsafe_offset=col]
             )
             p += _SPMV_GROUP
-    shared[tid] = acc
+    shared[unsafe_offset=tid] = acc
     barrier()
 
     var stride = _SPMV_GROUP // 2
     while stride > 0:
         if lane < stride:
-            shared[tid] = shared[tid] + shared[tid + stride]
+            shared[unsafe_offset=tid] = (
+                shared[unsafe_offset=tid] + shared[unsafe_offset=tid + stride]
+            )
         barrier()
         stride >>= 1
 
     if lane == 0 and row < Int(nrows):
-        y.unsafe_ptr()[unsafe_offset=row] = shared[tid]
+        y.unsafe_ptr()[unsafe_offset=row] = shared[unsafe_offset=tid]
 
 
 def _csr_spmm_kernel[
@@ -274,11 +276,14 @@ def _spmv_cpu[
         var p_ptr = a_h.indptr.tile().unsafe_ptr()
         var out = List[Scalar[dtype]](length=nrows, fill=Scalar[dtype](0))
         for r in range(nrows):
-            var s = Int(p_ptr[r])
-            var e = Int(p_ptr[r + 1])
+            var s = Int(p_ptr[unsafe_offset=r])
+            var e = Int(p_ptr[unsafe_offset=r + 1])
             var acc = Scalar[dtype](0)
             for p in range(s, e):
-                acc += d_ptr[p] * x_h[Int(i_ptr[p])].cast[dtype]()
+                acc += (
+                    d_ptr[unsafe_offset=p]
+                    * x_h[Int(i_ptr[unsafe_offset=p])].cast[dtype]()
+                )
             out[r] = acc
         y.copy_from_host(out)
         return
@@ -295,26 +300,32 @@ def _spmv_cpu[
         def run_row(
             r: Int,
         ) {var d_ptr, var i_ptr, var p_ptr, var x_ptr, var y_ptr}:
-            var s = Int(p_ptr[r])
-            var e = Int(p_ptr[r + 1])
+            var s = Int(p_ptr[unsafe_offset=r])
+            var e = Int(p_ptr[unsafe_offset=r + 1])
             var acc = Scalar[dtype](0)
             for p in range(s, e):
                 acc += (
-                    d_ptr[p] * x_ptr[unsafe_offset=Int(i_ptr[p])].cast[dtype]()
+                    d_ptr[unsafe_offset=p]
+                    * x_ptr[unsafe_offset=Int(i_ptr[unsafe_offset=p])].cast[
+                        dtype
+                    ]()
                 )
-            y_ptr[r] = acc
+            y_ptr[unsafe_offset=r] = acc
 
         _parallelize(run_row, nrows)
     else:
         for r in range(nrows):
-            var s = Int(p_ptr[r])
-            var e = Int(p_ptr[r + 1])
+            var s = Int(p_ptr[unsafe_offset=r])
+            var e = Int(p_ptr[unsafe_offset=r + 1])
             var acc = Scalar[dtype](0)
             for p in range(s, e):
                 acc += (
-                    d_ptr[p] * x_ptr[unsafe_offset=Int(i_ptr[p])].cast[dtype]()
+                    d_ptr[unsafe_offset=p]
+                    * x_ptr[unsafe_offset=Int(i_ptr[unsafe_offset=p])].cast[
+                        dtype
+                    ]()
                 )
-            y_ptr[r] = acc
+            y_ptr[unsafe_offset=r] = acc
 
 
 def _spmv_gpu[
@@ -430,12 +441,12 @@ def _spmm_cpu[
             length=nrows * k_cols, fill=Scalar[dtype](0)
         )
         for r in range(nrows):
-            var s = Int(p_ptr[r])
-            var e = Int(p_ptr[r + 1])
+            var s = Int(p_ptr[unsafe_offset=r])
+            var e = Int(p_ptr[unsafe_offset=r + 1])
             var c_base = r * k_cols
             for p in range(s, e):
-                var v = d_ptr[p]
-                var b_base = Int(i_ptr[p]) * k_cols
+                var v = d_ptr[unsafe_offset=p]
+                var b_base = Int(i_ptr[unsafe_offset=p]) * k_cols
                 for col in range(k_cols):
                     out[c_base + col] += v * b_h[b_base + col].cast[dtype]()
         c.copy_from_host(out)
@@ -453,14 +464,14 @@ def _spmm_cpu[
     ) {var d_ptr, var i_ptr, var p_ptr, var b_ptr, var c_ptr, var k_cols}:
         var c_base = r * k_cols
         for col in range(k_cols):
-            c_ptr[c_base + col] = Scalar[dtype](0)
-        var s = Int(p_ptr[r])
-        var e = Int(p_ptr[r + 1])
+            c_ptr[unsafe_offset=c_base + col] = Scalar[dtype](0)
+        var s = Int(p_ptr[unsafe_offset=r])
+        var e = Int(p_ptr[unsafe_offset=r + 1])
         for p in range(s, e):
-            var v = d_ptr[p]
-            var b_base = Int(i_ptr[p]) * k_cols
+            var v = d_ptr[unsafe_offset=p]
+            var b_base = Int(i_ptr[unsafe_offset=p]) * k_cols
             for col in range(k_cols):
-                c_ptr[c_base + col] += (
+                c_ptr[unsafe_offset=c_base + col] += (
                     v * b_ptr[unsafe_offset=b_base + col].cast[dtype]()
                 )
 

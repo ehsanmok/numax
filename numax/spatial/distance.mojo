@@ -134,8 +134,8 @@ def _cdist[
     var mb = xb.dim[0]()
     var k = xa.dim[1]()
     var out = Dynamic[dtype, 2](row_major(_dyn_shape[2](ma, mb)), ctx)
-    var ap = xa.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
-    var bp = xb.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
+    var ap = xa.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
+    var bp = xb.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
     var op = out.tile()
     var pp = Scalar[dtype](p)
 
@@ -146,7 +146,7 @@ def _cdist[
         var e = coord_to_index_list(coord)[0]
         var i = e // mb
         var j = e % mb
-        op.ptr[unsafe_offset=e] = _pair_distance[dtype](
+        op.unsafe_ptr()[unsafe_offset=e] = _pair_distance[dtype](
             ap.unsafe_offset(i * k), bp.unsafe_offset(j * k), k, code, pp
         )
 
@@ -223,7 +223,7 @@ def _pdist[
     var out = Dynamic[dtype, 1](row_major(_dyn_shape[1](max(count, 0))), ctx)
     if count <= 0:
         return out^
-    var xp = x.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
+    var xp = x.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
     var op = out.tile()
     var pp = Scalar[dtype](p)
 
@@ -239,7 +239,7 @@ def _pdist[
         while (i + 1) * m - (i + 1) * (i + 2) // 2 <= e:
             i += 1
         var j = e - (i * m - i * (i + 1) // 2) + i + 1
-        op.ptr[unsafe_offset=e] = _pair_distance[dtype](
+        op.unsafe_ptr()[unsafe_offset=e] = _pair_distance[dtype](
             xp.unsafe_offset(i * k), xp.unsafe_offset(j * k), k, code, pp
         )
 
@@ -319,7 +319,7 @@ def squareform[
     var ctx = v.context()
     var src = _same_order(v, row_major(_dyn_shape[1](count)))
     var out = Dynamic[dtype, 2](row_major(_dyn_shape[2](m, m)), ctx)
-    var sp = src.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
+    var sp = src.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
     var op = out.tile()
 
     @always_inline
@@ -328,11 +328,11 @@ def squareform[
         var r = e // m
         var c = e % m
         if r == c:
-            op.ptr[unsafe_offset=e] = Scalar[dtype](0)
+            op.unsafe_ptr()[unsafe_offset=e] = Scalar[dtype](0)
         else:
             var i = min(r, c)
             var j = max(r, c)
-            op.ptr[unsafe_offset=e] = sp[
+            op.unsafe_ptr()[unsafe_offset=e] = sp[
                 unsafe_offset=i * m - i * (i + 1) // 2 + j - i - 1
             ]
 
@@ -379,7 +379,7 @@ def squareform[
     var out = Dynamic[dtype, 1](row_major(_dyn_shape[1](max(count, 0))), ctx)
     if count <= 0:
         return out^
-    var sp = src.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
+    var sp = src.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
     var op = out.tile()
 
     @always_inline
@@ -389,7 +389,7 @@ def squareform[
         while (i + 1) * m - (i + 1) * (i + 2) // 2 <= e:
             i += 1
         var j = e - (i * m - i * (i + 1) // 2) + i + 1
-        op.ptr[unsafe_offset=e] = sp[unsafe_offset=i * m + j]
+        op.unsafe_ptr()[unsafe_offset=e] = sp[unsafe_offset=i * m + j]
 
     if _check_device[T, gpu](d):
         elementwise[simd_width=1, target=_target[gpu]()](

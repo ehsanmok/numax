@@ -399,9 +399,9 @@ def interpn[
         comptime for a in range(d):
             var s = Int(starts[a])
             var count = Int(dims[a])
-            var x = qp.ptr[unsafe_offset=i * d + a]
-            var first = ap.ptr[unsafe_offset=s]
-            var last = ap.ptr[unsafe_offset=s + count - 1]
+            var x = qp.unsafe_ptr()[unsafe_offset=i * d + a]
+            var first = ap.unsafe_ptr()[unsafe_offset=s]
+            var last = ap.unsafe_ptr()[unsafe_offset=s + count - 1]
             if x < first or x > last:
                 outside = True
             if count == 1:
@@ -413,17 +413,17 @@ def interpn[
                 var hi = count - 2
                 while lo < hi:
                     var mid = (lo + hi + 1) // 2
-                    if ap.ptr[unsafe_offset=s + mid] <= x:
+                    if ap.unsafe_ptr()[unsafe_offset=s + mid] <= x:
                         lo = mid
                     else:
                         hi = mid - 1
-                var x0 = ap.ptr[unsafe_offset=s + lo]
-                var x1 = ap.ptr[unsafe_offset=s + lo + 1]
+                var x0 = ap.unsafe_ptr()[unsafe_offset=s + lo]
+                var x1 = ap.unsafe_ptr()[unsafe_offset=s + lo + 1]
                 lower[a] = Int64(lo)
                 frac[a] = (x - x0) / (x1 - x0)
-        fp.ptr[unsafe_offset=i] = Scalar[dtype](1) if outside else Scalar[
-            dtype
-        ](0)
+        fp.unsafe_ptr()[unsafe_offset=i] = Scalar[dtype](
+            1
+        ) if outside else Scalar[dtype](0)
         var result = Scalar[dtype](0)
         if nearest:
             var offset = 0
@@ -432,7 +432,7 @@ def interpn[
                 if dims[a] > 1 and frac[a] > Scalar[dtype](0.5):
                     j += 1
                 offset += j * Int(strides[a])
-            result = vp.ptr[unsafe_offset=offset]
+            result = vp.unsafe_ptr()[unsafe_offset=offset]
         else:
             comptime corners = 1 << d
             comptime for corner in range(corners):
@@ -446,10 +446,10 @@ def interpn[
                     else:
                         weight *= Scalar[dtype](1) - frac[a]
                         offset += Int(lower[a]) * Int(strides[a])
-                result += weight * vp.ptr[unsafe_offset=offset]
+                result += weight * vp.unsafe_ptr()[unsafe_offset=offset]
         if outside and not extrapolate:
             result = fill
-        op.ptr[unsafe_offset=i] = result
+        op.unsafe_ptr()[unsafe_offset=i] = result
 
     if m > 0:
         elementwise[simd_width=1, target=_grid_target[gpu]()](

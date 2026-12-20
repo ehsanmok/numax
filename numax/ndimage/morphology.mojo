@@ -94,7 +94,7 @@ def _morph[
     var count = src.size()
     var out = Dynamic[dtype, 1](row_major(_dyn_shape[1](count)), ctx)
     var strides = _strides(dims, rank)
-    var sp = src.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
+    var sp = src.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
     var op = out.tile()
     var neighbors = 1
     for _ in range(rank):
@@ -144,9 +144,9 @@ def _morph[
             else:
                 if not set:
                     result = False
-        op.ptr[unsafe_offset=i] = Scalar[dtype](1) if result else Scalar[dtype](
-            0
-        )
+        op.unsafe_ptr()[unsafe_offset=i] = Scalar[dtype](
+            1
+        ) if result else Scalar[dtype](0)
 
     elementwise[simd_width=1, target=_target[gpu]()](body, Coord(count), ctx)
     ctx.synchronize()
@@ -280,16 +280,16 @@ def distance_transform_edt[
     var src = _same_order(input, row_major(_dyn_shape[1](count)))
     var ctx = src.context()
     var f = Dynamic[dtype, 1](row_major(_dyn_shape[1](count)), ctx)
-    var sp = src.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
+    var sp = src.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
     var fp = f.tile()
-    var inf = Scalar[dtype].MAX
+    var inf = Scalar[dtype].max
 
     @always_inline
     def seed[
         w: Int, alignment: Int = 1
     ](coord: Coord) {var sp, var fp, var inf}:
         var i = coord_to_index_list(coord)[0]
-        fp.ptr[unsafe_offset=i] = (
+        fp.unsafe_ptr()[unsafe_offset=i] = (
             Scalar[dtype](0) if sp[unsafe_offset=i] == Scalar[dtype](0) else inf
         )
 
@@ -337,43 +337,45 @@ def distance_transform_edt[
             # which root no parabola.
             var k = -1
             for q in range(n):
-                var fq = inp.ptr[unsafe_offset=base + q * stride]
+                var fq = inp.unsafe_ptr()[unsafe_offset=base + q * stride]
                 if fq >= inf:
                     continue
                 if k < 0:
                     k = 0
-                    vp.ptr[unsafe_offset=vb] = Int32(q)
-                    zp.ptr[unsafe_offset=zb] = -inf
-                    zp.ptr[unsafe_offset=zb + 1] = inf
+                    vp.unsafe_ptr()[unsafe_offset=vb] = Int32(q)
+                    zp.unsafe_ptr()[unsafe_offset=zb] = -inf
+                    zp.unsafe_ptr()[unsafe_offset=zb + 1] = inf
                     continue
                 var s: Scalar[dtype]
                 while True:
-                    var p = Int(vp.ptr[unsafe_offset=vb + k])
-                    var fp_ = inp.ptr[unsafe_offset=base + p * stride]
+                    var p = Int(vp.unsafe_ptr()[unsafe_offset=vb + k])
+                    var fp_ = inp.unsafe_ptr()[unsafe_offset=base + p * stride]
                     s = (
                         (fq + Scalar[dtype](q * q))
                         - (fp_ + Scalar[dtype](p * p))
                     ) / Scalar[dtype](2 * (q - p))
-                    if s <= zp.ptr[unsafe_offset=zb + k] and k > 0:
+                    if s <= zp.unsafe_ptr()[unsafe_offset=zb + k] and k > 0:
                         k -= 1
                     else:
                         break
                 k += 1
-                vp.ptr[unsafe_offset=vb + k] = Int32(q)
-                zp.ptr[unsafe_offset=zb + k] = s
-                zp.ptr[unsafe_offset=zb + k + 1] = inf
+                vp.unsafe_ptr()[unsafe_offset=vb + k] = Int32(q)
+                zp.unsafe_ptr()[unsafe_offset=zb + k] = s
+                zp.unsafe_ptr()[unsafe_offset=zb + k + 1] = inf
             if k < 0:
                 for q in range(n):
-                    outp.ptr[unsafe_offset=base + q * stride] = inf
+                    outp.unsafe_ptr()[unsafe_offset=base + q * stride] = inf
                 return
             var j = 0
             for q in range(n):
-                while zp.ptr[unsafe_offset=zb + j + 1] < Scalar[dtype](q):
+                while zp.unsafe_ptr()[unsafe_offset=zb + j + 1] < Scalar[dtype](
+                    q
+                ):
                     j += 1
-                var p = Int(vp.ptr[unsafe_offset=vb + j])
+                var p = Int(vp.unsafe_ptr()[unsafe_offset=vb + j])
                 var dq = Scalar[dtype](q - p)
-                outp.ptr[unsafe_offset=base + q * stride] = (
-                    dq * dq + inp.ptr[unsafe_offset=base + p * stride]
+                outp.unsafe_ptr()[unsafe_offset=base + q * stride] = (
+                    dq * dq + inp.unsafe_ptr()[unsafe_offset=base + p * stride]
                 )
 
         elementwise[simd_width=1, target=_target[gpu]()](
@@ -388,8 +390,8 @@ def distance_transform_edt[
     @always_inline
     def root[w: Int, alignment: Int = 1](coord: Coord) {var rp, var inf}:
         var i = coord_to_index_list(coord)[0]
-        var v = rp.ptr[unsafe_offset=i]
-        rp.ptr[unsafe_offset=i] = v if v >= inf else _sqrt(v)
+        var v = rp.unsafe_ptr()[unsafe_offset=i]
+        rp.unsafe_ptr()[unsafe_offset=i] = v if v >= inf else _sqrt(v)
 
     elementwise[simd_width=1, target=_target[gpu]()](root, Coord(count), ctx)
     ctx.synchronize()

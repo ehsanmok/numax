@@ -72,7 +72,7 @@ def test_ties_and_nan_sort_exactly_as_on_the_host() raises:
     sorts last: the device indices equal the host's, one for one."""
     var gpu = DeviceContext()
     var cpu = DeviceContext.cpu()
-    var nan = Float32.MAX * 2 - Float32.MAX * 2
+    var nan = Float32.max * 2 - Float32.max * 2
     var values = List[Scalar[f32]](capacity=777)
     for i in range(777):
         values.append(nan if i % 101 == 50 else Float32(i % 9))

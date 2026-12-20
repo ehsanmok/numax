@@ -356,7 +356,7 @@ def _filter_axis[
                 rest //= extent
         if n == 1:
             return
-        var c = dp.ptr
+        var c = dp.unsafe_ptr()
         for i in range(n):
             c[unsafe_offset=base + i * stride] = (
                 c[unsafe_offset=base + i * stride] * gain
@@ -452,7 +452,7 @@ def _prepad[
     var out = Dynamic[dtype, 1](row_major(_dyn_shape[1](count)), ctx)
     var strides = _strides(dims, rank)
     var pstrides = _strides(padded_dims, rank)
-    var sp = src.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
+    var sp = src.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
     var op = out.tile()
     var fill = Scalar[dtype](cval)
 
@@ -474,7 +474,7 @@ def _prepad[
                 outside = True
                 i = 0 if i < 0 else n - 1
             offset += i * Int(strides[a])
-        op.ptr[unsafe_offset=e] = fill if (
+        op.unsafe_ptr()[unsafe_offset=e] = fill if (
             outside and mode == _GRID_CONSTANT
         ) else sp[unsafe_offset=offset]
 
@@ -535,8 +535,8 @@ def _evaluate[
     var out = Dynamic[dtype, 1](row_major(_dyn_shape[1](count)), ctx)
     var strides = _strides(dims, rank)
     var ostrides = _strides(out_dims, rank)
-    var cp = coeffs.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
-    var xp = coordinates.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
+    var cp = coeffs.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
+    var xp = coordinates.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
     var op = out.tile()
     var spline = _spline_mode(mode)
     var footprint = 1
@@ -625,7 +625,7 @@ def _evaluate[
                     weight *= weights[a * 8 + j]
                 var sample = fill if is_cval else cp[unsafe_offset=idx]
                 result += weight * sample
-        op.ptr[unsafe_offset=k] = result
+        op.unsafe_ptr()[unsafe_offset=k] = result
 
     elementwise[simd_width=1, target=_target[gpu]()](body, Coord(count), ctx)
     ctx.synchronize()
@@ -972,7 +972,7 @@ def _evaluate_affine[
     var out = Dynamic[dtype, 1](row_major(_dyn_shape[1](count)), ctx)
     var strides = _strides(dims, rank)
     var ostrides = _strides(out_dims, rank)
-    var cp = coeffs.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
+    var cp = coeffs.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
     var op = out.tile()
     var spline = _spline_mode(mode)
     var footprint = 1
@@ -1056,7 +1056,7 @@ def _evaluate_affine[
                     weight *= weights[a * 8 + j]
                 var sample = fill if is_cval else cp[unsafe_offset=idx]
                 result += weight * sample
-        op.ptr[unsafe_offset=k] = result
+        op.unsafe_ptr()[unsafe_offset=k] = result
 
     elementwise[simd_width=1, target=_target[gpu]()](body, Coord(count), ctx)
     ctx.synchronize()

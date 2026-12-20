@@ -52,7 +52,7 @@ def _header_of(path: String) raises -> String:
     f^.close()
     var header_len = Int(data[8]) | (Int(data[9]) << 8)
     var text = String(
-        StringSlice(unsafe_from_utf8=Span(data)[10 : 10 + header_len])
+        StringSpan(unsafe_from_utf8=Span(data)[10 : 10 + header_len])
     )
     return String(text.strip())
 

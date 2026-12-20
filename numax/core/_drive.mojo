@@ -253,9 +253,9 @@ def _flat[
     _require_contiguous(a)
     var v = a.tile()
     return _FlatIn[dtype](
-        ptr=v.ptr.unsafe_bitcast[Scalar[dtype]]().unsafe_origin_cast[
-            ImmAnyOrigin
-        ](),
+        ptr=v.unsafe_ptr()
+        .unsafe_bitcast[Scalar[dtype]]()
+        .unsafe_origin_cast[ImmAnyOrigin](),
         layout=row_major(Coord(a.size())),
     )
 
@@ -269,7 +269,7 @@ def _flat_unchecked[T: TensorLike](a: T) raises -> _FlatIn[T.dtype]:
     _require_contiguous(a)
     var v = a.tile()
     return _FlatIn[T.dtype](
-        ptr=v.ptr.unsafe_origin_cast[ImmAnyOrigin](),
+        ptr=v.unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin](),
         layout=row_major(Coord(a.size())),
     )
 
@@ -285,7 +285,7 @@ def _flat_out[T: TensorLike](mut a: T) raises -> _FlatOut[T.dtype]:
     _require_contiguous(a)
     var v = a.tile()
     return _FlatOut[T.dtype](
-        ptr=v.ptr.unsafe_origin_cast[MutAnyOrigin](),
+        ptr=v.unsafe_ptr().unsafe_origin_cast[MutAnyOrigin](),
         layout=row_major(Coord(a.size())),
     )
 
@@ -307,7 +307,7 @@ def _dense[T: TensorLike](a: T) raises -> _DenseIn[T.dtype, T.LayoutType]:
     """
     var v = a.tile()
     return _DenseIn[T.dtype, T.LayoutType](
-        ptr=v.ptr.unsafe_origin_cast[ImmAnyOrigin](), layout=v.layout
+        ptr=v.unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin](), layout=v.layout
     )
 
 

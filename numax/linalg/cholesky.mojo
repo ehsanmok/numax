@@ -198,7 +198,9 @@ def _potrf_blocked[
                     } -> None:
                         var at = Coord(r0 + Int(idx[0]), c0 + Int(idx[1]))
                         if _vector_aligned[_dtype, width](
-                            Int(wv.ptr), Int(wv.layout.stride[0]().value()), at
+                            Int(wv.unsafe_ptr()),
+                            Int(wv.layout.stride[0]().value()),
+                            at,
                         ):
                             wv.store[width](
                                 at,
@@ -450,7 +452,7 @@ def cholesky[
             flag - 1,
             ")",
         )
-    var wp = work.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
+    var wp = work.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
 
     @always_inline
     def upper_zero[w: Int, alignment: Int = 1](coord: Coord) {var wp, var n}:

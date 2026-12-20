@@ -216,7 +216,9 @@ def _matrix_norm[
     var av = _mut_view(a)
 
     comptime if ord == NORM_FRO:
-        var flat: _Flat[T.dtype] = TileTensor(av.ptr, row_major(Coord(n * n)))
+        var flat: _Flat[T.dtype] = TileTensor(
+            av.unsafe_ptr(), row_major(Coord(n * n))
+        )
         var out = Static[T.dtype, 1](ctx)
 
         @always_inline

@@ -829,7 +829,7 @@ def test_argsort_and_sort_put_nan_last_like_numpy() raises:
     """`numpy.argsort([1, nan, 0, 2, nan])` is `[2, 0, 3, 1, 4]` and
     `numpy.sort` of it ends in the two NaNs. MAX's CPU sort does not order
     NaN, so this is the path that routes around it."""
-    var nan = Float64.MAX * 2 - Float64.MAX * 2
+    var nan = Float64.max * 2 - Float64.max * 2
     var a = mk[5]([1.0, nan, 0.0, 2.0, nan])
     var order = argsort(a)
     var expected = [2, 0, 3, 1, 4]

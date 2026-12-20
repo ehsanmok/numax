@@ -175,7 +175,7 @@ def _block_sum[
         var buffer = stack_allocation[
             _PANEL_THREADS * width,
             Scalar[dtype],
-            address_space=AddressSpace.SHARED,
+            address_space=AddressSpace.shared,
         ]()
         for q in range(width):
             buffer[unsafe_offset=t * width + q] = partial[q]
@@ -361,10 +361,10 @@ def getrf_panel[
             # loads; ties go to the lower row -- the host scan's (and
             # LAPACK's) first-maximum rule.
             var mags = stack_allocation[
-                _PANEL_THREADS, Scalar[dtype], address_space=AddressSpace.SHARED
+                _PANEL_THREADS, Scalar[dtype], address_space=AddressSpace.shared
             ]()
             var rows_of = stack_allocation[
-                _PANEL_THREADS, Int32, address_space=AddressSpace.SHARED
+                _PANEL_THREADS, Int32, address_space=AddressSpace.shared
             ]()
             mags[unsafe_offset=t] = best_magnitude
             rows_of[unsafe_offset=t] = Int32(best)
@@ -588,7 +588,7 @@ def getrf2[
         ](idx: Coord, value: SIMD[_dtype, width]) {var a, var r0} -> None:
             var at = Coord(r0 + Int(idx[0]), r0 + Int(idx[1]))
             if _vector_aligned[_dtype, width](
-                Int(a.ptr), Int(a.layout.stride[0]().value()), at
+                Int(a.unsafe_ptr()), Int(a.layout.stride[0]().value()), at
             ):
                 a.store[width](
                     at, a.load[width](at) - rebind[SIMD[dtype, width]](value)
@@ -2430,7 +2430,7 @@ def trsm_right_lower_t[
     comptime element_bytes = align_of[Scalar[dtype]]()
     comptime vector_bytes = align_of[SIMD[dtype, lanes]]()
 
-    var base = Int(a.ptr)
+    var base = Int(a.unsafe_ptr())
     var stride = Int(a.layout.stride[0]().value())
 
     @always_inline
@@ -2583,8 +2583,8 @@ def pack_block[
     """
 
     comptime element = align_of[Scalar[dtype]]()
-    var src_base = Int(a.ptr)
-    var dst_base = Int(dst.ptr)
+    var src_base = Int(a.unsafe_ptr())
+    var dst_base = Int(dst.unsafe_ptr())
     var src_stride = Int(a.layout.stride[0]().value())
     var dst_stride = Int(dst.layout.stride[0]().value())
 

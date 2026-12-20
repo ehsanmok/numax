@@ -200,7 +200,7 @@ def _decode_npy_bytes[
         raise Error("numax.io.numpy.load: truncated .npy header")
 
     var header = String(
-        StringSlice(
+        StringSpan(
             unsafe_from_utf8=Span(data)[
                 header_start : header_start + header_len
             ]
@@ -577,7 +577,7 @@ def _dict_value(header: String, key: String) raises -> String:
         if c == _SPACE or c == _QUOTE or c == _DQUOTE:
             continue
         out.append(c)
-    return String(StringSlice(unsafe_from_utf8=Span(out)))
+    return String(StringSpan(unsafe_from_utf8=Span(out)))
 
 
 def _parse_shape(text: String) raises -> List[Int]:
@@ -598,8 +598,8 @@ def _parse_shape(text: String) raises -> List[Int]:
         if c >= _ZERO and c <= _NINE:
             digits.append(c)
         elif len(digits) > 0:
-            out.append(Int(String(StringSlice(unsafe_from_utf8=Span(digits)))))
+            out.append(Int(String(StringSpan(unsafe_from_utf8=Span(digits)))))
             digits.clear()
     if len(digits) > 0:
-        out.append(Int(String(StringSlice(unsafe_from_utf8=Span(digits)))))
+        out.append(Int(String(StringSpan(unsafe_from_utf8=Span(digits)))))
     return out^

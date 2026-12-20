@@ -53,7 +53,9 @@ def _mut_view[
     """
     var v = a.tile()
     return TileTensor[T.dtype, T.LayoutType, MutAnyOrigin](
-        ptr=v.ptr.unsafe_mut_cast[True]().unsafe_origin_cast[MutAnyOrigin](),
+        ptr=v.unsafe_ptr()
+        .unsafe_mut_cast[True]()
+        .unsafe_origin_cast[MutAnyOrigin](),
         layout=v.layout,
     )
 
@@ -65,7 +67,8 @@ def _mut_view_as[
     `where B.dtype == A.dtype`; see `TensorLike.tile_as`."""
     var v = a.tile()
     return TileTensor[dtype, T.LayoutType, MutAnyOrigin](
-        ptr=v.ptr.unsafe_bitcast[Scalar[dtype]]()
+        ptr=v.unsafe_ptr()
+        .unsafe_bitcast[Scalar[dtype]]()
         .unsafe_mut_cast[True]()
         .unsafe_origin_cast[MutAnyOrigin](),
         layout=v.layout,

@@ -299,7 +299,9 @@ def softmax[
         MutAnyOrigin,
         Engine=DefaultEngine[element_width=1],
     ](
-        ptr=src.ptr.unsafe_mut_cast[True]().unsafe_origin_cast[MutAnyOrigin](),
+        ptr=src.unsafe_ptr()
+        .unsafe_mut_cast[True]()
+        .unsafe_origin_cast[MutAnyOrigin](),
         layout=src.layout,
     )
     if _check_device[T, gpu](xs):

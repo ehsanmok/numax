@@ -110,9 +110,9 @@ struct multivariate_normal:
         var log_det = _log_det_from_cholesky(lower)
         # The centered points, transposed: column `j` is `x[j] - mean`.
         var centered = Static[dtype, d, m]._uninitialized(ctx)
-        var xp = x.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
-        var mp = mean.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
-        var cp = centered.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
+        var xp = x.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+        var mp = mean.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+        var cp = centered.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
 
         @always_inline
         def center[
@@ -134,8 +134,8 @@ struct multivariate_normal:
         var z = solve_triangular[gpu=gpu](lower, centered)
         ctx.synchronize()
         var out = Static[dtype, m]._uninitialized(ctx)
-        var zp = z.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
-        var op = out.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
+        var zp = z.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+        var op = out.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
         var offset = Scalar[dtype](Float64(d) * _LN_2PI + log_det)
 
         @always_inline

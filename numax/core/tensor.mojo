@@ -270,7 +270,7 @@ def _dyn_shape[rank: Int](*extents: Int) -> DynamicCoord[DType.int64, rank]:
     """A rank-`rank` shape coordinate holding `extents`."""
     var shape = DynamicCoord[DType.int64, rank]()
     comptime for i in range(rank):
-        shape[i] = rebind[DynamicCoord[DType.int64, rank].element_types[i]](
+        shape[i] = rebind[DynamicCoord[DType.int64, rank].Ts[i]](
             Scalar[DType.int64](extents[i])
         )
     return shape
@@ -283,7 +283,7 @@ def _dyn_shape_from[
     what a rank-generic computation produces."""
     var shape = DynamicCoord[DType.int64, rank]()
     comptime for i in range(rank):
-        shape[i] = rebind[DynamicCoord[DType.int64, rank].element_types[i]](
+        shape[i] = rebind[DynamicCoord[DType.int64, rank].Ts[i]](
             Scalar[DType.int64](extents[i])
         )
     return shape
@@ -1047,7 +1047,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
         )
         var t = self.tile()
         var sub = TileTensor[Self.dtype, _DynLayoutOf[rank], origin_of(self)](
-            ptr=t.ptr.unsafe_offset(offset), layout=layout
+            ptr=t.unsafe_ptr().unsafe_offset(offset), layout=layout
         )
         return TensorView(sub, self.context())
 
@@ -1187,7 +1187,10 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
         )
         var sub = TileTensor[
             Self.dtype, _BlockLayout[m, n, Self.LayoutType], origin_of(self)
-        ](ptr=t.ptr.unsafe_offset(r * self.dim_at(1) + c), layout=layout)
+        ](
+            ptr=t.unsafe_ptr().unsafe_offset(r * self.dim_at(1) + c),
+            layout=layout,
+        )
         return TensorView(sub, self.context())
 
     def __setitem__(mut self, i: Int, value: Scalar[Self.dtype]) raises:
@@ -2404,13 +2407,14 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
         var av = self.tile()
         var bv = other.tile()
         var a_tile = TileTensor[Self.dtype, Self.LayoutType, MutAnyOrigin](
-            ptr=av.ptr.unsafe_mut_cast[True]().unsafe_origin_cast[
-                MutAnyOrigin
-            ](),
+            ptr=av.unsafe_ptr()
+            .unsafe_mut_cast[True]()
+            .unsafe_origin_cast[MutAnyOrigin](),
             layout=av.layout,
         )
         var b_tile = TileTensor[Self.dtype, B.LayoutType, MutAnyOrigin](
-            ptr=bv.ptr.unsafe_bitcast[Scalar[Self.dtype]]()
+            ptr=bv.unsafe_ptr()
+            .unsafe_bitcast[Scalar[Self.dtype]]()
             .unsafe_mut_cast[True]()
             .unsafe_origin_cast[MutAnyOrigin](),
             layout=bv.layout,
@@ -2638,7 +2642,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
         var layout = rebind[_DynLayoutOf[1]](row_major(_dyn_shape[1](cols)))
         var t = self.tile()
         var sub = TileTensor[Self.dtype, _DynLayoutOf[1], origin_of(self)](
-            ptr=t.ptr.unsafe_offset(r * cols), layout=layout
+            ptr=t.unsafe_ptr().unsafe_offset(r * cols), layout=layout
         )
         return TensorView(sub, self.context())
 
@@ -2690,7 +2694,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
         var layout = rebind[_DynLayoutOf[1]](row_major(_dyn_shape[1](length)))
         var t = self.tile()
         var sub = TileTensor[Self.dtype, _DynLayoutOf[1], origin_of(self)](
-            ptr=t.ptr.unsafe_offset(r * n_cols + b[0]), layout=layout
+            ptr=t.unsafe_ptr().unsafe_offset(r * n_cols + b[0]), layout=layout
         )
         return TensorView(sub, self.context())
 
@@ -2908,7 +2912,8 @@ def _canonical[
     var v = a.tile()
     return TensorView(
         TileTensor[dtype, _LayoutOf[*dims], MutUntrackedOrigin](
-            ptr=v.ptr.unsafe_bitcast[Scalar[dtype]]()
+            ptr=v.unsafe_ptr()
+            .unsafe_bitcast[Scalar[dtype]]()
             .unsafe_mut_cast[True]()
             .unsafe_origin_cast[MutUntrackedOrigin](),
             layout=row_major[*dims](),
@@ -2940,7 +2945,8 @@ def _canonical_dyn[
     var v = a.tile()
     return TensorView(
         TileTensor[dtype, _DynLayoutOf[rank], MutUntrackedOrigin](
-            ptr=v.ptr.unsafe_bitcast[Scalar[dtype]]()
+            ptr=v.unsafe_ptr()
+            .unsafe_bitcast[Scalar[dtype]]()
             .unsafe_mut_cast[True]()
             .unsafe_origin_cast[MutUntrackedOrigin](),
             layout=row_major(_dyn_shape[rank](*extents)),
@@ -3100,7 +3106,7 @@ def _same_order[
         # Not at `float64`, which Metal cannot compile and numax cannot ask
         # about without naming an architecture; there it raises as before.
         comptime if _HAS_AUTO_GPU and T.dtype != DType.float64:
-            var src = a.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
+            var src = a.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
             var dst = result._buffer.unsafe_ptr()
             var total = a.size()
 
@@ -3123,7 +3129,10 @@ def _same_order[
         _require_contiguous(a)
     var source = DeviceBuffer[T.dtype](
         ctx,
-        a.tile().ptr.unsafe_origin_cast[MutAnyOrigin]().unsafe_mut_cast[True](),
+        a.tile()
+        .unsafe_ptr()
+        .unsafe_origin_cast[MutAnyOrigin]()
+        .unsafe_mut_cast[True](),
         a.size(),
         owning=False,
     )
@@ -3212,10 +3221,11 @@ def _join2[
     if total == 0:
         return result^
     var joined = a_len + b_len
-    var ap = a.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
+    var ap = a.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
     var bp = (
         b.tile()
-        .ptr.unsafe_bitcast[Scalar[A.dtype]]()
+        .unsafe_ptr()
+        .unsafe_bitcast[Scalar[A.dtype]]()
         .unsafe_origin_cast[ImmAnyOrigin]()
     )
     var dst = _flat_out(result)
@@ -3316,7 +3326,7 @@ def _broadcast_gather[
     )
     if total == 0:
         return result^
-    var sp = a.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
+    var sp = a.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
     var dst = _flat_out(result)
 
     @always_inline
@@ -5970,7 +5980,7 @@ def _pad_into[
             _max_pad_constant_gpu(
                 dst._buffer.unsafe_ptr(),
                 Coord(dst_shape),
-                src.tile().ptr.unsafe_origin_cast[ImmAnyOrigin](),
+                src.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin](),
                 Coord(src_shape),
                 pads._storage,
                 constant,
@@ -5980,7 +5990,7 @@ def _pad_into[
             _max_pad_reflect_gpu(
                 dst._buffer.unsafe_ptr(),
                 Coord(dst_shape),
-                src.tile().ptr.unsafe_origin_cast[ImmAnyOrigin](),
+                src.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin](),
                 Coord(src_shape),
                 pads._storage,
                 dev,
@@ -5989,7 +5999,7 @@ def _pad_into[
             _max_pad_repeat_gpu(
                 dst._buffer.unsafe_ptr(),
                 Coord(dst_shape),
-                src.tile().ptr.unsafe_origin_cast[ImmAnyOrigin](),
+                src.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin](),
                 Coord(src_shape),
                 pads._storage,
                 dev,

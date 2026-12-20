@@ -314,8 +314,12 @@ def _gram[
     var ov = out.tile()
     # `cv.ptr` rather than `ptr_at_offset(Coord(0, 0))`: the offset is zero,
     # and `ptr_at_offset`'s rank clause is not provable for a generic `T`.
-    var left: _BlockIn[dtype] = TileTensor(cv.ptr, row_major(Coord(rows, n)))
-    var right: _BlockIn[dtype] = TileTensor(cv.ptr, row_major(Coord(rows, n)))
+    var left: _BlockIn[dtype] = TileTensor(
+        cv.unsafe_ptr(), row_major(Coord(rows, n))
+    )
+    var right: _BlockIn[dtype] = TileTensor(
+        cv.unsafe_ptr(), row_major(Coord(rows, n))
+    )
     var product: _Block[dtype] = TileTensor(
         ov.ptr_at_offset(Coord(0, 0)), row_major(Coord(rows, rows))
     )

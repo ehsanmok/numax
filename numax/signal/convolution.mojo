@@ -516,21 +516,21 @@ def _conv2d[
                 var c = _boundary_index[boundary](fj - q, n1)
                 var kv: Scalar[dtype]
                 comptime if flip:
-                    kv = k[(m2 - 1 - p) * n2 + (n2 - 1 - q)]
+                    kv = k[unsafe_offset=(m2 - 1 - p) * n2 + (n2 - 1 - q)]
                 else:
-                    kv = k[p * n2 + q]
+                    kv = k[unsafe_offset=p * n2 + q]
                 if r < 0 or c < 0:
                     acc += kv * fill
                 else:
-                    acc += kv * a[r * n1 + c]
+                    acc += kv * a[unsafe_offset=r * n1 + c]
         return acc
 
     var ctx = in1.context()
     if _check_device[A, gpu](in1) and _check_device[B, gpu](in2):
         var out = Static[dtype, rows, cols]._uninitialized(ctx)
-        var ap = in1.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
-        var kp = in2.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
-        var op = out.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
+        var ap = in1.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+        var kp = in2.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+        var op = out.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
 
         @always_inline
         def lane[

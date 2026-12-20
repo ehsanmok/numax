@@ -2190,7 +2190,7 @@ def sosfreqz[
     var real = Static[dtype, worN]._uninitialized(ctx)
     var imag = Static[dtype, worN]._uninitialized(ctx)
     var ws = grid.tile()
-    var ss = sos.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
+    var ss = sos.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
     var rs = real.tile()
     var ims = imag.tile()
 

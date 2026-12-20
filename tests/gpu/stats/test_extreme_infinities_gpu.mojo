@@ -29,7 +29,7 @@ def test_whole_tensor_extremes_on_the_device() raises:
 
 def test_axis_extremes_on_the_device() raises:
     var gpu = DeviceContext()
-    var edge = Scalar[f32].MIN_FINITE
+    var edge = Scalar[f32].min_finite
     var m = Static[f32, 3, 2](
         [
             neg_inf[f32](),

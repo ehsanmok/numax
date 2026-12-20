@@ -2274,9 +2274,11 @@ def chi2_contingency[
             # The margins, one lane per row and one per column.
             var row = Static[dtype, r]._uninitialized(ctx)
             var col = Static[dtype, c]._uninitialized(ctx)
-            var src = observed.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
-            var rs = row.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
-            var cs = col.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
+            var src = (
+                observed.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+            )
+            var rs = row.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+            var cs = col.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
 
             @always_inline
             def margins[
@@ -2303,11 +2305,17 @@ def chi2_contingency[
             var total = _tsum[gpu=True](row)
             var expected = Static[dtype, r, c]._uninitialized(ctx)
             var terms = Static[dtype, r, c]._uninitialized(ctx)
-            var op = observed.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
-            var rp = row.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
-            var cp = col.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
-            var ep = expected.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
-            var tp = terms.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
+            var op = (
+                observed.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+            )
+            var rp = row.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+            var cp = col.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+            var ep = (
+                expected.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+            )
+            var tp = (
+                terms.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+            )
 
             @always_inline
             def cell[
@@ -2375,7 +2383,7 @@ def _nan_f64() -> Float64:
 
 
 def _inf_f64() -> Float64:
-    return Float64.MAX * 2.0
+    return Float64.max * 2.0
 
 
 def shapiro[

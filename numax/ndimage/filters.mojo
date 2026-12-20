@@ -170,8 +170,8 @@ def _correlate_flat[
     var out = Dynamic[dtype, 1](row_major(_dyn_shape[1](count)), ctx)
     var strides = _strides(dims, rank)
     var wstrides = _strides(wdims, rank)
-    var sp = src.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
-    var wp = weights.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
+    var sp = src.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
+    var wp = weights.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
     var op = out.tile()
 
     @always_inline
@@ -214,7 +214,7 @@ def _correlate_flat[
                 offset += idx * Int(strides[axis])
             var sample = cval if outside else sp[unsafe_offset=offset]
             total += wp[unsafe_offset=j] * sample
-        op.ptr[unsafe_offset=e] = total
+        op.unsafe_ptr()[unsafe_offset=e] = total
 
     elementwise[simd_width=1, target=_target[gpu]()](body, Coord(count), ctx)
     ctx.synchronize()
@@ -289,13 +289,13 @@ def _flip[
     var ctx = w.context()
     var n = w.size()
     var out = Dynamic[dtype, 1](row_major(_dyn_shape[1](n)), ctx)
-    var wp = w.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
+    var wp = w.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
     var op = out.tile()
 
     @always_inline
     def body[ww: Int, alignment: Int = 1](coord: Coord) {var wp, var op, var n}:
         var i = coord_to_index_list(coord)[0]
-        op.ptr[unsafe_offset=i] = wp[unsafe_offset=n - 1 - i]
+        op.unsafe_ptr()[unsafe_offset=i] = wp[unsafe_offset=n - 1 - i]
 
     elementwise[simd_width=1, target=_target[gpu]()](body, Coord(n), ctx)
     ctx.synchronize()
@@ -869,7 +869,7 @@ def _rank_filter[
     var ctx = src.context()
     var count = src.size()
     var out = Dynamic[dtype, 1](row_major(_dyn_shape[1](count)), ctx)
-    var sp = src.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
+    var sp = src.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
     var op = out.tile()
     var fill = Scalar[dtype](cval)
     var half = size // 2
@@ -928,7 +928,7 @@ def _rank_filter[
                     b -= 1
                 window[b] = v
             result = window[footprint // 2]
-        op.ptr[unsafe_offset=e] = result
+        op.unsafe_ptr()[unsafe_offset=e] = result
 
     elementwise[simd_width=1, target=_target[gpu]()](body, Coord(count), ctx)
     ctx.synchronize()
@@ -1065,7 +1065,7 @@ def _rank_filter_sizes[
     var ctx = src.context()
     var count = src.size()
     var out = Dynamic[dtype, 1](row_major(_dyn_shape[1](count)), ctx)
-    var sp = src.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
+    var sp = src.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
     var op = out.tile()
     var fill = Scalar[dtype](cval)
 
@@ -1124,7 +1124,7 @@ def _rank_filter_sizes[
                     b -= 1
                 window[b] = v
             result = window[footprint // 2]
-        op.ptr[unsafe_offset=e] = result
+        op.unsafe_ptr()[unsafe_offset=e] = result
 
     elementwise[simd_width=1, target=_target[gpu]()](body, Coord(count), ctx)
     ctx.synchronize()

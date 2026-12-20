@@ -451,37 +451,41 @@ def _peak_width[
     the peak to where the signal drops below `x[peak] - rel_height *
     prominence`, interpolating the crossing linearly. Straight-line code
     over a pointer, so one device thread runs it per peak."""
-    var height = xp[peak]
+    var height = xp[unsafe_offset=peak]
     var left_min = height
     var left_base = peak
     var i = peak
-    while i >= 0 and xp[i] <= height:
-        if xp[i] < left_min:
-            left_min = xp[i]
+    while i >= 0 and xp[unsafe_offset=i] <= height:
+        if xp[unsafe_offset=i] < left_min:
+            left_min = xp[unsafe_offset=i]
             left_base = i
         i -= 1
     var right_min = height
     var right_base = peak
     i = peak
-    while i < n and xp[i] <= height:
-        if xp[i] < right_min:
-            right_min = xp[i]
+    while i < n and xp[unsafe_offset=i] <= height:
+        if xp[unsafe_offset=i] < right_min:
+            right_min = xp[unsafe_offset=i]
             right_base = i
         i += 1
     var prominence = height - (left_min if left_min > right_min else right_min)
     var level = height - prominence * rel_height
     i = peak
-    while left_base < i and level < xp[i]:
+    while left_base < i and level < xp[unsafe_offset=i]:
         i -= 1
     var left = Scalar[dtype](i)
-    if xp[i] < level:
-        left += (level - xp[i]) / (xp[i + 1] - xp[i])
+    if xp[unsafe_offset=i] < level:
+        left += (level - xp[unsafe_offset=i]) / (
+            xp[unsafe_offset=i + 1] - xp[unsafe_offset=i]
+        )
     i = peak
-    while i < right_base and level < xp[i]:
+    while i < right_base and level < xp[unsafe_offset=i]:
         i += 1
     var right = Scalar[dtype](i)
-    if xp[i] < level:
-        right -= (level - xp[i]) / (xp[i - 1] - xp[i])
+    if xp[unsafe_offset=i] < level:
+        right -= (level - xp[unsafe_offset=i]) / (
+            xp[unsafe_offset=i - 1] - xp[unsafe_offset=i]
+        )
     return (right - left, level, left, right)
 
 
@@ -549,12 +553,24 @@ def peak_widths[
             var l = Dynamic[dtype, 1]._uninitialized(ctx, shape)
             var r = Dynamic[dtype, 1]._uninitialized(ctx, shape)
             if count > 0:
-                var xp = x.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
-                var pp = peaks.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
-                var wp = w.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
-                var hp = h.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
-                var lp = l.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
-                var rp = r.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
+                var xp = (
+                    x.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+                )
+                var pp = (
+                    peaks.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+                )
+                var wp = (
+                    w.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+                )
+                var hp = (
+                    h.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+                )
+                var lp = (
+                    l.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+                )
+                var rp = (
+                    r.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+                )
 
                 @always_inline
                 def lane[
@@ -665,7 +681,7 @@ def argrelextrema[
             var flags = Dynamic[DType.int64, 1]._uninitialized(
                 ctx, row_major(_dyn_shape[1](n))
             )
-            var dp = data.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
+            var dp = data.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
             var fp = _flat_out(flags)
 
             @always_inline
@@ -701,7 +717,7 @@ def _is_extremum[
 ](xp: Pointer[Scalar[dtype], MutAnyOrigin], n: Int, i: Int, order: Int) -> Bool:
     """`_boolrelextrema` at one sample: the comparison against every
     neighbor within `order`, the neighbor's index clipped or wrapped."""
-    var here = xp[i]
+    var here = xp[unsafe_offset=i]
     for s in range(1, order + 1):
         var up = i + s
         var down = i - s
@@ -711,8 +727,8 @@ def _is_extremum[
         else:
             up = up % n
             down = ((down % n) + n) % n
-        var a = xp[up]
-        var b = xp[down]
+        var a = xp[unsafe_offset=up]
+        var b = xp[unsafe_offset=down]
         comptime if comparator == "greater":
             if not (here > a and here > b):
                 return False

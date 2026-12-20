@@ -422,9 +422,9 @@ struct _Normal[dtype: DType, gpu: Bool](
         var scaled = Dynamic[Self.dtype, 2](
             row_major(_dyn_shape[2](self.m, self.n)), ctx
         )
-        var ap = self.a.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
-        var dp = dv.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
-        var sp = scaled.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
+        var ap = self.a.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+        var dp = dv.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+        var sp = scaled.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
         var n = self.n
 
         @always_inline

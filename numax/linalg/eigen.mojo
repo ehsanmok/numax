@@ -522,7 +522,7 @@ def _subtract_panel[
     } -> None:
         var at = Coord(row_base + Int(idx[0]), col_base + Int(idx[1]))
         if _vector_aligned[_dtype, lanes](
-            Int(target.ptr), Int(target.layout.stride[0]().value()), at
+            Int(target.unsafe_ptr()), Int(target.layout.stride[0]().value()), at
         ):
             target.store[lanes](
                 at, target.load[lanes](at) - rebind[SIMD[dtype, lanes]](value)
@@ -1094,7 +1094,7 @@ def _symmetric_from_lower[
     var full = rebind_var[Dynamic[T.dtype, 2]](
         _same_order(a, row_major(_dyn_shape[2](n, n)))
     )
-    var fp = full.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
+    var fp = full.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
 
     @always_inline
     def mirror[w: Int, alignment: Int = 1](coord: Coord) {var fp, var n}:
@@ -1746,7 +1746,7 @@ def _accumulate_reflectors_run[
     var ctx = reflectors.context()
     var result = zeros_dyn[A.dtype, 2](n, n, ctx=ctx)
     var out: _Dense[A.dtype] = TileTensor(
-        result.tile().ptr, row_major(Coord(n, n))
+        result.tile().unsafe_ptr(), row_major(Coord(n, n))
     )
     _device_identity[gpu=gpu](out, n, n, ctx)
     if count <= 0:
@@ -1754,7 +1754,7 @@ def _accumulate_reflectors_run[
         return result^
 
     var shifted: _Dense[A.dtype] = TileTensor(
-        _mut_view(reflectors).ptr + n,
+        _mut_view(reflectors).unsafe_ptr().unsafe_offset(n),
         row_major(Coord(n - 1, n)),
     )
     var tv = _mut_view_as[A.dtype](taus)

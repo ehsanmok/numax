@@ -118,19 +118,19 @@ def bench_size[n: Int](ctx: DeviceContext) raises where n > 0:
 
     def exp_work() raises {mut a}:
         var r = exp(a)
-        keep(r.tile().ptr)
+        keep(r.tile().unsafe_ptr())
 
     def add_work() raises {mut a, mut b}:
         var r = add(a, b)
-        keep(r.tile().ptr)
+        keep(r.tile().unsafe_ptr())
 
     def scale_work() raises {mut a}:
         var r = multiply(a, Scalar[dtype](2))
-        keep(r.tile().ptr)
+        keep(r.tile().unsafe_ptr())
 
     def compare_work() raises {mut a, mut zeros}:
         var r = greater(a, zeros)
-        keep(r.tile().ptr)
+        keep(r.tile().unsafe_ptr())
 
     def sum_work() raises {mut a}:
         keep(tensor_sum(a))
@@ -219,7 +219,7 @@ def bench_abstraction[n: Int](ctx: DeviceContext) raises where n > 0:
 
     def exp_work() raises {mut a}:
         var r = exp(a)
-        keep(r.tile().ptr)
+        keep(r.tile().unsafe_ptr())
 
     _row(
         "map (serial SIMD)",

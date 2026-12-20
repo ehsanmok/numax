@@ -269,7 +269,10 @@ def _as_matrix[
     Valid only while `t` is alive, like `tile()`; the origin is erased.
     """
     var v: _Lanes[T.dtype, type_of(row_major[rows, cols]())] = TileTensor(
-        t.tile().ptr.unsafe_mut_cast[True]().unsafe_origin_cast[MutAnyOrigin](),
+        t.tile()
+        .unsafe_ptr()
+        .unsafe_mut_cast[True]()
+        .unsafe_origin_cast[MutAnyOrigin](),
         row_major[rows, cols](),
     )
     return v
@@ -1180,7 +1183,7 @@ def _scale_in_place[
 ](mut t: Tensor[dtype, L], factor: Float64) raises:
     """`t *= factor`, one launch on `t`'s device."""
     var ctx = t.context()
-    var ptr = t.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
+    var ptr = t.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
     var f = Scalar[dtype](factor)
 
     @always_inline
@@ -2207,10 +2210,10 @@ def _mirror_rows[
     **bin-major** -- bin `k` of lane `b` at `k * lanes + b`, the layout a
     transposing pass leaves -- and writing the full one lane-major."""
     var ctx = full_re.context()
-    var hre = half_re.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
-    var him = half_im.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
-    var fre = full_re.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
-    var fim = full_im.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
+    var hre = half_re.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
+    var him = half_im.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
+    var fre = full_re.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var fim = full_im.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
 
     @always_inline
     def mirror[
@@ -2353,10 +2356,10 @@ def rfftn[
     # The kept half, bin-major: `(keep, d0, d1)`.
     var rot_re = Static[dtype, keep, d0, d1]._uninitialized(ctx)
     var rot_im = Static[dtype, keep, d0, d1]._uninitialized(ctx)
-    var fre = full_re.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
-    var fim = full_im.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
-    var rre = rot_re.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
-    var rim = rot_im.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
+    var fre = full_re.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var fim = full_im.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var rre = rot_re.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var rim = rot_im.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
 
     @always_inline
     def keep_half[

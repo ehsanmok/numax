@@ -35,10 +35,10 @@ def test_whole_tensor_extremes_of_only_infinities() raises:
 
 
 def test_a_real_edge_value_is_kept() raises:
-    var edge = Scalar[f64].MIN_FINITE
+    var edge = Scalar[f64].min_finite
     var a = Static[f64, 3]([neg_inf[f64](), edge, neg_inf[f64]()], _cpu())
     assert_equal(max(a), edge)
-    var top = Scalar[f64].MAX_FINITE
+    var top = Scalar[f64].max_finite
     var b = Static[f64, 2]([inf[f64](), top], _cpu())
     assert_equal(min(b), top)
 
@@ -62,7 +62,7 @@ def test_axis_extremes_of_infinite_slices() raises:
 
 
 def test_axis_keeps_a_real_edge_value() raises:
-    var edge = Scalar[f64].MIN_FINITE
+    var edge = Scalar[f64].min_finite
     var m = Static[f64, 2, 2](
         [neg_inf[f64](), edge, neg_inf[f64](), neg_inf[f64]()], _cpu()
     )

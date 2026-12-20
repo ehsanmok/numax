@@ -52,8 +52,8 @@ def bench_sylvester[n: Int](ctx: DeviceContext) raises:
     var a = _matrix[n](ctx, 1.3, -2.0)
     var b = _matrix[n](ctx, 0.7, 1.0)
     var q = _matrix[n](ctx, 0.9, 0.0)
-    var solve_ns = Int.MAX
-    var schur_ns = Int.MAX
+    var solve_ns = Int.max
+    var schur_ns = Int.max
     for _ in range(repeats):
         ctx.synchronize()
         var start = perf_counter_ns()

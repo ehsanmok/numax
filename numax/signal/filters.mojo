@@ -164,7 +164,8 @@ def _read_ptr[
     if x.on_host():
         return (
             x.tile_as[dtype]()
-            .ptr.unsafe_mut_cast[True]()
+            .unsafe_ptr()
+            .unsafe_mut_cast[True]()
             .unsafe_origin_cast[MutAnyOrigin]()
         )
     staged = x.to_host[dtype]()
@@ -364,7 +365,7 @@ def _iir_device[
         var reverse,
     }:
         var j = coord_to_index_list(coord)[0]
-        var z = fp + j * width
+        var z = fp.unsafe_offset(j * width)
         for k in range(order):
             z[unsafe_offset=k] = 0
         var stop = min(n, (j + 1) * L)
@@ -893,7 +894,8 @@ def _device_ptr[
     and, in place, writes it."""
     return (
         x.tile()
-        .ptr.unsafe_bitcast[Scalar[dtype]]()
+        .unsafe_ptr()
+        .unsafe_bitcast[Scalar[dtype]]()
         .unsafe_mut_cast[True]()
         .unsafe_origin_cast[MutAnyOrigin]()
     )
@@ -1954,9 +1956,9 @@ def upfirdn[
     var ctx = x.context()
     var out = Static[dtype, m]._uninitialized(ctx)
     var taps = _same_order(h, row_major(_dyn_shape[1](nh)))
-    var hp = taps.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
-    var xp = x.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
-    var yp = out.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
+    var hp = taps.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var xp = x.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var yp = out.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
 
     @always_inline
     def lane[w: Int, alignment: Int = 1](coord: Coord) {var hp, var xp, var yp}:
@@ -2135,9 +2137,9 @@ def _upfirdn_device[
     var nh = h.size()
     var ctx = x.context()
     var out = Dynamic[dtype, 1]._uninitialized(ctx, row_major(_dyn_shape[1](m)))
-    var hp = h.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
-    var xp = x.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
-    var yp = out.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
+    var hp = h.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var xp = x.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var yp = out.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
 
     @always_inline
     def lane[

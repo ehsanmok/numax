@@ -99,8 +99,14 @@ def ecdf[
             var running = _scan_device["sum"](
                 counted.counts, row_major(_dyn_shape[1](k)), k, 1
             )
-            var rp = running.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
-            var pp = probabilities.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
+            var rp = (
+                running.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+            )
+            var pp = (
+                probabilities.tile()
+                .unsafe_ptr()
+                .unsafe_origin_cast[MutAnyOrigin]()
+            )
 
             @always_inline
             def divide[
@@ -280,9 +286,11 @@ struct gaussian_kde[dtype: DType](Movable):
         var out = Dynamic[dt, 1]._uninitialized(
             ctx, row_major(_dyn_shape[1](m))
         )
-        var xp = points.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
-        var dp = self.dataset.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
-        var op = out.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
+        var xp = points.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+        var dp = (
+            self.dataset.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+        )
+        var op = out.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
         var inv_h = Scalar[dt](1.0 / self.bandwidth)
         var scale = Scalar[dt](1.0 / (Float64(n) * self.bandwidth * _SQRT_2PI))
 
@@ -492,10 +500,14 @@ struct gaussian_kde_nd[dtype: DType](Movable):
         var out = Dynamic[dt, 1]._uninitialized(
             ctx, row_major(_dyn_shape[1](m))
         )
-        var qp = points.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
-        var dp = self.dataset.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
-        var lp = self.chol_inv.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
-        var op = out.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
+        var qp = points.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
+        var dp = (
+            self.dataset.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
+        )
+        var lp = (
+            self.chol_inv.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
+        )
+        var op = out.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
         var norm_scale = Scalar[dt](_exp(self.log_norm))
 
         @always_inline

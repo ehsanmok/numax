@@ -195,7 +195,7 @@ trait TensorLike:
         """
         var v = self.tile()
         return TileTensor[dtype, Self.LayoutType, origin_of(self)](
-            ptr=v.ptr.unsafe_bitcast[Scalar[dtype]](), layout=v.layout
+            ptr=v.unsafe_ptr().unsafe_bitcast[Scalar[dtype]](), layout=v.layout
         )
 
     def size(self) -> Int:
@@ -365,9 +365,9 @@ struct TensorView[
             The wrapped `TileTensor` at `origin_of(self)`.
         """
         return TileTensor[Self.dtype, Self.LayoutType, origin_of(self)](
-            ptr=self._tile.ptr.unsafe_mut_cast[
-                origin_of(self).mut
-            ]().unsafe_origin_cast[origin_of(self)](),
+            ptr=self._tile.unsafe_ptr()
+            .unsafe_mut_cast[origin_of(self).mut]()
+            .unsafe_origin_cast[origin_of(self)](),
             layout=self._tile.layout,
         )
 
@@ -416,7 +416,9 @@ struct TensorView[
         if self.host_addressable:
             for i in range(n):
                 out.append(
-                    self._tile.ptr[unsafe_offset=self._offset(i)].cast[dtype]()
+                    self._tile.unsafe_ptr()[unsafe_offset=self._offset(i)].cast[
+                        dtype
+                    ]()
                 )
             return out^
         if not is_row_major[Self]:
@@ -425,7 +427,7 @@ struct TensorView[
                 " be copied as one block"
             )
         var host = self._ctx.enqueue_create_host_buffer[Self.dtype](n)
-        self._ctx.enqueue_copy(host, self._tile.ptr.as_imm())
+        self._ctx.enqueue_copy(host, self._tile.unsafe_ptr().as_imm())
         self._ctx.synchronize()
         for i in range(n):
             out.append(host[i].cast[dtype]())
@@ -453,7 +455,7 @@ struct TensorView[
                 n,
                 " elements",
             )
-        var ptr = self._tile.ptr.unsafe_mut_cast[True]()
+        var ptr = self._tile.unsafe_ptr().unsafe_mut_cast[True]()
         if self.host_addressable:
             for i in range(n):
                 ptr[unsafe_offset=self._offset(i)] = values[i]

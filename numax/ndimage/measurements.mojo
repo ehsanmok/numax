@@ -84,9 +84,9 @@ def _renumber_labels[
     @always_inline
     def mark[w: Int, alignment: Int = 1](coord: Coord) {var rp, var lp2}:
         var i = coord_to_index_list(coord)[0]
-        rp.ptr[unsafe_offset=i] = Int32(1) if lp2.ptr[unsafe_offset=i] == Int32(
-            i + 1
-        ) else Int32(0)
+        rp.unsafe_ptr()[unsafe_offset=i] = Int32(1) if lp2.unsafe_ptr()[
+            unsafe_offset=i
+        ] == Int32(i + 1) else Int32(0)
 
     elementwise[simd_width=1, target=_target[gpu]()](mark, Coord(count), ctx)
     ctx.synchronize()
@@ -116,8 +116,8 @@ def _renumber_labels[
         w: Int, alignment: Int = 1
     ](coord: Coord) {var kp, var op, var lp3}:
         var i = coord_to_index_list(coord)[0]
-        var l = Int(lp3.ptr[unsafe_offset=i])
-        op.ptr[unsafe_offset=i] = kp.ptr[
+        var l = Int(lp3.unsafe_ptr()[unsafe_offset=i])
+        op.unsafe_ptr()[unsafe_offset=i] = kp.unsafe_ptr()[
             unsafe_offset=l - 1
         ] if l != 0 else Int32(0)
 
@@ -179,13 +179,13 @@ def label[
     var lab = Dynamic[DType.int32, 1](row_major(_dyn_shape[1](count)), ctx)
     var nxt = Dynamic[DType.int32, 1](row_major(_dyn_shape[1](count)), ctx)
     var flags = Dynamic[DType.int32, 1](row_major(_dyn_shape[1](count)), ctx)
-    var sp = src.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
+    var sp = src.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
     var lp = lab.tile()
 
     @always_inline
     def seed[w: Int, alignment: Int = 1](coord: Coord) {var sp, var lp}:
         var i = coord_to_index_list(coord)[0]
-        lp.ptr[unsafe_offset=i] = Int32(i + 1) if sp[
+        lp.unsafe_ptr()[unsafe_offset=i] = Int32(i + 1) if sp[
             unsafe_offset=i
         ] != 0 else Int32(0)
 
@@ -213,7 +213,7 @@ def label[
             var connectivity,
         }:
             var i = coord_to_index_list(coord)[0]
-            var own = ap.ptr[unsafe_offset=i]
+            var own = ap.unsafe_ptr()[unsafe_offset=i]
             var best = own
             if own != 0:
                 var at = SIMD[DType.int64, 8](0)
@@ -237,15 +237,17 @@ def label[
                         offset += j * Int(strides[a])
                     if nonzero == 0 or nonzero > connectivity or not inside:
                         continue
-                    var other = ap.ptr[unsafe_offset=offset]
+                    var other = ap.unsafe_ptr()[unsafe_offset=offset]
                     if other != 0 and other < best:
                         best = other
                 # The jump: the label of the pixel the label names.
-                var jumped = ap.ptr[unsafe_offset=Int(best) - 1]
+                var jumped = ap.unsafe_ptr()[unsafe_offset=Int(best) - 1]
                 if jumped != 0 and jumped < best:
                     best = jumped
-            bp.ptr[unsafe_offset=i] = best
-            fp.ptr[unsafe_offset=i] = Int32(1) if best != own else Int32(0)
+            bp.unsafe_ptr()[unsafe_offset=i] = best
+            fp.unsafe_ptr()[unsafe_offset=i] = Int32(
+                1
+            ) if best != own else Int32(0)
 
         elementwise[simd_width=1, target=_target[gpu]()](
             step, Coord(count), ctx
@@ -423,7 +425,7 @@ def center_of_mass[
             moments[a] += w * Float64(coord)
     for a in range(rank):
         moments[a] = (
-            moments[a] / total_mass if total_mass != 0.0 else Float64.MAX * 0.0
+            moments[a] / total_mass if total_mass != 0.0 else Float64.max * 0.0
         )
     var out = Dynamic[DType.float64, 1](
         row_major(_dyn_shape[1](rank)), input.context()
@@ -514,7 +516,7 @@ def center_of_mass[
             if lbl >= 0 and lbl <= max_lab and mass != 0.0:
                 out_vals.append(moments[lbl * rank + a] / mass)
             else:
-                out_vals.append(Float64.MAX * 0.0)
+                out_vals.append(Float64.max * 0.0)
     var out = Dynamic[DType.float64, 2](
         row_major(_dyn_shape[2](m, rank)), input.context()
     )

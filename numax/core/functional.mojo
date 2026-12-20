@@ -1299,7 +1299,7 @@ def reduce_block_gpu[
             identity.
     """
     var shared = stack_allocation[
-        block_size, Scalar[dtype], address_space=AddressSpace.SHARED
+        block_size, Scalar[dtype], address_space=AddressSpace.shared
     ]()
     var tid = thread_idx.x
     var gid = global_idx.x
@@ -2411,7 +2411,8 @@ def _erased[
     return TileTensor[
         dtype, LayoutType, MutAnyOrigin, Engine=DefaultEngine[element_width=1]
     ](
-        ptr=t.ptr.unsafe_mut_cast[True]()
+        ptr=t.unsafe_ptr()
+        .unsafe_mut_cast[True]()
         .unsafe_origin_cast[MutAnyOrigin]()
         .unsafe_bitcast[Scalar[dtype]](),
         layout=rebind[LayoutType](t.layout),

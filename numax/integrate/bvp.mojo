@@ -190,16 +190,18 @@ def _collocation[
         var e = coord_to_index_list(coord)[0]
         var c = e // (m - 1)
         var i = e % (m - 1)
-        var hi = hp.ptr[unsafe_offset=i]
+        var hi = hp.unsafe_ptr()[unsafe_offset=i]
         var a = c * m + i
-        ymp.ptr[unsafe_offset=e] = Scalar[dtype](0.5) * (
-            yp.ptr[unsafe_offset=a + 1] + yp.ptr[unsafe_offset=a]
+        ymp.unsafe_ptr()[unsafe_offset=e] = Scalar[dtype](0.5) * (
+            yp.unsafe_ptr()[unsafe_offset=a + 1]
+            + yp.unsafe_ptr()[unsafe_offset=a]
         ) - Scalar[dtype](0.125) * hi * (
-            fp.ptr[unsafe_offset=a + 1] - fp.ptr[unsafe_offset=a]
+            fp.unsafe_ptr()[unsafe_offset=a + 1]
+            - fp.unsafe_ptr()[unsafe_offset=a]
         )
         if c == 0:
-            xmp.ptr[unsafe_offset=i] = (
-                xp.ptr[unsafe_offset=i] + Scalar[dtype](0.5) * hi
+            xmp.unsafe_ptr()[unsafe_offset=i] = (
+                xp.unsafe_ptr()[unsafe_offset=i] + Scalar[dtype](0.5) * hi
             )
 
     elementwise[simd_width=1, target=_target[gpu]()](
@@ -219,15 +221,15 @@ def _collocation[
         var c = e // (m - 1)
         var i = e % (m - 1)
         var a = c * m + i
-        rp.ptr[unsafe_offset=e] = (
-            yp.ptr[unsafe_offset=a + 1]
-            - yp.ptr[unsafe_offset=a]
-            - hp.ptr[unsafe_offset=i]
+        rp.unsafe_ptr()[unsafe_offset=e] = (
+            yp.unsafe_ptr()[unsafe_offset=a + 1]
+            - yp.unsafe_ptr()[unsafe_offset=a]
+            - hp.unsafe_ptr()[unsafe_offset=i]
             / Scalar[dtype](6.0)
             * (
-                fp.ptr[unsafe_offset=a]
-                + fp.ptr[unsafe_offset=a + 1]
-                + Scalar[dtype](4.0) * fmp.ptr[unsafe_offset=e]
+                fp.unsafe_ptr()[unsafe_offset=a]
+                + fp.unsafe_ptr()[unsafe_offset=a + 1]
+                + Scalar[dtype](4.0) * fmp.unsafe_ptr()[unsafe_offset=e]
             )
         )
 
@@ -256,7 +258,9 @@ def _column[
         w: Int, alignment: Int = 1
     ](coord: Coord) {var yp, var op, var m, var j}:
         var c = coord_to_index_list(coord)[0]
-        op.ptr[unsafe_offset=c] = yp.ptr[unsafe_offset=c * m + j]
+        op.unsafe_ptr()[unsafe_offset=c] = yp.unsafe_ptr()[
+            unsafe_offset=c * m + j
+        ]
 
     elementwise[simd_width=1, target=_target[gpu]()](take, Coord(n), ctx)
     ctx.synchronize()
@@ -286,9 +290,11 @@ def _residual_vector[
         var i = e // n
         var c = e % n
         if i < intervals:
-            op.ptr[unsafe_offset=e] = cp.ptr[unsafe_offset=c * intervals + i]
+            op.unsafe_ptr()[unsafe_offset=e] = cp.unsafe_ptr()[
+                unsafe_offset=c * intervals + i
+            ]
         else:
-            op.ptr[unsafe_offset=e] = bp.ptr[unsafe_offset=c]
+            op.unsafe_ptr()[unsafe_offset=e] = bp.unsafe_ptr()[unsafe_offset=c]
 
     elementwise[simd_width=1, target=_target[gpu]()](
         gather, Coord(n * (intervals + 1)), ctx
@@ -326,10 +332,10 @@ def _fun_jac[
             w: Int, alignment: Int = 1
         ](coord: Coord) {var yp, var sp, var m, var c}:
             var j = coord_to_index_list(coord)[0]
-            var v = yp.ptr[unsafe_offset=c * m + j]
+            var v = yp.unsafe_ptr()[unsafe_offset=c * m + j]
             var moved = v + _sqrt_eps[dtype]() * (Scalar[dtype](1) + abs(v))
-            yp.ptr[unsafe_offset=c * m + j] = moved
-            sp.ptr[unsafe_offset=j] = moved - v
+            yp.unsafe_ptr()[unsafe_offset=c * m + j] = moved
+            sp.unsafe_ptr()[unsafe_offset=j] = moved - v
 
         elementwise[simd_width=1, target=_target[gpu]()](perturb, Coord(m), ctx)
         ctx.synchronize()
@@ -345,9 +351,10 @@ def _fun_jac[
             var e = coord_to_index_list(coord)[0]
             var r = e // m
             var j = e % m
-            jp.ptr[unsafe_offset=(j * n + r) * n + c] = (
-                fp.ptr[unsafe_offset=e] - f0p.ptr[unsafe_offset=e]
-            ) / sp.ptr[unsafe_offset=j]
+            jp.unsafe_ptr()[unsafe_offset=(j * n + r) * n + c] = (
+                fp.unsafe_ptr()[unsafe_offset=e]
+                - f0p.unsafe_ptr()[unsafe_offset=e]
+            ) / sp.unsafe_ptr()[unsafe_offset=j]
 
         elementwise[simd_width=1, target=_target[gpu]()](
             difference, Coord(n * m), ctx
@@ -381,9 +388,9 @@ def _difference_column[
         w: Int, alignment: Int = 1
     ](coord: Coord) {var op, var b0, var dp, var sp, var n, var c}:
         var r = coord_to_index_list(coord)[0]
-        dp.ptr[unsafe_offset=r * n + c] = (
-            op.ptr[unsafe_offset=r] - b0.ptr[unsafe_offset=r]
-        ) / sp.ptr[unsafe_offset=0]
+        dp.unsafe_ptr()[unsafe_offset=r * n + c] = (
+            op.unsafe_ptr()[unsafe_offset=r] - b0.unsafe_ptr()[unsafe_offset=r]
+        ) / sp.unsafe_ptr()[unsafe_offset=0]
 
     elementwise[simd_width=1, target=_target[gpu]()](column, Coord(n), ctx)
     ctx.synchronize()
@@ -419,10 +426,10 @@ def _bc_jac[
             def perturb[
                 w: Int, alignment: Int = 1
             ](coord: Coord) {var mp, var sp, var c}:
-                var v = mp.ptr[unsafe_offset=c]
+                var v = mp.unsafe_ptr()[unsafe_offset=c]
                 var up = v + _sqrt_eps[dtype]() * (Scalar[dtype](1) + abs(v))
-                mp.ptr[unsafe_offset=c] = up
-                sp.ptr[unsafe_offset=0] = up - v
+                mp.unsafe_ptr()[unsafe_offset=c] = up
+                sp.unsafe_ptr()[unsafe_offset=0] = up - v
 
             elementwise[simd_width=1, target=_target[gpu]()](
                 perturb, Coord(1), ctx
@@ -481,15 +488,15 @@ def _assemble[
             var a = row % n
             if blk == i or blk == i + 1:
                 var node = blk
-                var hi = hp.ptr[unsafe_offset=i]
+                var hi = hp.unsafe_ptr()[unsafe_offset=i]
                 var eye = Scalar[dtype](1) if a == b else Scalar[dtype](0)
-                var jn = dp.ptr[unsafe_offset=(node * n + a) * n + b]
-                var jm = mp.ptr[unsafe_offset=(i * n + a) * n + b]
+                var jn = dp.unsafe_ptr()[unsafe_offset=(node * n + a) * n + b]
+                var jm = mp.unsafe_ptr()[unsafe_offset=(i * n + a) * n + b]
                 var prod = Scalar[dtype](0)
                 for q in range(n):
                     prod += (
-                        mp.ptr[unsafe_offset=(i * n + a) * n + q]
-                        * dp.ptr[unsafe_offset=(node * n + q) * n + b]
+                        mp.unsafe_ptr()[unsafe_offset=(i * n + a) * n + q]
+                        * dp.unsafe_ptr()[unsafe_offset=(node * n + q) * n + b]
                     )
                 var lin = (
                     hi / Scalar[dtype](6.0) * (jn + Scalar[dtype](2.0) * jm)
@@ -502,10 +509,10 @@ def _assemble[
         else:
             var a = row - (m - 1) * n
             if blk == 0:
-                value = ap.ptr[unsafe_offset=a * n + b]
+                value = ap.unsafe_ptr()[unsafe_offset=a * n + b]
             if blk == m - 1:
-                value += bp.ptr[unsafe_offset=a * n + b]
-        jp.ptr[unsafe_offset=e] = value
+                value += bp.unsafe_ptr()[unsafe_offset=a * n + b]
+        jp.unsafe_ptr()[unsafe_offset=e] = value
 
     elementwise[simd_width=1, target=_target[gpu]()](
         fill, Coord(size * size), ctx
@@ -536,8 +543,9 @@ def _update[
         var e = coord_to_index_list(coord)[0]
         var c = e // m
         var j = e % m
-        op.ptr[unsafe_offset=e] = (
-            op.ptr[unsafe_offset=e] - a * sp.ptr[unsafe_offset=j * n + c]
+        op.unsafe_ptr()[unsafe_offset=e] = (
+            op.unsafe_ptr()[unsafe_offset=e]
+            - a * sp.unsafe_ptr()[unsafe_offset=j * n + c]
         )
 
     elementwise[simd_width=1, target=_target[gpu]()](move, Coord(n * m), ctx)
@@ -557,8 +565,8 @@ def _dot_self[
     @always_inline
     def square[w: Int, alignment: Int = 1](coord: Coord) {var vp, var qp}:
         var e = coord_to_index_list(coord)[0]
-        var x = vp.ptr[unsafe_offset=e]
-        qp.ptr[unsafe_offset=e] = x * x
+        var x = vp.unsafe_ptr()[unsafe_offset=e]
+        qp.unsafe_ptr()[unsafe_offset=e] = x * x
 
     elementwise[simd_width=1, target=_target[gpu]()](square, Coord(count), ctx)
     ctx.synchronize()
@@ -593,9 +601,11 @@ def _converged[
     ](coord: Coord) {var cp, var fp, var hp, var ep, var scale, var intervals}:
         var e = coord_to_index_list(coord)[0]
         var i = e % intervals
-        ep.ptr[unsafe_offset=e] = abs(cp.ptr[unsafe_offset=e]) - scale * hp.ptr[
-            unsafe_offset=i
-        ] * (Scalar[dtype](1) + abs(fp.ptr[unsafe_offset=e]))
+        ep.unsafe_ptr()[unsafe_offset=e] = abs(
+            cp.unsafe_ptr()[unsafe_offset=e]
+        ) - scale * hp.unsafe_ptr()[unsafe_offset=i] * (
+            Scalar[dtype](1) + abs(fp.unsafe_ptr()[unsafe_offset=e])
+        )
 
     elementwise[simd_width=1, target=_target[gpu]()](
         margin, Coord(n * intervals), ctx
@@ -618,7 +628,7 @@ def _max_abs[
     @always_inline
     def magnitude[w: Int, alignment: Int = 1](coord: Coord) {var vp, var op}:
         var e = coord_to_index_list(coord)[0]
-        op.ptr[unsafe_offset=e] = abs(vp.ptr[unsafe_offset=e])
+        op.unsafe_ptr()[unsafe_offset=e] = abs(vp.unsafe_ptr()[unsafe_offset=e])
 
     elementwise[simd_width=1, target=_target[gpu]()](
         magnitude, Coord(count), ctx
@@ -669,34 +679,39 @@ def _spline[
         var e = coord_to_index_list(coord)[0]
         var c = e // q
         var k = e % q
-        var t = qp.ptr[unsafe_offset=k]
+        var t = qp.unsafe_ptr()[unsafe_offset=k]
         # The last `i` with `x[i] <= t`, clamped to the intervals.
         var lo = 0
         var hi = m - 2
         while lo < hi:
             var mid = (lo + hi + 1) // 2
-            if xp.ptr[unsafe_offset=mid] <= t:
+            if xp.unsafe_ptr()[unsafe_offset=mid] <= t:
                 lo = mid
             else:
                 hi = mid - 1
         var i = lo
-        var hh = xp.ptr[unsafe_offset=i + 1] - xp.ptr[unsafe_offset=i]
+        var hh = (
+            xp.unsafe_ptr()[unsafe_offset=i + 1]
+            - xp.unsafe_ptr()[unsafe_offset=i]
+        )
         var a = c * m + i
-        var y0 = yp.ptr[unsafe_offset=a]
-        var y1 = yp.ptr[unsafe_offset=a + 1]
-        var d0 = fp.ptr[unsafe_offset=a]
-        var d1 = fp.ptr[unsafe_offset=a + 1]
+        var y0 = yp.unsafe_ptr()[unsafe_offset=a]
+        var y1 = yp.unsafe_ptr()[unsafe_offset=a + 1]
+        var d0 = fp.unsafe_ptr()[unsafe_offset=a]
+        var d1 = fp.unsafe_ptr()[unsafe_offset=a + 1]
         var slope = (y1 - y0) / hh
         var tt = (d0 + d1 - Scalar[dtype](2) * slope) / hh
         var c0 = tt / hh
         var c1 = (slope - d0) / hh - tt
-        var dx = t - xp.ptr[unsafe_offset=i]
+        var dx = t - xp.unsafe_ptr()[unsafe_offset=i]
         if derivative:
-            op.ptr[unsafe_offset=e] = (
+            op.unsafe_ptr()[unsafe_offset=e] = (
                 Scalar[dtype](3) * c0 * dx + Scalar[dtype](2) * c1
             ) * dx + d0
         else:
-            op.ptr[unsafe_offset=e] = ((c0 * dx + c1) * dx + d0) * dx + y0
+            op.unsafe_ptr()[unsafe_offset=e] = (
+                (c0 * dx + c1) * dx + d0
+            ) * dx + y0
 
     elementwise[simd_width=1, target=_target[gpu]()](
         evaluate, Coord(n * q), ctx
@@ -739,11 +754,11 @@ def _rms_residuals[
         var i = coord_to_index_list(coord)[0]
         var s = (
             Scalar[dtype](0.5)
-            * hp.ptr[unsafe_offset=i]
+            * hp.unsafe_ptr()[unsafe_offset=i]
             * Scalar[dtype](0.6546536707079771)
         )
-        p1.ptr[unsafe_offset=i] = xm.ptr[unsafe_offset=i] + s
-        p2.ptr[unsafe_offset=i] = xm.ptr[unsafe_offset=i] - s
+        p1.unsafe_ptr()[unsafe_offset=i] = xm.unsafe_ptr()[unsafe_offset=i] + s
+        p2.unsafe_ptr()[unsafe_offset=i] = xm.unsafe_ptr()[unsafe_offset=i] - s
 
     elementwise[simd_width=1, target=_target[gpu]()](
         nodes, Coord(intervals), ctx
@@ -788,16 +803,18 @@ def _rms_residuals[
             var e = c * intervals + i
             var rm = (
                 Scalar[dtype](1.5)
-                * cp.ptr[unsafe_offset=e]
-                / hp.ptr[unsafe_offset=i]
-                / (one + abs(fmp.ptr[unsafe_offset=e]))
+                * cp.unsafe_ptr()[unsafe_offset=e]
+                / hp.unsafe_ptr()[unsafe_offset=i]
+                / (one + abs(fmp.unsafe_ptr()[unsafe_offset=e]))
             )
-            var r1 = (d1p.ptr[unsafe_offset=e] - f1p.ptr[unsafe_offset=e]) / (
-                one + abs(f1p.ptr[unsafe_offset=e])
-            )
-            var r2 = (d2p.ptr[unsafe_offset=e] - f2p.ptr[unsafe_offset=e]) / (
-                one + abs(f2p.ptr[unsafe_offset=e])
-            )
+            var r1 = (
+                d1p.unsafe_ptr()[unsafe_offset=e]
+                - f1p.unsafe_ptr()[unsafe_offset=e]
+            ) / (one + abs(f1p.unsafe_ptr()[unsafe_offset=e]))
+            var r2 = (
+                d2p.unsafe_ptr()[unsafe_offset=e]
+                - f2p.unsafe_ptr()[unsafe_offset=e]
+            ) / (one + abs(f2p.unsafe_ptr()[unsafe_offset=e]))
             s_mid += rm * rm
             s1 += r1 * r1
             s2 += r2 * r2
@@ -805,7 +822,7 @@ def _rms_residuals[
             Scalar[dtype](32.0 / 45.0) * s_mid
             + Scalar[dtype](49.0 / 90.0) * (s1 + s2)
         )
-        op.ptr[unsafe_offset=i] = sqrt(total)
+        op.unsafe_ptr()[unsafe_offset=i] = sqrt(total)
 
     elementwise[simd_width=1, target=_target[gpu]()](
         combine, Coord(intervals), ctx
@@ -851,13 +868,13 @@ def _refine[
     ](coord: Coord) {var rp, var op, var lo, var hi, var intervals}:
         var running = Int64(0)
         for i in range(intervals):
-            op.ptr[unsafe_offset=i] = running
-            var r = rp.ptr[unsafe_offset=i]
+            op.unsafe_ptr()[unsafe_offset=i] = running
+            var r = rp.unsafe_ptr()[unsafe_offset=i]
             if r >= hi:
                 running += 2
             elif r > lo:
                 running += 1
-        op.ptr[unsafe_offset=intervals] = running
+        op.unsafe_ptr()[unsafe_offset=intervals] = running
 
     elementwise[simd_width=1, target=_target[gpu]()](scan, Coord(1), ctx)
     ctx.synchronize()
@@ -894,24 +911,26 @@ def _refine[
         var e = coord_to_index_list(coord)[0]
         var c = e // m
         var i = e % m
-        var base = i + Int(op.ptr[unsafe_offset=i])
-        ynp.ptr[unsafe_offset=c * m_new + base] = yp.ptr[
+        var base = i + Int(op.unsafe_ptr()[unsafe_offset=i])
+        ynp.unsafe_ptr()[unsafe_offset=c * m_new + base] = yp.unsafe_ptr()[
             unsafe_offset=c * m + i
         ]
         if c == 0:
-            xnp.ptr[unsafe_offset=base] = xp.ptr[unsafe_offset=i]
+            xnp.unsafe_ptr()[unsafe_offset=base] = xp.unsafe_ptr()[
+                unsafe_offset=i
+            ]
         if i == m - 1:
             return
-        var r = rp.ptr[unsafe_offset=i]
+        var r = rp.unsafe_ptr()[unsafe_offset=i]
         var extra = 2 if r >= hi else (1 if r > lo else 0)
-        var x0 = xp.ptr[unsafe_offset=i]
-        var x1 = xp.ptr[unsafe_offset=i + 1]
+        var x0 = xp.unsafe_ptr()[unsafe_offset=i]
+        var x1 = xp.unsafe_ptr()[unsafe_offset=i + 1]
         var hh = x1 - x0
         var a = c * m + i
-        var y0 = yp.ptr[unsafe_offset=a]
-        var y1 = yp.ptr[unsafe_offset=a + 1]
-        var d0 = fp.ptr[unsafe_offset=a]
-        var d1 = fp.ptr[unsafe_offset=a + 1]
+        var y0 = yp.unsafe_ptr()[unsafe_offset=a]
+        var y1 = yp.unsafe_ptr()[unsafe_offset=a + 1]
+        var d0 = fp.unsafe_ptr()[unsafe_offset=a]
+        var d1 = fp.unsafe_ptr()[unsafe_offset=a + 1]
         var slope = (y1 - y0) / hh
         var tt = (d0 + d1 - Scalar[dtype](2) * slope) / hh
         var c0 = tt / hh
@@ -925,11 +944,11 @@ def _refine[
             else:
                 t = (x0 + Scalar[dtype](2) * x1) / Scalar[dtype](3)
             var dx = t - x0
-            ynp.ptr[unsafe_offset=c * m_new + base + 1 + k] = (
+            ynp.unsafe_ptr()[unsafe_offset=c * m_new + base + 1 + k] = (
                 (c0 * dx + c1) * dx + d0
             ) * dx + y0
             if c == 0:
-                xnp.ptr[unsafe_offset=base + 1 + k] = t
+                xnp.unsafe_ptr()[unsafe_offset=base + 1 + k] = t
 
     elementwise[simd_width=1, target=_target[gpu]()](scatter, Coord(n * m), ctx)
     ctx.synchronize()
@@ -951,8 +970,9 @@ def _diff[
     @always_inline
     def step[w: Int, alignment: Int = 1](coord: Coord) {var xp, var hp}:
         var i = coord_to_index_list(coord)[0]
-        hp.ptr[unsafe_offset=i] = (
-            xp.ptr[unsafe_offset=i + 1] - xp.ptr[unsafe_offset=i]
+        hp.unsafe_ptr()[unsafe_offset=i] = (
+            xp.unsafe_ptr()[unsafe_offset=i + 1]
+            - xp.unsafe_ptr()[unsafe_offset=i]
         )
 
     elementwise[simd_width=1, target=_target[gpu]()](step, Coord(m - 1), ctx)

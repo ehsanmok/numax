@@ -238,9 +238,9 @@ def _edge[dtype: DType, largest: Bool]() -> Scalar[dtype]:
     """The identity MAX's `ReduceMax` (`largest`) or `ReduceMin` starts
     from: the most negative or the largest finite value, not an infinity."""
     comptime if largest:
-        return Scalar[dtype].MIN_FINITE
+        return Scalar[dtype].min_finite
     else:
-        return Scalar[dtype].MAX_FINITE
+        return Scalar[dtype].max_finite
 
 
 def _infinity[dtype: DType, largest: Bool]() -> Scalar[dtype]:
@@ -811,7 +811,8 @@ def _welford[
     var ctx = xs.context()
     var n = xs.size()
     var flat = TileTensor(
-        xs.tile().ptr.unsafe_origin_cast[ImmAnyOrigin](), row_major(Coord(n))
+        xs.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin](),
+        row_major(Coord(n)),
     )
     var mean_out = Static[dtype, 1](ctx)
     var var_out = Static[dtype, 1](ctx)
@@ -1426,8 +1427,10 @@ def _argn_axis_device[
     var result = Dynamic[DType.int64, rank - 1]._uninitialized(
         ctx, row_major(_dyn_shape_from[rank - 1](out_extents))
     )
-    var inp = TileTensor(moved.tile().ptr, row_major(Coord(rows, length)))
-    var out = TileTensor(result.tile().ptr, row_major(Coord(rows, 1)))
+    var inp = TileTensor(
+        moved.tile().unsafe_ptr(), row_major(Coord(rows, length))
+    )
+    var out = TileTensor(result.tile().unsafe_ptr(), row_major(Coord(rows, 1)))
     argn_rows[T.dtype, largest, gpu=True](inp, out, rows, length, ctx)
     ctx.synchronize()
     _ = moved^
@@ -1926,7 +1929,7 @@ def cumsum[
             var ctx = xs.context()
             var out = Static[dtype, n]._uninitialized(ctx)
             var flat = TileTensor(
-                xs.tile().ptr.unsafe_origin_cast[MutAnyOrigin](),
+                xs.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin](),
                 row_major[n](),
             )
             _nn_cumsum[exclusive=False, reverse=False, axis=0](

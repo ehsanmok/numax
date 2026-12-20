@@ -43,7 +43,7 @@ def test_nan_counts_and_negative_zero_does_not() raises:
     var values: List[Scalar[f32]] = [
         0.0,
         -0.0,
-        Float32.MAX * 2 - Float32.MAX * 2,
+        Float32.max * 2 - Float32.max * 2,
         1.0,
     ]
     assert_equal(count_nonzero[gpu=True](Static[f32, 4](values^, gpu)), 2)

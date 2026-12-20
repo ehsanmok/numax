@@ -338,7 +338,7 @@ struct KDTree[dtype: DType, gpu: Bool = False](Movable):
                 for j in range(count):
                     out_d[qi * count + j] = (
                         Scalar[Self.dtype](best_d[j]) if best_i[j]
-                        >= 0 else Scalar[Self.dtype].MAX
+                        >= 0 else Scalar[Self.dtype].max
                     )
                     out_i[qi * count + j] = best_i[j]
             var d_t = _same_order(
@@ -388,7 +388,7 @@ struct KDTree[dtype: DType, gpu: Bool = False](Movable):
             var kk,
         }:
             var qi = coord_to_index_list(coord)[0]
-            var inf = Scalar[Self.dtype].MAX
+            var inf = Scalar[Self.dtype].max
             var best = Array[Scalar[Self.dtype], count](fill=inf)
             var who = Array[Int32, count](fill=-1)
             var stack = Array[Int32, _STACK](fill=0)
@@ -399,17 +399,17 @@ struct KDTree[dtype: DType, gpu: Bool = False](Movable):
                 var node = Int(stack[top])
                 if bound[top] > best[count - 1]:
                     continue
-                var d = Int(dp.ptr[unsafe_offset=node])
+                var d = Int(dp.unsafe_ptr()[unsafe_offset=node])
                 if d < 0:
                     for p in range(
-                        Int(sp.ptr[unsafe_offset=node]),
-                        Int(ep.ptr[unsafe_offset=node]),
+                        Int(sp.unsafe_ptr()[unsafe_offset=node]),
+                        Int(ep.unsafe_ptr()[unsafe_offset=node]),
                     ):
                         var acc = Scalar[Self.dtype](0)
                         for c in range(kk):
                             var diff = (
-                                xp.ptr[unsafe_offset=qi * kk + c]
-                                - pp.ptr[unsafe_offset=p * kk + c]
+                                xp.unsafe_ptr()[unsafe_offset=qi * kk + c]
+                                - pp.unsafe_ptr()[unsafe_offset=p * kk + c]
                             )
                             acc += diff * diff
                         if acc < best[count - 1]:
@@ -423,16 +423,16 @@ struct KDTree[dtype: DType, gpu: Bool = False](Movable):
                             who[slot] = Int32(p)
                 else:
                     var diff = (
-                        xp.ptr[unsafe_offset=qi * kk + d]
-                        - vp.ptr[unsafe_offset=node]
+                        xp.unsafe_ptr()[unsafe_offset=qi * kk + d]
+                        - vp.unsafe_ptr()[unsafe_offset=node]
                     )
                     var near = (
-                        lp.ptr[unsafe_offset=node] if diff
-                        < 0 else rp.ptr[unsafe_offset=node]
+                        lp.unsafe_ptr()[unsafe_offset=node] if diff
+                        < 0 else rp.unsafe_ptr()[unsafe_offset=node]
                     )
                     var far = (
-                        rp.ptr[unsafe_offset=node] if diff
-                        < 0 else lp.ptr[unsafe_offset=node]
+                        rp.unsafe_ptr()[unsafe_offset=node] if diff
+                        < 0 else lp.unsafe_ptr()[unsafe_offset=node]
                     )
                     var here = bound[top]
                     var plane = diff * diff
@@ -444,10 +444,10 @@ struct KDTree[dtype: DType, gpu: Bool = False](Movable):
                         top += 2
             for j in range(count):
                 var p = Int(who[j])
-                op.ptr[unsafe_offset=qi * count + j] = (
+                op.unsafe_ptr()[unsafe_offset=qi * count + j] = (
                     best[j].__pow__(Scalar[Self.dtype](0.5)) if p >= 0 else inf
                 )
-                np.ptr[unsafe_offset=qi * count + j] = ip.ptr[
+                np.unsafe_ptr()[unsafe_offset=qi * count + j] = ip.unsafe_ptr()[
                     unsafe_offset=p
                 ] if p >= 0 else Int64(-1)
 
@@ -594,63 +594,66 @@ struct KDTree[dtype: DType, gpu: Bool = False](Movable):
             var found = 0
             var base = 0
             comptime if fill:
-                base = Int(fp.ptr[unsafe_offset=qi])
+                base = Int(fp.unsafe_ptr()[unsafe_offset=qi])
             while top > 0:
                 top -= 1
                 var node = Int(stack[top])
                 if bound[top] > r2:
                     continue
-                var d = Int(dp.ptr[unsafe_offset=node])
+                var d = Int(dp.unsafe_ptr()[unsafe_offset=node])
                 if d < 0:
                     for p in range(
-                        Int(sp.ptr[unsafe_offset=node]),
-                        Int(ep.ptr[unsafe_offset=node]),
+                        Int(sp.unsafe_ptr()[unsafe_offset=node]),
+                        Int(ep.unsafe_ptr()[unsafe_offset=node]),
                     ):
                         var acc = Scalar[Self.dtype](0)
                         for c in range(kk):
                             var diff = (
-                                xp.ptr[unsafe_offset=qi * kk + c]
-                                - pp.ptr[unsafe_offset=p * kk + c]
+                                xp.unsafe_ptr()[unsafe_offset=qi * kk + c]
+                                - pp.unsafe_ptr()[unsafe_offset=p * kk + c]
                             )
                             acc += diff * diff
                         if acc <= r2:
                             comptime if fill:
-                                op.ptr[unsafe_offset=base + found] = ip.ptr[
-                                    unsafe_offset=p
-                                ]
+                                op.unsafe_ptr()[
+                                    unsafe_offset=base + found
+                                ] = ip.unsafe_ptr()[unsafe_offset=p]
                             found += 1
                 else:
                     var diff = (
-                        xp.ptr[unsafe_offset=qi * kk + d]
-                        - vp.ptr[unsafe_offset=node]
+                        xp.unsafe_ptr()[unsafe_offset=qi * kk + d]
+                        - vp.unsafe_ptr()[unsafe_offset=node]
                     )
                     var here = bound[top]
                     var plane = diff * diff
                     if top + 2 <= _STACK:
                         stack[top] = (
-                            rp.ptr[unsafe_offset=node] if diff
-                            < 0 else lp.ptr[unsafe_offset=node]
+                            rp.unsafe_ptr()[unsafe_offset=node] if diff
+                            < 0 else lp.unsafe_ptr()[unsafe_offset=node]
                         )
                         bound[top] = max(here, plane)
                         stack[top + 1] = (
-                            lp.ptr[unsafe_offset=node] if diff
-                            < 0 else rp.ptr[unsafe_offset=node]
+                            lp.unsafe_ptr()[unsafe_offset=node] if diff
+                            < 0 else rp.unsafe_ptr()[unsafe_offset=node]
                         )
                         bound[top + 1] = here
                         top += 2
             comptime if fill:
                 # Insertion sort of this query's run.
                 for a in range(1, found):
-                    var v = op.ptr[unsafe_offset=base + a]
+                    var v = op.unsafe_ptr()[unsafe_offset=base + a]
                     var b = a
-                    while b > 0 and op.ptr[unsafe_offset=base + b - 1] > v:
-                        op.ptr[unsafe_offset=base + b] = op.ptr[
-                            unsafe_offset=base + b - 1
-                        ]
+                    while (
+                        b > 0
+                        and op.unsafe_ptr()[unsafe_offset=base + b - 1] > v
+                    ):
+                        op.unsafe_ptr()[
+                            unsafe_offset=base + b
+                        ] = op.unsafe_ptr()[unsafe_offset=base + b - 1]
                         b -= 1
-                    op.ptr[unsafe_offset=base + b] = v
+                    op.unsafe_ptr()[unsafe_offset=base + b] = v
             else:
-                op.ptr[unsafe_offset=qi] = Int64(found)
+                op.unsafe_ptr()[unsafe_offset=qi] = Int64(found)
 
         elementwise[simd_width=1, target=_target[Self.gpu]()](
             body, Coord(q), ctx

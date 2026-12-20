@@ -139,8 +139,8 @@ def _nan_count_device[T: TensorLike](xs: T) raises -> Int:
     atomic counter."""
     var ctx = xs.context()
     var nans = Static[DType.int32, 1](ctx)
-    var np_ = nans.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
-    var xp = xs.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
+    var np_ = nans.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var xp = xs.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
 
     @always_inline
     def spot[width: Int, alignment: Int = 1](coord: Coord) {var np_, var xp}:
@@ -242,16 +242,23 @@ def _count_device[
     if n > 0:
         var xp = (
             xs.tile()
-            .ptr.unsafe_bitcast[Scalar[dtype]]()
+            .unsafe_ptr()
+            .unsafe_bitcast[Scalar[dtype]]()
             .unsafe_origin_cast[ImmAnyOrigin]()
         )
         var wp = (
             weights.tile()
-            .ptr.unsafe_bitcast[Scalar[dtype]]()
+            .unsafe_ptr()
+            .unsafe_bitcast[Scalar[dtype]]()
             .unsafe_origin_cast[ImmAnyOrigin]()
         )
-        var ep = edge_d.tile().ptr.as_imm().unsafe_origin_cast[ImmAnyOrigin]()
-        var cp = counts.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
+        var ep = (
+            edge_d.tile()
+            .unsafe_ptr()
+            .as_imm()
+            .unsafe_origin_cast[ImmAnyOrigin]()
+        )
+        var cp = counts.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
 
         @always_inline
         def tally[
@@ -263,7 +270,7 @@ def _count_device[
                 var add = Scalar[dtype](1)
                 comptime if weighted:
                     add = wp[unsafe_offset=i]
-                _ = Atomic[Scalar[dtype]].fetch_add(cp + b, add)
+                _ = Atomic[Scalar[dtype]].fetch_add(cp.unsafe_offset(b), add)
 
         elementwise[simd_width=1, target="gpu"](tally, Coord(n), ctx)
         ctx.synchronize()
@@ -312,8 +319,10 @@ def _cells_device[
             flat_edges.append(Scalar[dtype](e))
     var edge_d = asarray(flat_edges^, ctx)
     var counts = Dynamic[dtype, 1](row_major(_dyn_shape[1](cells)), ctx)
-    var ep = edge_d.tile().ptr.as_imm().unsafe_origin_cast[ImmAnyOrigin]()
-    var cp = counts.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
+    var ep = (
+        edge_d.tile().unsafe_ptr().as_imm().unsafe_origin_cast[ImmAnyOrigin]()
+    )
+    var cp = counts.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
     var paired = second != base
 
     @always_inline
@@ -335,11 +344,13 @@ def _cells_device[
             var v = base[unsafe_offset=i * row_stride + k]
             if paired and k == 1:
                 v = second[unsafe_offset=i]
-            var b = _bin_of(v, ep + offsets[k], extents[k], True)
+            var b = _bin_of(v, ep.unsafe_offset(offsets[k]), extents[k], True)
             if b < 0:
                 return
             flat = flat * extents[k] + b
-        _ = Atomic[Scalar[dtype]].fetch_add(cp + flat, Scalar[dtype](1))
+        _ = Atomic[Scalar[dtype]].fetch_add(
+            cp.unsafe_offset(flat), Scalar[dtype](1)
+        )
 
     if n > 0:
         elementwise[simd_width=1, target="gpu"](tally, Coord(n), ctx)
@@ -879,9 +890,10 @@ def histogram2d[
             both.append(ye.copy())
             _require_contiguous(y)
             counts = _cells_device[dtype, 2](
-                x.tile().ptr.unsafe_origin_cast[ImmAnyOrigin](),
+                x.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin](),
                 y.tile()
-                .ptr.unsafe_bitcast[Scalar[dtype]]()
+                .unsafe_ptr()
+                .unsafe_bitcast[Scalar[dtype]]()
                 .unsafe_origin_cast[ImmAnyOrigin](),
                 n,
                 1,
@@ -1025,7 +1037,9 @@ def histogramdd[
                     lo -= 0.5
                     hi += 0.5
                 edges.append(_uniform_edges(lo, hi, bins[k]))
-            var base = points.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
+            var base = (
+                points.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
+            )
             counts = _cells_device[dtype, dims](base, base, n, d, edges, ctx)
         else:
             _notice[gpu]("histogramdd")
@@ -1131,13 +1145,14 @@ def _bincount_device[
     var totals = Dynamic[wdtype, 1](row_major(_dyn_shape[1](length)), ctx)
     if n == 0:
         return totals^
-    var xp = xs.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
+    var xp = xs.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
     var wp = (
         weights.tile()
-        .ptr.unsafe_bitcast[Scalar[wdtype]]()
+        .unsafe_ptr()
+        .unsafe_bitcast[Scalar[wdtype]]()
         .unsafe_origin_cast[ImmAnyOrigin]()
     )
-    var tp = totals.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
+    var tp = totals.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
 
     @always_inline
     def tally[
@@ -1147,7 +1162,9 @@ def _bincount_device[
         var add = Scalar[wdtype](1)
         comptime if weighted:
             add = wp[unsafe_offset=i]
-        _ = Atomic[Scalar[wdtype]].fetch_add(tp + Int(xp[unsafe_offset=i]), add)
+        _ = Atomic[Scalar[wdtype]].fetch_add(
+            tp.unsafe_offset(Int(xp[unsafe_offset=i])), add
+        )
 
     elementwise[simd_width=1, target="gpu"](tally, Coord(n), ctx)
     ctx.synchronize()
@@ -1276,9 +1293,11 @@ def _digitize_device[
     )
     if n == 0:
         return result^
-    var xp = xs.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
-    var ep = edge_d.tile().ptr.as_imm().unsafe_origin_cast[ImmAnyOrigin]()
-    var rp = result.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
+    var xp = xs.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
+    var ep = (
+        edge_d.tile().unsafe_ptr().as_imm().unsafe_origin_cast[ImmAnyOrigin]()
+    )
+    var rp = result.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
     var take_right = not right
 
     @always_inline

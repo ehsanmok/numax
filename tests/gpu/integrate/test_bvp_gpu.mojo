@@ -30,8 +30,10 @@ def bratu(
     @always_inline
     def body[w: Int, alignment: Int = 1](coord: Coord) {var yp, var op, var m}:
         var j = coord_to_index_list(coord)[0]
-        op.ptr[unsafe_offset=j] = yp.ptr[unsafe_offset=m + j]
-        op.ptr[unsafe_offset=m + j] = -exp(yp.ptr[unsafe_offset=j])
+        op.unsafe_ptr()[unsafe_offset=j] = yp.unsafe_ptr()[unsafe_offset=m + j]
+        op.unsafe_ptr()[unsafe_offset=m + j] = -exp(
+            yp.unsafe_ptr()[unsafe_offset=j]
+        )
 
     if y.on_host():
         elementwise[simd_width=1, target="cpu"](body, Coord(m), ctx)
@@ -51,8 +53,8 @@ def ends_zero(
 
     @always_inline
     def body[w: Int, alignment: Int = 1](coord: Coord) {var ap, var bp, var op}:
-        op.ptr[unsafe_offset=0] = ap.ptr[unsafe_offset=0]
-        op.ptr[unsafe_offset=1] = bp.ptr[unsafe_offset=0]
+        op.unsafe_ptr()[unsafe_offset=0] = ap.unsafe_ptr()[unsafe_offset=0]
+        op.unsafe_ptr()[unsafe_offset=1] = bp.unsafe_ptr()[unsafe_offset=0]
 
     if ya.on_host():
         elementwise[simd_width=1, target="cpu"](body, Coord(1), ctx)

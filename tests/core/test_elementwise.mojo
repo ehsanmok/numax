@@ -346,7 +346,7 @@ def test_broadcast_minimum_agrees_with_the_same_shape_overload() raises:
 def _edge() -> List[Float64]:
     """Negatives, both signed zeros, both infinities and a NaN -- every class
     a per-element launch has to carry through unchanged."""
-    var inf = Float64.MAX * 2.0
+    var inf = Float64.max * 2.0
     return [-3.5, -1.0, -0.0, 0.0, 0.5, 1.0, 2.5, inf, -inf, inf - inf]
 
 

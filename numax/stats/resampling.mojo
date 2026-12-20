@@ -164,25 +164,27 @@ def _draw_indices[
         comptime if kind == _SAMPLES:
             for i in range(n1):
                 var c = Int(_word(seed, base + i) >> 31)
-                xs.ptr[unsafe_offset=xo + i] = Int64(i + c * n1)
-                ys.ptr[unsafe_offset=yo + i] = Int64(i + (1 - c) * n1)
+                xs.unsafe_ptr()[unsafe_offset=xo + i] = Int64(i + c * n1)
+                ys.unsafe_ptr()[unsafe_offset=yo + i] = Int64(i + (1 - c) * n1)
         elif kind == _PAIRINGS:
             for i in range(n1):
-                xs.ptr[unsafe_offset=xo + i] = Int64(i)
+                xs.unsafe_ptr()[unsafe_offset=xo + i] = Int64(i)
             for i in range(n2):
-                ys.ptr[unsafe_offset=yo + i] = Int64(n1 + i)
+                ys.unsafe_ptr()[unsafe_offset=yo + i] = Int64(n1 + i)
             var j = n2 - 1
             while j > 0:
                 var k = _below(seed, base + j, j + 1)
-                var held = ys.ptr[unsafe_offset=yo + j]
-                ys.ptr[unsafe_offset=yo + j] = ys.ptr[unsafe_offset=yo + k]
-                ys.ptr[unsafe_offset=yo + k] = held
+                var held = ys.unsafe_ptr()[unsafe_offset=yo + j]
+                ys.unsafe_ptr()[unsafe_offset=yo + j] = ys.unsafe_ptr()[
+                    unsafe_offset=yo + k
+                ]
+                ys.unsafe_ptr()[unsafe_offset=yo + k] = held
                 j -= 1
         else:
             for i in range(n1):
-                xs.ptr[unsafe_offset=xo + i] = Int64(i)
+                xs.unsafe_ptr()[unsafe_offset=xo + i] = Int64(i)
             for i in range(n2):
-                ys.ptr[unsafe_offset=yo + i] = Int64(n1 + i)
+                ys.unsafe_ptr()[unsafe_offset=yo + i] = Int64(n1 + i)
             # Position `p` of the row is `x`'s slot `p` below `n1`, `y`'s
             # slot `p - n1` above.
             var j = n - 1
@@ -193,19 +195,19 @@ def _draw_indices[
                 var held: Int64
                 var other: Int64
                 if j < n1:
-                    held = xs.ptr[unsafe_offset=jp]
+                    held = xs.unsafe_ptr()[unsafe_offset=jp]
                 else:
-                    held = ys.ptr[unsafe_offset=jp]
+                    held = ys.unsafe_ptr()[unsafe_offset=jp]
                 if k < n1:
-                    other = xs.ptr[unsafe_offset=kp]
-                    xs.ptr[unsafe_offset=kp] = held
+                    other = xs.unsafe_ptr()[unsafe_offset=kp]
+                    xs.unsafe_ptr()[unsafe_offset=kp] = held
                 else:
-                    other = ys.ptr[unsafe_offset=kp]
-                    ys.ptr[unsafe_offset=kp] = held
+                    other = ys.unsafe_ptr()[unsafe_offset=kp]
+                    ys.unsafe_ptr()[unsafe_offset=kp] = held
                 if j < n1:
-                    xs.ptr[unsafe_offset=jp] = other
+                    xs.unsafe_ptr()[unsafe_offset=jp] = other
                 else:
-                    ys.ptr[unsafe_offset=jp] = other
+                    ys.unsafe_ptr()[unsafe_offset=jp] = other
                 j -= 1
 
     elementwise[simd_width=1, target=_target[gpu]()](body, Coord(rows), ctx)
@@ -229,7 +231,7 @@ def _resample_indices[
         w: Int, alignment: Int = 1
     ](coord: Coord) {var out, var seed, var n}:
         var i = coord_to_index_list(coord)[0]
-        out.ptr[unsafe_offset=i] = Int64(_below(seed, i, n))
+        out.unsafe_ptr()[unsafe_offset=i] = Int64(_below(seed, i, n))
 
     elementwise[simd_width=1, target=_target[gpu]()](body, Coord(rows * n), ctx)
     ctx.synchronize()

@@ -123,8 +123,8 @@ struct NearestNDInterpolator[dtype: DType, gpu: Bool = False](Movable):
             w: Int, alignment: Int = 1
         ](coord: Coord) {var ip, var vp, var op}:
             var i = coord_to_index_list(coord)[0]
-            op.ptr[unsafe_offset=i] = vp.ptr[
-                unsafe_offset=Int(ip.ptr[unsafe_offset=i])
+            op.unsafe_ptr()[unsafe_offset=i] = vp.unsafe_ptr()[
+                unsafe_offset=Int(ip.unsafe_ptr()[unsafe_offset=i])
             ]
 
         elementwise[simd_width=1, target=_target[Self.gpu]()](
@@ -385,15 +385,17 @@ struct RBFInterpolator[dtype: DType, gpu: Bool = False](Movable):
             w: Int, alignment: Int = 1
         ](coord: Coord) {var sp, var hp, var cp, var n, var k}:
             var dd = coord_to_index_list(coord)[0]
-            var lo = sp.ptr[unsafe_offset=dd]
+            var lo = sp.unsafe_ptr()[unsafe_offset=dd]
             var hi = lo
             for i in range(1, n):
-                var v = sp.ptr[unsafe_offset=i * k + dd]
+                var v = sp.unsafe_ptr()[unsafe_offset=i * k + dd]
                 lo = min(lo, v)
                 hi = max(hi, v)
-            hp.ptr[unsafe_offset=dd] = (hi + lo) / Scalar[Self.dtype](2)
+            hp.unsafe_ptr()[unsafe_offset=dd] = (hi + lo) / Scalar[Self.dtype](
+                2
+            )
             var s = (hi - lo) / Scalar[Self.dtype](2)
-            cp.ptr[unsafe_offset=dd] = (
+            cp.unsafe_ptr()[unsafe_offset=dd] = (
                 Scalar[Self.dtype](1) if s == Scalar[Self.dtype](0) else s
             )
 
@@ -445,8 +447,8 @@ struct RBFInterpolator[dtype: DType, gpu: Bool = False](Movable):
                 var acc = Scalar[Self.dtype](0)
                 for c in range(k):
                     var diff = (
-                        sp.ptr[unsafe_offset=i * k + c]
-                        - sp.ptr[unsafe_offset=j * k + c]
+                        sp.unsafe_ptr()[unsafe_offset=i * k + c]
+                        - sp.unsafe_ptr()[unsafe_offset=j * k + c]
                     ) * eps
                     acc += diff * diff
                 value = _phi[Self.dtype](_sqrt(acc), code)
@@ -458,15 +460,17 @@ struct RBFInterpolator[dtype: DType, gpu: Bool = False](Movable):
                 var term = Scalar[Self.dtype](1)
                 for c in range(k):
                     var xhat = (
-                        sp.ptr[unsafe_offset=site * k + c]
-                        - hp.ptr[unsafe_offset=c]
-                    ) / cp.ptr[unsafe_offset=c]
-                    for _ in range(Int(pp.ptr[unsafe_offset=mono * k + c])):
+                        sp.unsafe_ptr()[unsafe_offset=site * k + c]
+                        - hp.unsafe_ptr()[unsafe_offset=c]
+                    ) / cp.unsafe_ptr()[unsafe_offset=c]
+                    for _ in range(
+                        Int(pp.unsafe_ptr()[unsafe_offset=mono * k + c])
+                    ):
                         term *= xhat
                 value = term
-            lp.ptr[unsafe_offset=e] = value
+            lp.unsafe_ptr()[unsafe_offset=e] = value
             if j == 0:
-                rp.ptr[unsafe_offset=i] = vp.ptr[
+                rp.unsafe_ptr()[unsafe_offset=i] = vp.unsafe_ptr()[
                     unsafe_offset=i
                 ] if i < n else Scalar[Self.dtype](0)
 
@@ -556,24 +560,26 @@ struct RBFInterpolator[dtype: DType, gpu: Bool = False](Movable):
                 var acc = Scalar[Self.dtype](0)
                 for c in range(k):
                     var diff = (
-                        xp.ptr[unsafe_offset=i * k + c]
-                        - sp.ptr[unsafe_offset=j * k + c]
+                        xp.unsafe_ptr()[unsafe_offset=i * k + c]
+                        - sp.unsafe_ptr()[unsafe_offset=j * k + c]
                     ) * eps
                     acc += diff * diff
-                total += ap.ptr[unsafe_offset=j] * _phi[Self.dtype](
+                total += ap.unsafe_ptr()[unsafe_offset=j] * _phi[Self.dtype](
                     _sqrt(acc), code
                 )
             for p in range(q):
                 var term = Scalar[Self.dtype](1)
                 for c in range(k):
                     var xhat = (
-                        xp.ptr[unsafe_offset=i * k + c]
-                        - hp.ptr[unsafe_offset=c]
-                    ) / cp.ptr[unsafe_offset=c]
-                    for _ in range(Int(pp.ptr[unsafe_offset=p * k + c])):
+                        xp.unsafe_ptr()[unsafe_offset=i * k + c]
+                        - hp.unsafe_ptr()[unsafe_offset=c]
+                    ) / cp.unsafe_ptr()[unsafe_offset=c]
+                    for _ in range(
+                        Int(pp.unsafe_ptr()[unsafe_offset=p * k + c])
+                    ):
                         term *= xhat
-                total += ap.ptr[unsafe_offset=n + p] * term
-            op.ptr[unsafe_offset=i] = total
+                total += ap.unsafe_ptr()[unsafe_offset=n + p] * term
+            op.unsafe_ptr()[unsafe_offset=i] = total
 
         elementwise[simd_width=1, target=_target[Self.gpu]()](
             evaluate, Coord(m), ctx

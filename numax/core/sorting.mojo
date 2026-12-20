@@ -327,7 +327,7 @@ def _argsort_device[T: TensorLike](a: T) raises -> Dynamic[DType.int64, 1]:
     var src = _flat_unchecked(a)
     var kv = _flat_out(keys)
     var ov = _flat_out(order)
-    var top = Scalar[dtype].MAX_FINITE
+    var top = Scalar[dtype].max_finite
     comptime if dtype.is_floating_point():
         top = _nan[dtype]()
 
@@ -638,11 +638,11 @@ def _take_device[
     _nn_gather[axis=axis](
         result.tile(),
         TileTensor(
-            a.tile().ptr.unsafe_origin_cast[ImmAnyOrigin](),
+            a.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin](),
             row_major(_dyn_shape_from[rank](in_extents)),
         ),
         TileTensor(
-            indices.tile().ptr.unsafe_origin_cast[ImmAnyOrigin](),
+            indices.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin](),
             row_major(Coord(count)),
         ),
         context=rebind_var[DeviceContext[]](ctx),
@@ -1575,7 +1575,7 @@ def _pack_device[
     if count == 0:
         return result^
     var ov = _flat_unchecked(offsets)
-    var src = source.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
+    var src = source.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
     var rv = _flat_out(result)
 
     @always_inline
@@ -2306,11 +2306,12 @@ def _select_broadcast_device[
     )
     if total == 0:
         return result^
-    var cp = condition.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
-    var xp = x.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
+    var cp = condition.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
+    var xp = x.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
     var yp = (
         y.tile()
-        .ptr.unsafe_bitcast[Scalar[B.dtype]]()
+        .unsafe_ptr()
+        .unsafe_bitcast[Scalar[B.dtype]]()
         .unsafe_origin_cast[ImmAnyOrigin]()
     )
     var dst = _flat_out(result)

@@ -165,7 +165,7 @@ def solve_qp(
                     s -= r[k * n + j] * rr[j]
                 rr[k] = s / r[k * n + k]
                 k -= 1
-            var t1 = Float64.MAX
+            var t1 = Float64.max
             var drop = -1
             for j in range(q):
                 if active[j] >= meq and rr[j] > 0:
@@ -178,20 +178,20 @@ def solve_qp(
             for i in range(n):
                 ztn += z[i] * np[i]
                 znorm = max(znorm, abs(z[i]))
-            var t2 = Float64.MAX
+            var t2 = Float64.max
             var sp = -bp
             for j in range(n):
                 sp += np[j] * x[j]
             if znorm > 1e-14 and abs(ztn) > 1e-300:
                 t2 = -sp / ztn
             var t = min(t1, t2)
-            if t == Float64.MAX:
+            if t == Float64.max:
                 var multipliers = List[Float64](length=m, fill=0.0)
                 return QPSolution(x^, multipliers^, False)
             for j in range(q):
                 u[j] -= t * rr[j]
             up += t
-            if t2 != Float64.MAX:
+            if t2 != Float64.max:
                 for i in range(n):
                     x[i] += t * z[i]
             if t == t2:

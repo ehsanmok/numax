@@ -146,8 +146,8 @@ def _merges[
     @always_inline
     def start[w: Int, alignment: Int = 1](coord: Coord) {var ap, var sp}:
         var i = coord_to_index_list(coord)[0]
-        ap.ptr[unsafe_offset=i] = Int32(1)
-        sp.ptr[unsafe_offset=i] = Scalar[dtype](1)
+        ap.unsafe_ptr()[unsafe_offset=i] = Int32(1)
+        sp.unsafe_ptr()[unsafe_offset=i] = Scalar[dtype](1)
 
     elementwise[simd_width=1, target=_target[gpu]()](start, Coord(n), ctx)
     ctx.synchronize()
@@ -159,17 +159,17 @@ def _merges[
             w: Int, alignment: Int = 1
         ](coord: Coord) {var dp, var ap, var vp, var rp, var n}:
             var i = coord_to_index_list(coord)[0]
-            var best = Scalar[dtype].MAX
+            var best = Scalar[dtype].max
             var arg = -1
-            if ap.ptr[unsafe_offset=i] != 0:
+            if ap.unsafe_ptr()[unsafe_offset=i] != 0:
                 for j in range(i + 1, n):
-                    if ap.ptr[unsafe_offset=j] != 0:
-                        var d = dp.ptr[unsafe_offset=i * n + j]
+                    if ap.unsafe_ptr()[unsafe_offset=j] != 0:
+                        var d = dp.unsafe_ptr()[unsafe_offset=i * n + j]
                         if d < best:
                             best = d
                             arg = j
-            vp.ptr[unsafe_offset=i] = best
-            rp.ptr[unsafe_offset=i] = Int32(arg)
+            vp.unsafe_ptr()[unsafe_offset=i] = best
+            rp.unsafe_ptr()[unsafe_offset=i] = Int32(arg)
 
         elementwise[simd_width=1, target=_target[gpu]()](rows, Coord(n), ctx)
         ctx.synchronize()
@@ -178,20 +178,20 @@ def _merges[
         def least[
             w: Int, alignment: Int = 1
         ](coord: Coord) {var vp, var rp, var pp, var n}:
-            var best = Scalar[dtype].MAX
+            var best = Scalar[dtype].max
             var bi = 0
             var bj = 0
             for i in range(n):
                 if (
-                    rp.ptr[unsafe_offset=i] >= 0
-                    and vp.ptr[unsafe_offset=i] < best
+                    rp.unsafe_ptr()[unsafe_offset=i] >= 0
+                    and vp.unsafe_ptr()[unsafe_offset=i] < best
                 ):
-                    best = vp.ptr[unsafe_offset=i]
+                    best = vp.unsafe_ptr()[unsafe_offset=i]
                     bi = i
-                    bj = Int(rp.ptr[unsafe_offset=i])
-            pp.ptr[unsafe_offset=0] = Scalar[dtype](bi)
-            pp.ptr[unsafe_offset=1] = Scalar[dtype](bj)
-            pp.ptr[unsafe_offset=2] = best
+                    bj = Int(rp.unsafe_ptr()[unsafe_offset=i])
+            pp.unsafe_ptr()[unsafe_offset=0] = Scalar[dtype](bi)
+            pp.unsafe_ptr()[unsafe_offset=1] = Scalar[dtype](bj)
+            pp.unsafe_ptr()[unsafe_offset=2] = best
 
         elementwise[simd_width=1, target=_target[gpu]()](least, Coord(1), ctx)
         ctx.synchronize()
@@ -210,19 +210,19 @@ def _merges[
             var dp, var ap, var sp, var n, var i, var j, var dij, var code
         }:
             var k = coord_to_index_list(coord)[0]
-            if ap.ptr[unsafe_offset=k] == 0 or k == i or k == j:
+            if ap.unsafe_ptr()[unsafe_offset=k] == 0 or k == i or k == j:
                 return
             var d = _update_distance[dtype](
-                dp.ptr[unsafe_offset=i * n + k],
-                dp.ptr[unsafe_offset=j * n + k],
+                dp.unsafe_ptr()[unsafe_offset=i * n + k],
+                dp.unsafe_ptr()[unsafe_offset=j * n + k],
                 dij,
-                sp.ptr[unsafe_offset=i],
-                sp.ptr[unsafe_offset=j],
-                sp.ptr[unsafe_offset=k],
+                sp.unsafe_ptr()[unsafe_offset=i],
+                sp.unsafe_ptr()[unsafe_offset=j],
+                sp.unsafe_ptr()[unsafe_offset=k],
                 code,
             )
-            dp.ptr[unsafe_offset=i * n + k] = d
-            dp.ptr[unsafe_offset=k * n + i] = d
+            dp.unsafe_ptr()[unsafe_offset=i * n + k] = d
+            dp.unsafe_ptr()[unsafe_offset=k * n + i] = d
 
         elementwise[simd_width=1, target=_target[gpu]()](update, Coord(n), ctx)
         ctx.synchronize()
@@ -231,10 +231,11 @@ def _merges[
         def retire[
             w: Int, alignment: Int = 1
         ](coord: Coord) {var ap, var sp, var i, var j}:
-            sp.ptr[unsafe_offset=i] = (
-                sp.ptr[unsafe_offset=i] + sp.ptr[unsafe_offset=j]
+            sp.unsafe_ptr()[unsafe_offset=i] = (
+                sp.unsafe_ptr()[unsafe_offset=i]
+                + sp.unsafe_ptr()[unsafe_offset=j]
             )
-            ap.ptr[unsafe_offset=j] = Int32(0)
+            ap.unsafe_ptr()[unsafe_offset=j] = Int32(0)
 
         elementwise[simd_width=1, target=_target[gpu]()](retire, Coord(1), ctx)
         ctx.synchronize()

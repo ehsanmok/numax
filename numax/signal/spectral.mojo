@@ -985,8 +985,12 @@ def _istft_device[
             width: Int, alignment: Int = 1
         ](coord: Coord) {var rp, var ip, var cre, var cim, var f, var scale}:
             var k = coord_to_index_list(coord)[0]
-            cre.store[1](coord, rp.ptr[unsafe_offset=k * frames + f] * scale)
-            cim.store[1](coord, ip.ptr[unsafe_offset=k * frames + f] * scale)
+            cre.store[1](
+                coord, rp.unsafe_ptr()[unsafe_offset=k * frames + f] * scale
+            )
+            cim.store[1](
+                coord, ip.unsafe_ptr()[unsafe_offset=k * frames + f] * scale
+            )
 
         elementwise[simd_width=1, target="gpu"](column, Coord(keep), ctx)
         var spectrum: Spectrum[dtype, keep] = (col_re^, col_im^)

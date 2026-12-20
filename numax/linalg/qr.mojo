@@ -292,7 +292,7 @@ def _apply_block_reflector[
         } -> None:
             var at = Coord(row0 + Int(idx[0]), col0 + Int(idx[1]))
             if _vector_aligned[_dtype, lanes](
-                Int(c.ptr), Int(c.layout.stride[0]().value()), at
+                Int(c.unsafe_ptr()), Int(c.layout.stride[0]().value()), at
             ):
                 c.store[lanes](
                     at, c.load[lanes](at) - rebind[SIMD[dtype, lanes]](value)
@@ -1076,8 +1076,10 @@ struct DynamicQR[dtype: DType, gpu: Bool = False](
         """
         var ctx = self.factored.context()
         var out = zeros_dyn[Self.dtype, 2](self.n, self.n, ctx=ctx)
-        var fp = self.factored.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
-        var op = out.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
+        var fp = (
+            self.factored.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+        )
+        var op = out.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
         var n = self.n
 
         @always_inline
@@ -1107,7 +1109,7 @@ struct DynamicQR[dtype: DType, gpu: Bool = False](
         """
         var ctx = self.factored.context()
         var out = zeros_dyn[Self.dtype, 2](self.m, self.n, ctx=ctx)
-        var op = out.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
+        var op = out.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
         var n = self.n
 
         @always_inline
@@ -1196,8 +1198,8 @@ struct DynamicQR[dtype: DType, gpu: Bool = False](
             )
         ctx.synchronize()
         var head = zeros_dyn[Self.dtype, 1](self.n, ctx=ctx)
-        var wp = wide.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
-        var hp = head.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
+        var wp = wide.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+        var hp = head.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
 
         @always_inline
         def narrow[w: Int, alignment: Int = 1](coord: Coord) {var wp, var hp}:

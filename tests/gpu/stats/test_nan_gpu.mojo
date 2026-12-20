@@ -24,7 +24,7 @@ comptime n = 3000
 
 
 def _with_nans(ctx: DeviceContext.Optional) raises -> Static[f32, n]:
-    var nan = Float32.MAX * 2 - Float32.MAX * 2
+    var nan = Float32.max * 2 - Float32.max * 2
     var values = List[Scalar[f32]](capacity=n)
     for i in range(n):
         values.append(nan if i % 7 == 3 else Float32(i % 13) * 0.125 - 0.5)
@@ -32,7 +32,7 @@ def _with_nans(ctx: DeviceContext.Optional) raises -> Static[f32, n]:
 
 
 def _small(ctx: DeviceContext.Optional) raises -> Static[f32, 20]:
-    var nan = Float32.MAX * 2 - Float32.MAX * 2
+    var nan = Float32.max * 2 - Float32.max * 2
     var values = List[Scalar[f32]](capacity=20)
     for i in range(20):
         values.append(nan if i % 5 == 0 else 1.0 + Float32(i % 3) * 0.01)

@@ -654,7 +654,7 @@ def lu_factor[
             } -> None:
                 var at = Coord(base + Int(idx[0]), base + Int(idx[1]))
                 if _vector_aligned[_dtype, width](
-                    Int(wv.ptr), Int(wv.layout.stride[0]().value()), at
+                    Int(wv.unsafe_ptr()), Int(wv.layout.stride[0]().value()), at
                 ):
                     wv.store[width](
                         at,
@@ -1143,8 +1143,10 @@ struct DynamicLU[dtype: DType, gpu: Bool](
         var diagonal = Dynamic[Self.dtype, 1](
             row_major(_dyn_shape[1](self.n)), ctx
         )
-        var fp = self.factored.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
-        var dp = diagonal.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
+        var fp = (
+            self.factored.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+        )
+        var dp = diagonal.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
         var n = self.n
 
         @always_inline
@@ -1294,7 +1296,7 @@ def _lu_factor_runtime[
             } -> None:
                 var at = Coord(start + Int(idx[0]), start + Int(idx[1]))
                 if _vector_aligned[_dtype, width](
-                    Int(wv.ptr), Int(wv.layout.stride[0]().value()), at
+                    Int(wv.unsafe_ptr()), Int(wv.layout.stride[0]().value()), at
                 ):
                     wv.store[width](
                         at,

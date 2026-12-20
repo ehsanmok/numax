@@ -78,8 +78,8 @@ def _write_upper[
     ctx: DeviceContext,
 ) raises:
     """`A[r0 + i, c0 + j] = src[i, j]` for `i <= j < p`: the panel's `R`."""
-    var ap = a.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
-    var sp = src.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
+    var ap = a.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var sp = src.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
 
     @always_inline
     def write[
@@ -285,8 +285,8 @@ def _subtract_into[
     ctx: DeviceContext,
 ) raises:
     """`A[r0 + i, c0 + j] -= src[i, j]` over a `rows x cols` block."""
-    var ap = a.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
-    var sp = src.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
+    var ap = a.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var sp = src.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
 
     @always_inline
     def sub[
@@ -341,7 +341,7 @@ def _subtract_product[
     ](idx: Coord, value: SIMD[_dtype, width]) {var av, var r0, var c0} -> None:
         var at = Coord(r0 + Int(idx[0]), c0 + Int(idx[1]))
         if _vector_aligned[_dtype, width](
-            Int(av.ptr), Int(av.layout.stride[0]().value()), at
+            Int(av.unsafe_ptr()), Int(av.layout.stride[0]().value()), at
         ):
             av.store[width](
                 at, av.load[width](at) - rebind[SIMD[dtype, width]](value)
@@ -369,9 +369,9 @@ def _concat_columns[
 ) raises -> Dynamic[dtype, 2]:
     """`[x | y]` for two dense `rows x p` operands."""
     var out = Dynamic[dtype, 2](row_major(_dyn_shape[2](rows, 2 * p)), ctx)
-    var xp = x.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
-    var yp = y.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
-    var op = out.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
+    var xp = x.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var yp = y.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var op = out.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
 
     @always_inline
     def cat[
@@ -403,9 +403,9 @@ def _concat_rows[
 ) raises -> Dynamic[dtype, 2]:
     """`[x; y]` for two dense `p x cols` operands."""
     var out = Dynamic[dtype, 2](row_major(_dyn_shape[2](2 * p, cols)), ctx)
-    var xp = x.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
-    var yp = y.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
-    var op = out.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
+    var xp = x.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var yp = y.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var op = out.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
     var half = p * cols
 
     @always_inline
@@ -429,8 +429,8 @@ def _transposed[
 ) raises -> Dynamic[dtype, 2]:
     """`x^T` for a dense `rows x cols` operand."""
     var out = Dynamic[dtype, 2](row_major(_dyn_shape[2](cols, rows)), ctx)
-    var xp = x.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
-    var op = out.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
+    var xp = x.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var op = out.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
 
     @always_inline
     def tr[
@@ -482,8 +482,8 @@ def _sy2sb[
             _transposed[dtype, gpu](q.t, p, p, ctx), matmul[gpu=gpu](q.vt, x)
         )
         var vs = matmul[gpu=gpu](q.v, s)
-        var xp = x.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
-        var vsp = vs.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
+        var xp = x.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+        var vsp = vs.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
 
         @always_inline
         def half_sub[
@@ -872,8 +872,8 @@ def _write_lower[
     ctx: DeviceContext,
 ) raises:
     """`A[r0 + i, c0 + j] = src[i, j]` for `j <= i`, `j < cols`."""
-    var ap = a.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
-    var sp = src.tile().ptr.unsafe_origin_cast[MutAnyOrigin]()
+    var ap = a.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var sp = src.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
 
     @always_inline
     def write[

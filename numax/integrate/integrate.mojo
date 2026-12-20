@@ -1093,7 +1093,9 @@ struct _RowBuffer[dtype: DType, n: Int, gpu: Bool](Movable):
                 w: Int, alignment: Int = 1
             ](coord: Coord) {var src, var dst}:
                 var e = coord_to_index_list(coord)[0]
-                dst.ptr[unsafe_offset=e] = src.ptr[unsafe_offset=e]
+                dst.unsafe_ptr()[unsafe_offset=e] = src.unsafe_ptr()[
+                    unsafe_offset=e
+                ]
 
             elementwise[simd_width=1, target=_ode_target[Self.gpu]()](
                 move, Coord(used), ctx
@@ -1110,7 +1112,9 @@ struct _RowBuffer[dtype: DType, n: Int, gpu: Bool](Movable):
             w: Int, alignment: Int = 1
         ](coord: Coord) {var dst, var vs, var base}:
             var e = coord_to_index_list(coord)[0]
-            dst.ptr[unsafe_offset=base + e] = vs.ptr[unsafe_offset=e]
+            dst.unsafe_ptr()[unsafe_offset=base + e] = vs.unsafe_ptr()[
+                unsafe_offset=e
+            ]
 
         elementwise[simd_width=1, target=_ode_target[Self.gpu]()](
             write, Coord(Self.n), ctx
@@ -1141,7 +1145,9 @@ struct _RowBuffer[dtype: DType, n: Int, gpu: Bool](Movable):
             var e = coord_to_index_list(coord)[0]
             var i = e // count
             var j = e % count
-            dst.ptr[unsafe_offset=e] = src.ptr[unsafe_offset=j * Self.n + i]
+            dst.unsafe_ptr()[unsafe_offset=e] = src.unsafe_ptr()[
+                unsafe_offset=j * Self.n + i
+            ]
 
         elementwise[simd_width=1, target=_ode_target[Self.gpu]()](
             flip, Coord(Self.n * count), ctx
@@ -1257,15 +1263,15 @@ struct DenseOutput[dtype: DType, n: Int, gpu: Bool = False](Movable):
             var i = coord_to_index_list(coord)[0]
             var r = base + i
             var v = (
-                src.ptr[unsafe_offset=r]
-                + w1 * src.ptr[unsafe_offset=r + Self.n]
-                + w3 * src.ptr[unsafe_offset=r + 3 * Self.n]
-                + w4 * src.ptr[unsafe_offset=r + 4 * Self.n]
-                + w5 * src.ptr[unsafe_offset=r + 5 * Self.n]
-                + w6 * src.ptr[unsafe_offset=r + 6 * Self.n]
-                + w7 * src.ptr[unsafe_offset=r + 7 * Self.n]
+                src.unsafe_ptr()[unsafe_offset=r]
+                + w1 * src.unsafe_ptr()[unsafe_offset=r + Self.n]
+                + w3 * src.unsafe_ptr()[unsafe_offset=r + 3 * Self.n]
+                + w4 * src.unsafe_ptr()[unsafe_offset=r + 4 * Self.n]
+                + w5 * src.unsafe_ptr()[unsafe_offset=r + 5 * Self.n]
+                + w6 * src.unsafe_ptr()[unsafe_offset=r + 6 * Self.n]
+                + w7 * src.unsafe_ptr()[unsafe_offset=r + 7 * Self.n]
             )
-            dst.ptr[unsafe_offset=i] = v
+            dst.unsafe_ptr()[unsafe_offset=i] = v
 
         elementwise[simd_width=1, target=_ode_target[Self.gpu]()](
             combine, Coord(Self.n), ctx

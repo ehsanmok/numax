@@ -223,7 +223,7 @@ struct BSpline[dtype: DType, gpu: Bool = False](Movable):
             _same_order(x, row_major(_dyn_shape[1](q)))
         )
         var out = _vec[Self.dtype](q, ctx)
-        var tp = self.t.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
+        var tp = self.t.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
         var cp = self.c.tile()
         var xp = xs.tile()
         var op = out.tile()
@@ -235,13 +235,13 @@ struct BSpline[dtype: DType, gpu: Bool = False](Movable):
             w: Int, alignment: Int = 1
         ](coord: Coord) {var tp, var cp, var xp, var op, var k, var n}:
             var i = coord_to_index_list(coord)[0]
-            var at = xp.ptr[unsafe_offset=i]
+            var at = xp.unsafe_ptr()[unsafe_offset=i]
             var ell = _find_interval[Self.dtype](tp, k, n, at)
             var b = _basis[Self.dtype](tp, k, ell, at)
             var acc = Scalar[Self.dtype](0)
             for a in range(k + 1):
-                acc += cp.ptr[unsafe_offset=ell - k + a] * b[a]
-            op.ptr[unsafe_offset=i] = acc
+                acc += cp.unsafe_ptr()[unsafe_offset=ell - k + a] * b[a]
+            op.unsafe_ptr()[unsafe_offset=i] = acc
 
         elementwise[simd_width=1, target=_target[Self.gpu]()](
             body, Coord(q), ctx
@@ -287,15 +287,20 @@ struct BSpline[dtype: DType, gpu: Bool = False](Movable):
                 w: Int, alignment: Int = 1
             ](coord: Coord) {var tp, var cp, var tn, var cn, var nt, var k}:
                 for i in range(nt - 2):
-                    tn.ptr[unsafe_offset=i] = tp.ptr[unsafe_offset=i + 1]
-                    cn.ptr[unsafe_offset=i] = Scalar[Self.dtype](0)
+                    tn.unsafe_ptr()[unsafe_offset=i] = tp.unsafe_ptr()[
+                        unsafe_offset=i + 1
+                    ]
+                    cn.unsafe_ptr()[unsafe_offset=i] = Scalar[Self.dtype](0)
                 for i in range(nt - 2 - k):
                     var dt = (
-                        tp.ptr[unsafe_offset=i + k + 1]
-                        - tp.ptr[unsafe_offset=i + 1]
+                        tp.unsafe_ptr()[unsafe_offset=i + k + 1]
+                        - tp.unsafe_ptr()[unsafe_offset=i + 1]
                     )
-                    cn.ptr[unsafe_offset=i] = (
-                        (cp.ptr[unsafe_offset=i + 1] - cp.ptr[unsafe_offset=i])
+                    cn.unsafe_ptr()[unsafe_offset=i] = (
+                        (
+                            cp.unsafe_ptr()[unsafe_offset=i + 1]
+                            - cp.unsafe_ptr()[unsafe_offset=i]
+                        )
                         * Scalar[Self.dtype](k)
                         / dt
                     )
@@ -345,24 +350,32 @@ struct BSpline[dtype: DType, gpu: Bool = False](Movable):
             def step[
                 w: Int, alignment: Int = 1
             ](coord: Coord) {var tp, var cp, var tn, var cn, var nt, var k}:
-                tn.ptr[unsafe_offset=0] = tp.ptr[unsafe_offset=0]
+                tn.unsafe_ptr()[unsafe_offset=0] = tp.unsafe_ptr()[
+                    unsafe_offset=0
+                ]
                 for i in range(nt):
-                    tn.ptr[unsafe_offset=i + 1] = tp.ptr[unsafe_offset=i]
-                tn.ptr[unsafe_offset=nt + 1] = tp.ptr[unsafe_offset=nt - 1]
+                    tn.unsafe_ptr()[unsafe_offset=i + 1] = tp.unsafe_ptr()[
+                        unsafe_offset=i
+                    ]
+                tn.unsafe_ptr()[unsafe_offset=nt + 1] = tp.unsafe_ptr()[
+                    unsafe_offset=nt - 1
+                ]
                 var running = Scalar[Self.dtype](0)
-                cn.ptr[unsafe_offset=0] = running
+                cn.unsafe_ptr()[unsafe_offset=0] = running
                 var count = nt - k - 1
                 for i in range(count):
                     var dt = (
-                        tp.ptr[unsafe_offset=i + k + 1]
-                        - tp.ptr[unsafe_offset=i]
+                        tp.unsafe_ptr()[unsafe_offset=i + k + 1]
+                        - tp.unsafe_ptr()[unsafe_offset=i]
                     )
                     running += (
-                        cp.ptr[unsafe_offset=i] * dt / Scalar[Self.dtype](k + 1)
+                        cp.unsafe_ptr()[unsafe_offset=i]
+                        * dt
+                        / Scalar[Self.dtype](k + 1)
                     )
-                    cn.ptr[unsafe_offset=i + 1] = running
+                    cn.unsafe_ptr()[unsafe_offset=i + 1] = running
                 for i in range(count + 1, nt + 2):
-                    cn.ptr[unsafe_offset=i] = running
+                    cn.unsafe_ptr()[unsafe_offset=i] = running
 
             elementwise[simd_width=1, target=_target[Self.gpu]()](
                 step, Coord(1), ctx
@@ -409,13 +422,13 @@ def _padded[
     var ctx = c.context()
     var out = _vec[dtype](length, ctx)
     var count = min(c.size(), length)
-    var cp = c.tile().ptr.unsafe_origin_cast[ImmAnyOrigin]()
+    var cp = c.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
     var op = out.tile()
 
     @always_inline
     def copy_in[w: Int, alignment: Int = 1](coord: Coord) {var cp, var op}:
         var i = coord_to_index_list(coord)[0]
-        op.ptr[unsafe_offset=i] = cp[unsafe_offset=i]
+        op.unsafe_ptr()[unsafe_offset=i] = cp[unsafe_offset=i]
 
     if count > 0:
         elementwise[simd_width=1, target=_target[gpu]()](
@@ -524,7 +537,10 @@ def _make_interp_spline[
     var t = asarray(_interp_knots[dtype, k](xs), ctx)
     var xd = _same_order(x, row_major(_dyn_shape[1](n)))
     var tp = (
-        t.tile().ptr.unsafe_mut_cast[False]().unsafe_origin_cast[ImmAnyOrigin]()
+        t.tile()
+        .unsafe_ptr()
+        .unsafe_mut_cast[False]()
+        .unsafe_origin_cast[ImmAnyOrigin]()
     )
     var xp = xd.tile()
     var basis_count = t.size() - k - 1
@@ -546,11 +562,11 @@ def _make_interp_spline[
             w: Int, alignment: Int = 1
         ](coord: Coord) {var tp, var xp, var ap, var basis_count}:
             var i = coord_to_index_list(coord)[0]
-            var at = xp.ptr[unsafe_offset=i]
+            var at = xp.unsafe_ptr()[unsafe_offset=i]
             var ell = _find_interval[dtype](tp, k, basis_count, at)
             var b = _basis[dtype](tp, k, ell, at)
             for a2 in range(k + 1):
-                ap.ptr[unsafe_offset=i * n + ell - k + a2] = b[a2]
+                ap.unsafe_ptr()[unsafe_offset=i * n + ell - k + a2] = b[a2]
 
         elementwise[simd_width=1, target="gpu"](dense, Coord(n), ctx)
         ctx.synchronize()
@@ -580,12 +596,12 @@ def _make_interp_spline[
         ](coord: Coord) {var tp, var xp, var bp, var basis_count}:
             # `ab[u + i - j, j] = a[i, j]`, `u = k`.
             var i = coord_to_index_list(coord)[0]
-            var at = xp.ptr[unsafe_offset=i]
+            var at = xp.unsafe_ptr()[unsafe_offset=i]
             var ell = _find_interval[dtype](tp, k, basis_count, at)
             var b = _basis[dtype](tp, k, ell, at)
             for a2 in range(k + 1):
                 var j = ell - k + a2
-                bp.ptr[unsafe_offset=(k + i - j) * n + j] = b[a2]
+                bp.unsafe_ptr()[unsafe_offset=(k + i - j) * n + j] = b[a2]
 
         elementwise[simd_width=1, target="cpu"](banded, Coord(n), ctx)
         ctx.synchronize()

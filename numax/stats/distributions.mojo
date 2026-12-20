@@ -595,7 +595,7 @@ def _psi(x: Float64) -> Float64:
 
 
 def _inf64() -> Float64:
-    return Float64.MAX * 2.0
+    return Float64.max * 2.0
 
 
 def _nan64() -> Float64:

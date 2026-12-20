@@ -199,7 +199,7 @@ def _trsm[
         ](idx: Coord, value: SIMD[_dtype, width]) {var b, var row0} -> None:
             var at = Coord(row0 + Int(idx[0]), Int(idx[1]))
             if _vector_aligned[_dtype, width](
-                Int(b.ptr), Int(b.layout.stride[0]().value()), at
+                Int(b.unsafe_ptr()), Int(b.layout.stride[0]().value()), at
             ):
                 b.store[width](
                     at, b.load[width](at) - rebind[SIMD[dtype, width]](value)
