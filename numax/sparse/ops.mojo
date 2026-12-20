@@ -10,7 +10,14 @@ architecture-specific branches, running identically on CUDA and Metal.
 
 from layout import TileTensor, TensorLayout, row_major
 from max.algorithm.functional import parallelize as _parallelize
-from max.gpu import AddressSpace, barrier, block_idx, global_idx, thread_idx
+from max.gpu import (
+    AddressSpace,
+    barrier,
+    block_dim,
+    block_idx,
+    global_idx,
+    thread_idx,
+)
 from max.gpu.host import DeviceContext
 from std.memory import stack_allocation
 
@@ -130,8 +137,8 @@ def _csr_spmm_kernel[
     nrows: Int32,
     k_cols: Int32,
 ):
-    var col = Int(global_idx.x)
-    var row = Int(block_idx.y)
+    var row = Int(block_idx.x)
+    var col = Int(block_idx.y) * Int(block_dim.x) + Int(thread_idx.x)
     if row >= Int(nrows) or col >= Int(k_cols):
         return
     var start = Int(indptr.unsafe_ptr()[unsafe_offset=row])
@@ -484,7 +491,7 @@ def _spmm_gpu[
         type_of(c_t).LayoutType,
     ]
     var block_x = 32 if k_cols <= 32 else 128
-    var grid_x = (k_cols + block_x - 1) // block_x
+    var grid_y = (k_cols + block_x - 1) // block_x
     rebind_var[DeviceContext[]](ctx).enqueue_function[k_mm](
         d_t,
         i_t,
@@ -493,7 +500,7 @@ def _spmm_gpu[
         c_t,
         Int32(a.nrows),
         Int32(k_cols),
-        grid_dim=(grid_x, a.nrows),
+        grid_dim=(a.nrows, grid_y),
         block_dim=block_x,
     )
     ctx.synchronize()

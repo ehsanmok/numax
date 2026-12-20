@@ -15,6 +15,7 @@ inheriting CPU BLAS and GPU Tensor-Core dispatch via residency-aware auto-GPU.
 
 from layout import row_major
 from linalg.bmm import batched_matmul as _max_batched_matmul
+from linalg.matmul import matmul as _max_matmul
 from max.gpu.host import DeviceContext
 
 from numax.core._drive import _can_auto_gpu
@@ -399,11 +400,50 @@ def _index_of(lbl: Int, lst: List[Int]) -> Int:
     return -1
 
 
-def _batched_gemm_dyn[
-    dtype: DType
-](a: Dynamic[dtype, 3], b: Dynamic[dtype, 3]) raises -> Dynamic[dtype, 3]:
-    """Run MAX's `linalg.bmm.batched_matmul` on dynamic 3D tensors (CPU or GPU).
-    """
+def _gemm_tensor[
+    A: TensorLike, B: TensorLike
+](a: A, b: B) raises -> Dynamic[A.dtype, 2] where (
+    A.rank == 2 and B.rank == 2 and B.dtype == A.dtype
+):
+    """Zero-copy 2D GEMM via MAX `linalg.matmul` on CPU or GPU."""
+    var ctx = a.context()
+    var m = a.dim_at(0)
+    var n = b.dim_at(1)
+    var dims = List[Int]()
+    dims.append(m)
+    dims.append(n)
+    var c = Dynamic[A.dtype, 2]._uninitialized(
+        ctx, row_major(_dyn_shape_from[2](dims))
+    )
+    var cv = c.tile()
+
+    comptime if _can_auto_gpu[A.dtype]():
+        if not a.on_host() and not b.on_host():
+            _max_matmul(
+                cv,
+                _mut_view(a),
+                _mut_view_as[A.dtype](b),
+                Optional(rebind_var[DeviceContext[]](ctx)),
+            )
+            ctx.synchronize()
+            return c^
+
+    _max_matmul(
+        cv,
+        _mut_view(a),
+        _mut_view_as[A.dtype](b),
+        Optional(rebind_var[DeviceContext.CPU](ctx)),
+    )
+    ctx.synchronize()
+    return c^
+
+
+def _batched_gemm_tensor[
+    A: TensorLike, B: TensorLike
+](a: A, b: B) raises -> Dynamic[A.dtype, 3] where (
+    A.rank == 3 and B.rank == 3 and B.dtype == A.dtype
+):
+    """Zero-copy 3D batched GEMM via MAX `linalg.bmm.batched_matmul`."""
     var ctx = a.context()
     var batch = a.dim_at(0)
     var m = a.dim_at(1)
@@ -412,17 +452,17 @@ def _batched_gemm_dyn[
     dims.append(batch)
     dims.append(m)
     dims.append(n)
-    var c = Dynamic[dtype, 3]._uninitialized(
+    var c = Dynamic[A.dtype, 3]._uninitialized(
         ctx, row_major(_dyn_shape_from[3](dims))
     )
     var cv = c.tile()
 
-    comptime if _can_auto_gpu[dtype]():
-        if not a.on_host() or not b.on_host():
+    comptime if _can_auto_gpu[A.dtype]():
+        if not a.on_host() and not b.on_host():
             _max_batched_matmul(
                 cv,
                 _mut_view(a),
-                _mut_view_as[dtype](b),
+                _mut_view_as[A.dtype](b),
                 context=Optional(rebind_var[DeviceContext[]](ctx)),
             )
             ctx.synchronize()
@@ -431,11 +471,19 @@ def _batched_gemm_dyn[
     _max_batched_matmul(
         cv,
         _mut_view(a),
-        _mut_view_as[dtype](b),
+        _mut_view_as[A.dtype](b),
         context=Optional(rebind_var[DeviceContext.CPU](ctx)),
     )
     ctx.synchronize()
     return c^
+
+
+def _batched_gemm_dyn[
+    dtype: DType
+](a: Dynamic[dtype, 3], b: Dynamic[dtype, 3]) raises -> Dynamic[dtype, 3]:
+    """Run MAX's `linalg.bmm.batched_matmul` on dynamic 3D tensors (CPU or GPU).
+    """
+    return _batched_gemm_tensor(a, b)
 
 
 def _contract_two_flat[
@@ -754,37 +802,39 @@ def _binary_einsum_impl[
             ")",
         )
 
-    # Zero-copy fast path for direct 2D GEMM ("ij,jk->ik") on CPU or GPU!
-    if (
-        A.rank == 2
-        and B.rank == 2
-        and out_rank == 2
-        and len(out_lbls) == 2
-        and parsed.inputs[0][0] == out_lbls[0]
-        and parsed.inputs[0][1] == parsed.inputs[1][0]
-        and parsed.inputs[1][1] == out_lbls[1]
-        and parsed.inputs[0][0] != parsed.inputs[0][1]
-        and parsed.inputs[1][0] != parsed.inputs[1][1]
-    ):
-        var a_dyn = Dynamic[A.dtype, 2](
-            row_major(_dyn_shape_from[2](a_shape)), a.to_host(), ctx
-        )
-        var b_raw = b.to_host()
-        var b_cast = List[Scalar[A.dtype]](capacity=len(b_raw))
-        for i in range(len(b_raw)):
-            b_cast.append(b_raw[i].cast[A.dtype]())
-        var b_dyn = Dynamic[A.dtype, 2](
-            row_major(_dyn_shape_from[2](b_shape)), b_cast^, ctx
-        )
-        var c_mat = _dense_matmul(a_dyn, b_dyn)
-        var out_dims = List[Int]()
-        out_dims.append(c_mat.dim_at(0))
-        out_dims.append(c_mat.dim_at(1))
-        return Dynamic[A.dtype, out_rank](
-            row_major(_dyn_shape_from[out_rank](out_dims)),
-            c_mat.to_host(),
-            ctx,
-        )
+    # Zero-copy fast path for direct 2D GEMM ("ij,jk->ik") on CPU or GPU.
+    comptime if A.rank == 2 and B.rank == 2 and out_rank == 2:
+        if (
+            len(out_lbls) == 2
+            and parsed.inputs[0][0] == out_lbls[0]
+            and parsed.inputs[0][1] == parsed.inputs[1][0]
+            and parsed.inputs[1][1] == out_lbls[1]
+            and parsed.inputs[0][0] != parsed.inputs[0][1]
+            and parsed.inputs[1][0] != parsed.inputs[1][1]
+            and a_shape[1] == b_shape[0]
+        ):
+            var c_mat = _gemm_tensor(a, b)
+            return rebind_var[Dynamic[A.dtype, out_rank]](c_mat^)
+
+    # Zero-copy fast path for direct 3D batched GEMM ("bij,bjk->bik").
+    comptime if A.rank == 3 and B.rank == 3 and out_rank == 3:
+        if (
+            len(out_lbls) == 3
+            and parsed.inputs[0][0] == parsed.inputs[1][0]
+            and parsed.inputs[0][0] == out_lbls[0]
+            and parsed.inputs[0][1] == out_lbls[1]
+            and parsed.inputs[0][2] == parsed.inputs[1][1]
+            and parsed.inputs[1][2] == out_lbls[2]
+            and parsed.inputs[0][0] != parsed.inputs[0][1]
+            and parsed.inputs[0][0] != parsed.inputs[0][2]
+            and parsed.inputs[0][1] != parsed.inputs[0][2]
+            and parsed.inputs[1][0] != parsed.inputs[1][2]
+            and parsed.inputs[1][1] != parsed.inputs[1][2]
+            and a_shape[0] == b_shape[0]
+            and a_shape[2] == b_shape[1]
+        ):
+            var c_bmm = _batched_gemm_tensor(a, b)
+            return rebind_var[Dynamic[A.dtype, out_rank]](c_bmm^)
 
     var a_h = a.to_host()
     var b_raw = b.to_host()
