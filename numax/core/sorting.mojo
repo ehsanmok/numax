@@ -60,6 +60,7 @@ rank-2 form works row-wise like `torch.topk(a, k, dim=-1)`. Flattening it
 would be numax discarding a capability MAX already has.
 """
 
+from ._repr import write_struct
 from max.gpu.host import DeviceContext
 from std.builtin.sort import sort as _std_sort
 from std.utils.numerics import nan as _nan
@@ -991,7 +992,7 @@ def _run_starts_device[
 
 
 @fieldwise_init
-struct UniqueCountsResult[dtype: DType](Movable):
+struct UniqueCountsResult[dtype: DType](Movable, Writable):
     """What `unique_counts` returns: the distinct values and how often each
     occurs. `numpy.unique_counts`'s named tuple, field for field.
 
@@ -1004,9 +1005,15 @@ struct UniqueCountsResult[dtype: DType](Movable):
     var counts: Dynamic[DType.int64, 1]
     """How many times `values[i]` occurs, at `values`' length."""
 
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
+
 
 @fieldwise_init
-struct UniqueInverseResult[dtype: DType, LayoutType: TensorLayout](Movable):
+struct UniqueInverseResult[dtype: DType, LayoutType: TensorLayout](
+    Movable, Writable
+):
     """What `unique_inverse` returns: the distinct values and, for every
     input element, its position among them. `numpy.unique_inverse`'s named
     tuple, field for field.
@@ -1020,6 +1027,10 @@ struct UniqueInverseResult[dtype: DType, LayoutType: TensorLayout](Movable):
     """The distinct values, ascending, each NaN kept as its own value."""
     var inverse_indices: Tensor[DType.int64, Self.LayoutType]
     """At the input's shape: `values[inverse_indices[i]]` is element `i`."""
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def unique_counts[

@@ -13,6 +13,7 @@ population evaluator delegates execution to `numax.core._drive.elementwise`.
 **Extend.**
 """
 
+from numax.core._repr import write_struct
 from layout import Coord, coord_to_index_list
 from layout.layout import row_major
 from max.gpu.host import DeviceContext
@@ -64,7 +65,7 @@ struct _Rng(Copyable, Movable):
         return _sqrt(-2.0 * _log(u1)) * _cos(2.0 * _pi * u2)
 
 
-struct GlobalOptResult[dtype: DType = DType.float64](Movable):
+struct GlobalOptResult[dtype: DType = DType.float64](Movable, Writable):
     """Result of `differential_evolution`, `dual_annealing`, or `cobyla`."""
 
     var x: Dynamic[Self.dtype, 1]
@@ -89,6 +90,10 @@ struct GlobalOptResult[dtype: DType = DType.float64](Movable):
         self.nfev = nfev
         self.converged = converged
         self.message = message
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 # ------------------------------------------------ Differential Evolution (host)

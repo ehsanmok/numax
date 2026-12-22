@@ -75,6 +75,7 @@ delegation rather than a kernel. Searched at the 26.5 pin across `linalg`,
 outer product.
 """
 
+from numax.core._repr import write_struct
 from std.builtin.sort import sort as _sort
 from std.math import sqrt as _sqrt
 from std.sys.info import simd_width_of
@@ -636,13 +637,17 @@ def corrcoef[
 
 
 @fieldwise_init
-struct CorrelationResult(Copyable):
+struct CorrelationResult(Copyable, Writable):
     """What `pearsonr`, `spearmanr` and `kendalltau` return: the
     correlation `statistic` and the two-sided `pvalue` of the test that it
     is zero, SciPy's result shape."""
 
     var statistic: Float64
     var pvalue: Float64
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def _pearson(xs: List[Float64], ys: List[Float64]) raises -> CorrelationResult:
@@ -1256,7 +1261,7 @@ def _tie_sums(values: List[Float64]) -> Tuple[Float64, Float64, Float64]:
 
 
 @fieldwise_init
-struct LinregressResult(Copyable):
+struct LinregressResult(Copyable, Writable):
     """What `linregress` returns: `scipy.stats.linregress`'s result fields,
     the fitted line, its correlation, the two-sided p-value of a zero
     slope, and the standard errors of slope and intercept."""
@@ -1267,6 +1272,10 @@ struct LinregressResult(Copyable):
     var pvalue: Float64
     var stderr: Float64
     var intercept_stderr: Float64
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def linregress[

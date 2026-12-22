@@ -11,10 +11,11 @@ L^-T` rotated by Givens as constraints enter and leave, so each step is
 with, where `n` is the variable count and small.
 """
 
+from numax.core._repr import write_struct
 from std.math import sqrt as _sqrt
 
 
-struct QPSolution(Movable):
+struct QPSolution(Movable, Writable):
     """The minimizer, the multipliers of every constraint (zero on the
     inactive ones), and whether the constraints were consistent."""
 
@@ -31,6 +32,10 @@ struct QPSolution(Movable):
         self.x = x^
         self.multipliers = multipliers^
         self.feasible = feasible
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def _givens(a: Float64, b: Float64) -> Tuple[Float64, Float64, Float64]:

@@ -27,6 +27,7 @@ not here: it is a trust-region policy rather than a variation on either of
 these, and either of these answers the same systems.
 """
 
+from numax.core._repr import write_struct
 from std.math import sqrt as _sqrt
 
 from max.gpu.host import DeviceContext
@@ -44,7 +45,7 @@ from ..core.numeric import FloatLike
 from ._array.optimize import root as _array_root
 
 
-struct RootResult[dtype: DType, n: Int](Movable):
+struct RootResult[dtype: DType, n: Int](Movable, Writable):
     """What `root` returns: the point, the infinity norm of `F` there, the
     iteration count and whether the tolerance was met. Movable but not
     `Copyable`: `x` owns a `DeviceBuffer`."""
@@ -65,6 +66,10 @@ struct RootResult[dtype: DType, n: Int](Movable):
         self.residual_norm = residual_norm
         self.iterations = iterations
         self.converged = converged
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def _squared_norm(values: List[Float64], n: Int) -> Float64:

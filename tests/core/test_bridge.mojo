@@ -26,11 +26,12 @@ from linalg.matmul import matmul as max_matmul
 from nn.reshape import reshape as nn_reshape
 from std.utils import IndexList
 
-from numax import Dual, Gradient
+from numax import Compensated, Complex, Dual, Gradient, Interval
 from numax.core.tensor import (
     Dynamic,
     Static,
     Tensor,
+    asarray,
     eye,
     to_array,
     to_tensor,
@@ -296,6 +297,74 @@ def test_a_max_kernels_output_view_feeds_a_numax_walk() raises:
     map_strided[step=_double](reshaped, out.tile())
     for i in range(6):
         assert_almost_equal(out[i], Scalar[dtype](2 * i))
+
+
+def test_to_tensor_complex_interval_compensated() raises:
+    var ctx = DeviceContext.cpu()
+
+    var c = Array[Complex[Float64], 4](fill=Complex[Float64](0.0, 0.0))
+    for i in range(4):
+        c[i] = Complex[Float64](Float64(i), Float64(-2 * i))
+    var c_pair = to_tensor[dtype, 2, 2](c, ctx)
+    for i in range(4):
+        assert_almost_equal(c_pair[0][i], Float64(i))
+        assert_almost_equal(c_pair[1][i], Float64(-2 * i))
+
+    var iv = Array[Interval[Float64], 3](fill=Interval[Float64](0.0, 0.0))
+    iv[0] = Interval[Float64](-1.0, 1.0)
+    iv[1] = Interval[Float64](2.0, 3.0)
+    iv[2] = Interval[Float64](4.5, 5.5)
+    var iv_pair = to_tensor[dtype, 3](iv, ctx)
+    assert_almost_equal(iv_pair[0][0], -1.0)
+    assert_almost_equal(iv_pair[1][0], 1.0)
+    assert_almost_equal(iv_pair[0][2], 4.5)
+    assert_almost_equal(iv_pair[1][2], 5.5)
+
+    var dd = Array[Compensated[dtype, 1], 2](
+        fill=Compensated[dtype, 1](0.0, 0.0)
+    )
+    dd[0] = Compensated[dtype, 1](1.0, 1e-17)
+    dd[1] = Compensated[dtype, 1](-2.5, -3e-17)
+    var dd_pair = to_tensor[dtype, 2](dd, ctx)
+    assert_almost_equal(dd_pair[0][0], 1.0)
+    assert_almost_equal(dd_pair[1][0], 1e-17)
+    assert_almost_equal(dd_pair[0][1], -2.5)
+    assert_almost_equal(dd_pair[1][1], -3e-17)
+
+
+def test_asarray_span_array_and_2d_rows() raises:
+    var backing: List[Float64] = [1.5, -2.5, 3.5]
+    var from_span = asarray(Span(backing))
+    assert_equal(from_span.size(), 3)
+    assert_almost_equal(from_span[0], 1.5)
+    assert_almost_equal(from_span[2], 3.5)
+
+    var arr = Array[Float64, 3](fill=0.0)
+    arr[0] = 10.0
+    arr[1] = 20.0
+    arr[2] = 30.0
+    var from_arr = asarray(arr)
+    assert_equal(from_arr.size(), 3)
+    assert_almost_equal(from_arr[1], 20.0)
+
+    var rows = List[List[Float64]]()
+    rows.append([1.0, 2.0, 3.0])
+    rows.append([4.0, 5.0, 6.0])
+    var mat = asarray(rows)
+    assert_equal(mat.dim_at(0), 2)
+    assert_equal(mat.dim_at(1), 3)
+    assert_almost_equal(mat[0], 1.0)
+    assert_almost_equal(mat[5], 6.0)
+
+    var ragged = List[List[Float64]]()
+    ragged.append([1.0, 2.0])
+    ragged.append([3.0])
+    var raised = False
+    try:
+        _ = asarray(ragged)
+    except:
+        raised = True
+    assert_true(raised)
 
 
 def main() raises:

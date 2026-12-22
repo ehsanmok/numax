@@ -49,6 +49,7 @@ two-sided spectra wait on a caller. `csd`, `coherence` and `istft` are
 here now.
 """
 
+from numax.core._repr import write_struct
 from layout import Coord, coord_to_index_list
 from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
@@ -217,7 +218,7 @@ def _times[
     return Static[dtype, frames](values^, ctx)
 
 
-struct Periodogram[dtype: DType, keep: Int](Movable):
+struct Periodogram[dtype: DType, keep: Int](Movable, Writable):
     """What `periodogram` and `welch` return: the one-sided frequency grid
     and the power spectral density on it, `scipy.signal.welch`'s `(f,
     Pxx)` as a struct rather than a tuple -- a `Tuple` of two `Tensor`s
@@ -234,8 +235,12 @@ struct Periodogram[dtype: DType, keep: Int](Movable):
         self.frequencies = frequencies^
         self.power = power^
 
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
-struct Spectrogram[dtype: DType, keep: Int, frames: Int](Movable):
+
+struct Spectrogram[dtype: DType, keep: Int, frames: Int](Movable, Writable):
     """What `spectrogram` returns: `scipy.signal.spectrogram`'s `(f, t,
     Sxx)`, with `power` in SciPy's `(frequencies, times)` orientation."""
 
@@ -253,8 +258,12 @@ struct Spectrogram[dtype: DType, keep: Int, frames: Int](Movable):
         self.times = times^
         self.power = power^
 
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
-struct STFT[dtype: DType, keep: Int, frames: Int](Movable):
+
+struct STFT[dtype: DType, keep: Int, frames: Int](Movable, Writable):
     """What `stft` returns: `scipy.signal.stft`'s `(f, t, Zxx)`, the complex
     `Zxx` as a real/imaginary pair in `(frequencies, times)` orientation,
     since a `dtype`-monomorphic tensor holds no `Complex`."""
@@ -275,6 +284,10 @@ struct STFT[dtype: DType, keep: Int, frames: Int](Movable):
         self.times = times^
         self.real = real^
         self.imag = imag^
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def _averaged_power[
@@ -689,7 +702,7 @@ def stft[
     )
 
 
-struct CrossSpectrum[dtype: DType, keep: Int](Movable):
+struct CrossSpectrum[dtype: DType, keep: Int](Movable, Writable):
     """What `csd` returns: `scipy.signal.csd`'s `(f, Pxy)`, with the
     complex `Pxy` as a real/imaginary pair because a `dtype`-monomorphic
     tensor holds no `Complex` -- the same split `STFT` makes.
@@ -712,6 +725,10 @@ struct CrossSpectrum[dtype: DType, keep: Int](Movable):
         self.frequencies = frequencies^
         self.real = real^
         self.imag = imag^
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def csd[

@@ -29,6 +29,7 @@ rather than seven fused ones. Fusing each stage's combination into one
 body is the upgrade; nothing in the signatures changes when it lands.
 """
 
+from numax.core._repr import write_struct
 from layout import Coord
 from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
@@ -180,7 +181,9 @@ def rk4_system[
     return y^
 
 
-struct Step[dtype: DType, n: Int](Movable where dtype.is_floating_point()):
+struct Step[dtype: DType, n: Int](
+    Movable, Writable where dtype.is_floating_point()
+):
     """One Dormand-Prince step's result: the 5th-order state and the
     embedded 4th-order one, whose disagreement is the local error
     estimate. A struct rather than a tuple because a `Tuple` of two
@@ -207,6 +210,10 @@ struct Step[dtype: DType, n: Int](Movable where dtype.is_floating_point()):
     ):
         self.y = y^
         self.y_hat = y_hat^
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 struct _Stages[dtype: DType, n: Int](Movable where dtype.is_floating_point()):

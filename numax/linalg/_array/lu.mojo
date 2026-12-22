@@ -11,6 +11,7 @@ The blocked, device-resident `Tensor` tier is `numax.linalg.lu`, whose
 `LU` is this module's `PivotedLU` with its factors in device memory.
 """
 
+from numax.core._repr import write_struct
 from std.collections import Array
 
 from std.math import log as _log_f64
@@ -54,7 +55,9 @@ def lu[T: FloatLike, n: Int](a: Array[T, n * n]) -> Array[T, n * n]:
 
 
 @fieldwise_init
-struct PivotedLU[dtype: DType, n: Int](Movable where dtype.is_floating_point()):
+struct PivotedLU[dtype: DType, n: Int](
+    Movable, Writable where dtype.is_floating_point()
+):
     """**Tier 2.** An `LU` factorization with partial pivoting, and the
     solves that reuse it. `scipy.linalg`'s `lu_factor`/`lu_solve` pair.
 
@@ -157,6 +160,10 @@ struct PivotedLU[dtype: DType, n: Int](Movable where dtype.is_floating_point()):
             Scalar[Self.dtype](sign),
             Scalar[Self.dtype](total),
         )
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def lu_factor[

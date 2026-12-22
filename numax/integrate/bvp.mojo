@@ -40,6 +40,7 @@ taken.
 Nothing: MAX has no ODE solver of any kind. **Extend.**
 """
 
+from numax.core._repr import write_struct
 from numax.core.rowwise import RowCoord
 from layout import Coord, coord_to_index_list
 from layout.layout import row_major
@@ -980,7 +981,7 @@ def _diff[
     return h^
 
 
-struct BVPResult[dtype: DType, gpu: Bool = False](Movable):
+struct BVPResult[dtype: DType, gpu: Bool = False](Movable, Writable):
     """What `solve_bvp` returns, SciPy's `BVPResult`: the final mesh, the
     solution and its derivative there, each interval's relative residual,
     and `sol(xq)` for the spline between the nodes.
@@ -1057,6 +1058,10 @@ struct BVPResult[dtype: DType, gpu: Bool = False](Movable):
             _same_order(xq, row_major(_dyn_shape[1](xq.size())))
         )
         return _spline[gpu=Self.gpu](self.x, self.y, self.yp, q, False)
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def solve_bvp[

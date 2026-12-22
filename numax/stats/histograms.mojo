@@ -26,6 +26,7 @@ bins as NumPy does. `bincount` takes non-negative integers and returns a
 tensor as long as its largest value plus one, or `minlength`.
 """
 
+from numax.core._repr import write_struct
 from std.math import floor as _floor
 
 from max.algorithm.functional import parallelize as _parallelize
@@ -400,7 +401,7 @@ def _count[
     )
 
 
-struct Histogram[dtype: DType, bins: Int](Movable):
+struct Histogram[dtype: DType, bins: Int](Movable, Writable):
     """What `histogram` returns: `numpy.histogram`'s `(hist, bin_edges)`,
     the counts (or densities, or summed weights) and the `bins + 1` edges,
     as a struct since a tuple of tensors does not destructure."""
@@ -415,6 +416,10 @@ struct Histogram[dtype: DType, bins: Int](Movable):
     ):
         self.counts = counts^
         self.edges = edges^
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def _histogram_host_uniform[
@@ -805,7 +810,7 @@ def histogram[
     )
 
 
-struct Histogram2D[dtype: DType, xbins: Int, ybins: Int](Movable):
+struct Histogram2D[dtype: DType, xbins: Int, ybins: Int](Movable, Writable):
     """What `histogram2d` returns: `numpy.histogram2d`'s `(H, xedges,
     yedges)`, `counts[i, j]` the samples with `x` in bin `i` and `y` in
     bin `j`."""
@@ -823,6 +828,10 @@ struct Histogram2D[dtype: DType, xbins: Int, ybins: Int](Movable):
         self.counts = counts^
         self.xedges = xedges^
         self.yedges = yedges^
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def histogram2d[
@@ -943,7 +952,7 @@ def histogram2d[
     )
 
 
-struct HistogramDD[dtype: DType, *bins: Int](Movable):
+struct HistogramDD[dtype: DType, *bins: Int](Movable, Writable):
     """What `histogramdd` returns: `numpy.histogramdd`'s `(H, edges)`, the
     counts at the grid's own shape and one edge list per dimension. The
     edges are host lists rather than tensors because the dimensions'
@@ -959,6 +968,10 @@ struct HistogramDD[dtype: DType, *bins: Int](Movable):
     ):
         self.counts = counts^
         self.edges = edges^
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def histogramdd[

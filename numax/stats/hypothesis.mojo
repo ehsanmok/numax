@@ -46,6 +46,7 @@ the tail reads 0.607 where SciPy reads 0.472 for two samples of eight.
 Nothing: MAX has no statistical tests. **Extend.**
 """
 
+from numax.core._repr import write_struct
 from std.builtin.sort import sort as _sort
 from std.math import (
     asin as _asin,
@@ -87,7 +88,7 @@ from .descriptive import kurtosis as _kurtosis, skew as _skew
 
 
 @fieldwise_init
-struct TestResult(Copyable):
+struct TestResult(Copyable, Writable):
     """What every test here returns: SciPy's `statistic` and `pvalue`, and
     the degrees of freedom `df` where the test has one (`0` where it does
     not)."""
@@ -95,6 +96,10 @@ struct TestResult(Copyable):
     var statistic: Float64
     var pvalue: Float64
     var df: Float64
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def _values[T: TensorLike](xs: T) raises -> List[Float64]:
@@ -2179,7 +2184,9 @@ def binomtest(
     return TestResult(statistic, pvalue, 0.0)
 
 
-struct Chi2ContingencyResult[dtype: DType, rows: Int, cols: Int](Movable):
+struct Chi2ContingencyResult[dtype: DType, rows: Int, cols: Int](
+    Movable, Writable
+):
     """What `chi2_contingency` returns, SciPy's four fields."""
 
     var statistic: Float64
@@ -2210,6 +2217,10 @@ struct Chi2ContingencyResult[dtype: DType, rows: Int, cols: Int](Movable):
         self.pvalue = pvalue
         self.dof = dof
         self.expected_freq = expected_freq^
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def chi2_contingency[
@@ -2521,7 +2532,7 @@ def shapiro[
     return TestResult(w, pval, 0.0)
 
 
-struct AndersonResult(Copyable, Movable):
+struct AndersonResult(Copyable, Movable, Writable):
     """Result of `anderson(x, dist)`: Anderson-Darling test statistic, critical
     values, and corresponding significance levels (in percent)."""
 
@@ -2538,6 +2549,10 @@ struct AndersonResult(Copyable, Movable):
         self.statistic = statistic
         self.critical_values = critical_values^
         self.significance_level = significance_level^
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def _fit_logistic_mle(vals: List[Float64]) -> Tuple[Float64, Float64]:

@@ -52,6 +52,7 @@ from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
 
 from ..core._drive import _check_device, _notice
+from ..core._repr import write_struct
 from ..core.sorting import take
 from ..core.tensorlike import TensorLike
 from ..core.tensor import (
@@ -254,7 +255,7 @@ def _percentile(sorted: List[Float64], q: Float64) -> Float64:
 # ---------------------------------------------------------------- bootstrap
 
 
-struct ConfidenceInterval(Copyable, Movable):
+struct ConfidenceInterval(Copyable, Movable, Writable):
     """A confidence interval, SciPy's `ConfidenceInterval(low, high)`; a
     one-sided interval has an infinite end."""
 
@@ -273,8 +274,12 @@ struct ConfidenceInterval(Copyable, Movable):
         self.low = low
         self.high = high
 
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
-struct BootstrapResult[dtype: DType](Movable):
+
+struct BootstrapResult[dtype: DType](Movable, Writable):
     """What `bootstrap` returns, SciPy's `BootstrapResult`."""
 
     var confidence_interval: ConfidenceInterval
@@ -301,6 +306,10 @@ struct BootstrapResult[dtype: DType](Movable):
         self.confidence_interval = confidence_interval.copy()
         self.bootstrap_distribution = bootstrap_distribution^
         self.standard_error = standard_error
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def _bootstrap[
@@ -510,7 +519,7 @@ def bootstrap[
 # ---------------------------------------------------------- permutation_test
 
 
-struct PermutationTestResult[dtype: DType](Movable):
+struct PermutationTestResult[dtype: DType](Movable, Writable):
     """What `permutation_test` returns, SciPy's `PermutationTestResult`."""
 
     var statistic: Float64
@@ -536,6 +545,10 @@ struct PermutationTestResult[dtype: DType](Movable):
         self.statistic = statistic
         self.pvalue = pvalue
         self.null_distribution = null_distribution^
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def _count_rearrangements(kind: Int, n1: Int, n2: Int, cap: Int) -> Int:

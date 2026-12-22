@@ -62,6 +62,7 @@ transforms, but a prototype-to-bilinear route has no counterpart to
 delegate to. **Extend.**
 """
 
+from numax.core._repr import write_struct
 from std.math import (
     acosh as _acosh,
     asin as _asin,
@@ -98,7 +99,7 @@ comptime _LN10 = 2.302585092994046
 comptime _EPS = 2.220446049250313e-16
 
 
-struct TransferFunction[dtype: DType, order: Int](Movable):
+struct TransferFunction[dtype: DType, order: Int](Movable, Writable):
     """What the design routines return: the numerator `b` and denominator
     `a` of a digital filter of the given `order`, each `order + 1` long,
     SciPy's `(b, a)` as a struct. Feed them to `lfilter`, `filtfilt` or
@@ -115,8 +116,12 @@ struct TransferFunction[dtype: DType, order: Int](Movable):
         self.b = b^
         self.a = a^
 
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
-struct FrequencyResponse[dtype: DType, n: Int](Movable):
+
+struct FrequencyResponse[dtype: DType, n: Int](Movable, Writable):
     """What `freqz` returns: the frequencies `w` in radians per sample and
     the complex response `H(e^{jw})` as a real/imaginary pair, SciPy's
     `(w, h)`."""
@@ -134,6 +139,10 @@ struct FrequencyResponse[dtype: DType, n: Int](Movable):
         self.w = w^
         self.real = real^
         self.imag = imag^
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 # --------------------------------------------------------------------------
@@ -1311,7 +1320,7 @@ comptime OUTPUT_SOS = 2
 SciPy's `output="sos"` -- the form to run a filter above order eight in."""
 
 
-struct ZerosPolesGain(Movable):
+struct ZerosPolesGain(Movable, Writable):
     """A filter as its zeros, poles and gain, SciPy's `(z, p, k)`.
 
     The roots are host lists with real and imaginary parts apart, the split
@@ -1353,6 +1362,10 @@ struct ZerosPolesGain(Movable):
         self.poles_re = poles_re^
         self.poles_im = poles_im^
         self.gain = gain
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 comptime _Designed[dtype: DType, order: Int, output: Int] = (
@@ -2425,7 +2438,7 @@ def bilinear[
     return _to_transfer_function[dtype=A.dtype, order=order]((bd^, ad^), ctx)
 
 
-struct GroupDelay[dtype: DType, n: Int](Movable):
+struct GroupDelay[dtype: DType, n: Int](Movable, Writable):
     """What `group_delay` returns: the frequencies and the group delay in
     samples at each, SciPy's `(w, gd)`."""
 
@@ -2447,6 +2460,10 @@ struct GroupDelay[dtype: DType, n: Int](Movable):
         """
         self.w = w^
         self.gd = gd^
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def group_delay[
@@ -2566,7 +2583,7 @@ def group_delay[
 
 
 @fieldwise_init
-struct FilterOrder(Copyable, Movable):
+struct FilterOrder(Copyable, Movable, Writable):
     """What the order estimators return: the lowest order that meets the
     specification and the critical frequency (or band) to design it at,
     SciPy's `(N, Wn)`. Pass `order` as the design's compile-time `order`
@@ -2578,6 +2595,10 @@ struct FilterOrder(Copyable, Movable):
     """The critical frequency, or the band's lower edge."""
     var wn_high: Float64
     """The band's upper edge; `0` for a lowpass or highpass."""
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def _ellipkm1(p: Float64) -> Float64:

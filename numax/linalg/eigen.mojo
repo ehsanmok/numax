@@ -34,6 +34,7 @@ live in registers, differentiable and GPU-launchable in a way this tier
 cannot be. This tier is for the sizes that one cannot reach.
 """
 
+from numax.core._repr import write_struct
 from layout import Coord, TileTensor, coord_to_index_list
 from layout.layout import TensorLayout, row_major
 from numax.core._drive import _max_matmul
@@ -98,7 +99,7 @@ from ._array.eigen import svdvals as _array_svdvals
 
 
 struct Tridiagonal[dtype: DType, n: Int, gpu: Bool = False](
-    Movable where dtype.is_floating_point() and n >= 1
+    Movable, Writable where dtype.is_floating_point() and n >= 1
 ):
     """The symmetric tridiagonal reduction `A = Q T Q^T`, device-resident.
 
@@ -165,6 +166,10 @@ struct Tridiagonal[dtype: DType, n: Int, gpu: Bool = False](
         return _accumulate_reflectors[gpu=Self.gpu](
             self.reflectors, self.taus, Self.n - 2, self.block
         )
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def _sytrd_run[
@@ -1217,7 +1222,7 @@ def _eigvalsh_run[
 
 
 struct Eigh[dtype: DType, n: Int](
-    Movable where dtype.is_floating_point() and n >= 1
+    Movable, Writable where dtype.is_floating_point() and n >= 1
 ):
     """`eigh`'s result: eigenvalues ascending, eigenvectors as columns.
 
@@ -1250,8 +1255,14 @@ struct Eigh[dtype: DType, n: Int](
         """
         return (self.values^, self.vectors^)
 
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
-struct DynamicEigh[dtype: DType](Movable where dtype.is_floating_point()):
+
+struct DynamicEigh[dtype: DType](
+    Movable, Writable where dtype.is_floating_point()
+):
     """`eigh`'s result at a run-time order: `Eigh` with the order in the
     value rather than the type, as `DynamicLU` is to `LU`."""
 
@@ -1275,6 +1286,10 @@ struct DynamicEigh[dtype: DType](Movable where dtype.is_floating_point()):
     ) -> Tuple[Dynamic[Self.dtype, 1], Dynamic[Self.dtype, 2]]:
         """Unpack into a move-only `(values, vectors)` tuple."""
         return (self.values^, self.vectors^)
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def eigh[
@@ -1824,7 +1839,7 @@ def _zero_column_below[
 
 
 struct Hessenberg[dtype: DType, n: Int, gpu: Bool = False](
-    Movable where dtype.is_floating_point() and n >= 1
+    Movable, Writable where dtype.is_floating_point() and n >= 1
 ):
     """The Hessenberg reduction `A = Q H Q^T`, device-resident: `H` upper
     Hessenberg (zero below the first subdiagonal), `Q` orthogonal and held
@@ -1878,6 +1893,10 @@ struct Hessenberg[dtype: DType, n: Int, gpu: Bool = False](
         return _accumulate_reflectors[gpu=Self.gpu](
             self.reflectors, self.taus, Self.n - 2, self.block
         )
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def hessenberg[
@@ -2477,7 +2496,7 @@ def _hqr[
 
 
 struct Eigenvalues[dtype: DType, n: Int](
-    Movable where dtype.is_floating_point() and n >= 1
+    Movable, Writable where dtype.is_floating_point() and n >= 1
 ):
     """`eigvals`'s result: the spectrum as a real and an imaginary tensor.
 
@@ -2502,9 +2521,13 @@ struct Eigenvalues[dtype: DType, n: Int](
         self.re = re^
         self.im = im^
 
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
+
 
 struct DynamicEigenvalues[dtype: DType](
-    Movable where dtype.is_floating_point()
+    Movable, Writable where dtype.is_floating_point()
 ):
     """`eigvals`'s result at a run-time order: `Eigenvalues` with the
     order in the value rather than the type."""
@@ -2522,6 +2545,10 @@ struct DynamicEigenvalues[dtype: DType](
     ):
         self.re = re^
         self.im = im^
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def eigvals[
@@ -2628,7 +2655,7 @@ def _eigvals_run[
 
 
 struct Schur[dtype: DType, n: Int](
-    Movable where dtype.is_floating_point() and n >= 1
+    Movable, Writable where dtype.is_floating_point() and n >= 1
 ):
     """`schur`'s result: `a = z t z^T` with `t` real quasi-triangular and
     `z` orthogonal. A struct rather than SciPy's `(T, Z)` tuple, for the
@@ -2651,8 +2678,14 @@ struct Schur[dtype: DType, n: Int](
         self.t = t^
         self.z = z^
 
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
-struct DynamicSchur[dtype: DType](Movable where dtype.is_floating_point()):
+
+struct DynamicSchur[dtype: DType](
+    Movable, Writable where dtype.is_floating_point()
+):
     """`schur`'s result at a run-time order: `Schur` with the order in the
     value rather than the type."""
 
@@ -2669,6 +2702,10 @@ struct DynamicSchur[dtype: DType](Movable where dtype.is_floating_point()):
     ):
         self.t = t^
         self.z = z^
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def schur[
@@ -2971,7 +3008,7 @@ def _row_of[
 
 
 struct Bidiagonal[dtype: DType, m: Int, n: Int, gpu: Bool = False](
-    Movable where dtype.is_floating_point() and m >= n and n >= 1
+    Movable, Writable where dtype.is_floating_point() and m >= n and n >= 1
 ):
     """The bidiagonal reduction `A = Q B P^T` of an `m x n` matrix with
     `m >= n`, device-resident. LAPACK's `gebrd` output.
@@ -3069,6 +3106,10 @@ struct Bidiagonal[dtype: DType, m: Int, n: Int, gpu: Bool = False](
         return _orgbr_p_run[gpu=Self.gpu](
             self.right, self.taus_right, Self.n, self.block
         ).as_static[Self.n, Self.n]()
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def _orgbr_q_run[
@@ -3921,7 +3962,7 @@ def _svdvals_run[
 
 
 struct SVD[dtype: DType, m: Int, n: Int](
-    Movable where dtype.is_floating_point() and m >= n and n >= 1
+    Movable, Writable where dtype.is_floating_point() and m >= n and n >= 1
 ):
     """`svd`'s result: `A = U diag(s) V^T`, singular values descending.
 
@@ -3962,8 +4003,14 @@ struct SVD[dtype: DType, m: Int, n: Int](
         """
         return (self.u^, self.s^, self.v^)
 
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
-struct DynamicSVD[dtype: DType](Movable where dtype.is_floating_point()):
+
+struct DynamicSVD[dtype: DType](
+    Movable, Writable where dtype.is_floating_point()
+):
     """`svd`'s result at run-time extents: `SVD` with `m` and `n` in the
     values rather than the type, as `DynamicLU` is to `LU`."""
 
@@ -3993,6 +4040,10 @@ struct DynamicSVD[dtype: DType](Movable where dtype.is_floating_point()):
     ]:
         """Unpack into a move-only `(u, s, v)` tuple."""
         return (self.u^, self.s^, self.v^)
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def svd[

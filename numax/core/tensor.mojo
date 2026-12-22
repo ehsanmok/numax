@@ -190,8 +190,11 @@ from nn.pad_gpu import (
 from std.math import sqrt as _sqrt
 from std.utils import IndexList
 
+from .compensated import Compensated
+from .complex import Complex
 from .dual import Dual
 from .gradient import Gradient
+from .interval import Interval
 from .numeric import FloatLike, _SIMD_FLOATLIKE_READY
 from .rowwise import RowCoord, reduce_all
 from .tensorlike import (
@@ -3061,6 +3064,110 @@ def asarray[
     var n = len(values)
     var result = Dynamic[dtype, 1](row_major(_dyn_shape[1](n)), _context(ctx))
     result.copy_from_host(values)
+    return result^
+
+
+def asarray[
+    dtype: DType
+](
+    values: Span[Scalar[dtype], _],
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
+) raises -> Dynamic[dtype, 1]:
+    """A rank-1 `Dynamic` tensor copied from a borrowed `Span` without taking
+    ownership of a `List`.
+
+    Parameters:
+        dtype: The element type.
+
+    Args:
+        values: Borrowed contiguous elements.
+        ctx: The device to allocate on; the host when absent.
+
+    Returns:
+        A new rank-1 `Dynamic` tensor of length `len(values)`.
+
+    Raises:
+        If allocating the buffer or copying fails.
+    """
+    var n = len(values)
+    var buf = List[Scalar[dtype]](capacity=n)
+    for i in range(n):
+        buf.append(values[i])
+    var result = Dynamic[dtype, 1](row_major(_dyn_shape[1](n)), _context(ctx))
+    result.copy_from_host(buf)
+    return result^
+
+
+def asarray[
+    dtype: DType, n: Int
+](
+    values: Array[Scalar[dtype], n],
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
+) raises -> Static[dtype, n]:
+    """A rank-1 `Static` tensor holding the elements of a fixed-size `Array`.
+
+    Parameters:
+        dtype: The element type.
+        n: Compile-time length, inferred from `values`.
+
+    Args:
+        values: Fixed-size stack array of scalars.
+        ctx: The device to allocate on; the host when absent.
+
+    Returns:
+        A new `Static[dtype, n]` tensor.
+
+    Raises:
+        If allocating or filling the buffer fails.
+    """
+    var buf = List[Scalar[dtype]](capacity=n)
+    for i in range(n):
+        buf.append(values[i])
+    return Static[dtype, n](buf^, _context(ctx))
+
+
+def asarray[
+    dtype: DType
+](
+    rows: List[List[Scalar[dtype]]],
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
+) raises -> Dynamic[dtype, 2]:
+    """A rank-2 `Dynamic` tensor built from a rectangular list of rows.
+
+    Parameters:
+        dtype: The element type.
+
+    Args:
+        rows: Non-ragged list of rows, all of equal length.
+        ctx: The device to allocate on; the host when absent.
+
+    Returns:
+        A new rank-2 `Dynamic[dtype, 2]` tensor of shape `(len(rows), cols)`.
+
+    Raises:
+        If `rows` is ragged, or if allocating/copying fails.
+    """
+    var m = len(rows)
+    var n = len(rows[0]) if m > 0 else 0
+    for i in range(1, m):
+        if len(rows[i]) != n:
+            raise Error(
+                "numax.asarray: ragged 2-D input (row ",
+                i,
+                " has length ",
+                len(rows[i]),
+                ", expected ",
+                n,
+                ")",
+            )
+    var flat = List[Scalar[dtype]](capacity=m * n)
+    for i in range(m):
+        for j in range(n):
+            flat.append(rows[i][j])
+    var result = Dynamic[dtype, 2](
+        row_major(_dyn_shape[2](m, n)), _context(ctx)
+    )
+    result.copy_from_host(flat)
     return result^
 
 
@@ -7542,6 +7649,119 @@ def to_tensor[
     return (
         Static[dtype, *dims](values^, context),
         Static[dtype, n_vars * n](partials^, context),
+    )
+
+
+def to_tensor[
+    dtype: DType, *dims: Int
+](
+    a: Array[Complex[Scalar[dtype]], _LayoutOf[*dims].static_product],
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
+) raises -> Tuple[
+    Static[dtype, *dims], Static[dtype, *dims]
+] where dtype.is_floating_point():
+    """`a`'s real and imaginary parts as a `(re, im)` pair of `Static` tensors.
+
+    Directly feeds `ComplexTensor(re^, im^)` or any real-valued MAX kernel.
+
+    Parameters:
+        dtype: The floating-point element type.
+        dims: The result's compile-time extents, whose product is `a`'s length.
+
+    Args:
+        a: Complex array elements, row-major.
+        ctx: The device to allocate on; the host when absent.
+
+    Returns:
+        `(re, im)` as two `Static[dtype, *dims]` tensors.
+
+    Raises:
+        If allocating or filling the device buffers fails.
+    """
+    comptime n = _LayoutOf[*dims].static_product
+    var re = List[Scalar[dtype]](capacity=n)
+    var im = List[Scalar[dtype]](capacity=n)
+    for i in range(n):
+        re.append(a[i].re)
+        im.append(a[i].im)
+    var context = _context(ctx)
+    return (
+        Static[dtype, *dims](re^, context),
+        Static[dtype, *dims](im^, context),
+    )
+
+
+def to_tensor[
+    dtype: DType, *dims: Int
+](
+    a: Array[Interval[Scalar[dtype]], _LayoutOf[*dims].static_product],
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
+) raises -> Tuple[
+    Static[dtype, *dims], Static[dtype, *dims]
+] where dtype.is_floating_point():
+    """`a`'s interval bounds as a `(lo, hi)` pair of `Static` tensors.
+
+    Parameters:
+        dtype: The floating-point element type.
+        dims: The result's compile-time extents, whose product is `a`'s length.
+
+    Args:
+        a: Interval array elements, row-major.
+        ctx: The device to allocate on; the host when absent.
+
+    Returns:
+        `(lo, hi)` as two `Static[dtype, *dims]` tensors.
+
+    Raises:
+        If allocating or filling the device buffers fails.
+    """
+    comptime n = _LayoutOf[*dims].static_product
+    var lo = List[Scalar[dtype]](capacity=n)
+    var hi = List[Scalar[dtype]](capacity=n)
+    for i in range(n):
+        lo.append(a[i].lo)
+        hi.append(a[i].hi)
+    var context = _context(ctx)
+    return (
+        Static[dtype, *dims](lo^, context),
+        Static[dtype, *dims](hi^, context),
+    )
+
+
+def to_tensor[
+    dtype: DType, *dims: Int
+](
+    a: Array[Compensated[dtype, 1], _LayoutOf[*dims].static_product],
+    ctx: DeviceContext.Optional = DeviceContext.NoneValue,
+) raises -> Tuple[
+    Static[dtype, *dims], Static[dtype, *dims]
+] where dtype.is_floating_point():
+    """`a`'s double-double `(value, error)` components as two `Static` tensors.
+
+    Parameters:
+        dtype: The floating-point element type.
+        dims: The result's compile-time extents, whose product is `a`'s length.
+
+    Args:
+        a: Compensated (double-double) array elements, row-major.
+        ctx: The device to allocate on; the host when absent.
+
+    Returns:
+        `(value, error)` as two `Static[dtype, *dims]` tensors.
+
+    Raises:
+        If allocating or filling the device buffers fails.
+    """
+    comptime n = _LayoutOf[*dims].static_product
+    var values = List[Scalar[dtype]](capacity=n)
+    var errors = List[Scalar[dtype]](capacity=n)
+    for i in range(n):
+        values.append(a[i].value)
+        errors.append(a[i].error)
+    var context = _context(ctx)
+    return (
+        Static[dtype, *dims](values^, context),
+        Static[dtype, *dims](errors^, context),
     )
 
 

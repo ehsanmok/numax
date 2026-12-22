@@ -35,6 +35,7 @@ semi-integer variables (`integrality` `2` and `3`) are not taken.
 Nothing: MAX has no optimizer of any kind. **Extend.**
 """
 
+from numax.core._repr import write_struct
 from std.math import ceil as _ceil, floor as _floor, inf as _inf
 
 from max.gpu.host import DeviceContext
@@ -45,7 +46,7 @@ from ..core.tensor import Dynamic
 from .linprog import Bounds, _dot, _host, _lp_host, _to_device
 
 
-struct LinearConstraint(Copyable, Movable):
+struct LinearConstraint(Copyable, Movable, Writable):
     """`lb <= A x <= ub`, row by row, `scipy.optimize.LinearConstraint`.
 
     A row with `lb == ub` is an equality; an infinite side is no bound.
@@ -119,8 +120,12 @@ struct LinearConstraint(Copyable, Movable):
         self.lb = List[Float64](length=self.m, fill=lb)
         self.ub = List[Float64](length=self.m, fill=ub)
 
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
-struct MilpResult[dtype: DType](Movable):
+
+struct MilpResult[dtype: DType](Movable, Writable):
     """What `milp` returns, SciPy's `OptimizeResult` for `milp`."""
 
     var x: Dynamic[Self.dtype, 1]
@@ -169,6 +174,10 @@ struct MilpResult[dtype: DType](Movable):
         self.mip_node_count = mip_node_count
         self.mip_dual_bound = mip_dual_bound
         self.mip_gap = mip_gap
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def _message(status: Int) -> String:

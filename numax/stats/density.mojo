@@ -11,6 +11,7 @@ SciPy uses too. Both run where their inputs live at `gpu=True`.
 Nothing: MAX has neither. **Extend.**
 """
 
+from numax.core._repr import write_struct
 from std.math import exp as _exp, log as _log, sqrt as _sqrt
 
 from layout import Coord, coord_to_index_list
@@ -34,7 +35,7 @@ from .statistics import _target, sum as _tsum
 comptime _SQRT_2PI = 2.5066282746310002
 
 
-struct ECDFResult[dtype: DType](Movable):
+struct ECDFResult[dtype: DType](Movable, Writable):
     """What `ecdf` returns: the distinct sample values and the empirical
     CDF at each, SciPy's `ecdf(...).cdf.quantiles` and `.probabilities`."""
 
@@ -56,6 +57,10 @@ struct ECDFResult[dtype: DType](Movable):
         """
         self.quantiles = quantiles^
         self.probabilities = probabilities^
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def ecdf[

@@ -24,6 +24,7 @@ distance is Euclidean.
 Nothing: MAX has no spatial index. **Extend.**
 """
 
+from numax.core._repr import write_struct
 from std.builtin.sort import sort as _std_sort
 from std.collections import Array
 from std.math import isinf as _isinf, sqrt as _sqrt
@@ -84,7 +85,7 @@ def _target[gpu: Bool]() -> StaticString:
         return "cpu"
 
 
-struct KDQuery[dtype: DType](Movable):
+struct KDQuery[dtype: DType](Movable, Writable):
     """What `KDTree.query` returns: SciPy's `(d, i)`, both `q x k`,
     nearest first."""
 
@@ -107,8 +108,12 @@ struct KDQuery[dtype: DType](Movable):
         self.distances = distances^
         self.indices = indices^
 
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
-struct BallPoints(Movable):
+
+struct BallPoints(Movable, Writable):
     """What `KDTree.query_ball_point` returns: compressed rows, query `j`'s
     neighbors being `indices[offsets[j] : offsets[j + 1]]`, ascending."""
 
@@ -130,6 +135,10 @@ struct BallPoints(Movable):
         """
         self.offsets = offsets^
         self.indices = indices^
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 struct KDTree[dtype: DType, gpu: Bool = False](Movable):

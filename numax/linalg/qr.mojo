@@ -23,6 +23,7 @@ cheaper and better conditioned than the normal equations
 one file.
 """
 
+from numax.core._repr import write_struct
 from layout import Coord, TileTensor, coord_to_index_list
 from layout.layout import TensorLayout, row_major
 from numax.core._drive import _max_matmul
@@ -327,7 +328,7 @@ def _apply_block_reflector[
 
 
 struct QR[dtype: DType, m: Int, n: Int, gpu: Bool = False](
-    Movable where dtype.is_floating_point() and m >= n
+    Movable, Writable where dtype.is_floating_point() and m >= n
 ):
     """A blocked Householder QR of an `m x n` matrix, held on its device.
 
@@ -622,6 +623,10 @@ struct QR[dtype: DType, m: Int, n: Int, gpu: Bool = False](
             upper=True, unit=False, trans=False, gpu=Self.gpu, block=block
         ](upper, head)
 
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
+
 
 def qr_factor[
     T: TensorLike,
@@ -833,7 +838,7 @@ def lstsq[
 
 
 struct RQ[dtype: DType, n: Int](
-    Movable where dtype.is_floating_point() and n >= 1
+    Movable, Writable where dtype.is_floating_point() and n >= 1
 ):
     """`rq`'s result: `A = R Q` with `R` upper triangular and `Q`
     orthogonal.
@@ -865,6 +870,10 @@ struct RQ[dtype: DType, n: Int](
         """
         self.r = r^
         self.q = q^
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def _reverse_rows[
@@ -1018,7 +1027,7 @@ def lstsq[
 
 
 struct DynamicQR[dtype: DType, gpu: Bool = False](
-    Movable where dtype.is_floating_point()
+    Movable, Writable where dtype.is_floating_point()
 ):
     """A blocked Householder QR of an `m x n` matrix whose extents are
     run-time values: `QR`'s storage and operations without `m` and `n` in
@@ -1223,6 +1232,10 @@ struct DynamicQR[dtype: DType, gpu: Bool = False](
         ](fv, hv, self.n, block, ctx)
         ctx.synchronize()
         return head^
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def qr_factor[

@@ -17,6 +17,7 @@ SciPy's does, with its `ddof=1` variance and biased shape statistics.
 Nothing: MAX has no shape statistics. **Extend.**
 """
 
+from numax.core._repr import write_struct
 from std.builtin.sort import sort as _sort
 from std.math import exp as _exp, log as _log, sqrt as _sqrt
 from std.utils.numerics import inf as _inf
@@ -525,7 +526,7 @@ def trim_mean[
 
 
 @fieldwise_init
-struct Description(Copyable):
+struct Description(Copyable, Writable):
     """What `describe` returns: `scipy.stats.describe`'s six fields --
     the count, the extremes, the mean, the `ddof=1` variance, and the
     skewness and Fisher kurtosis."""
@@ -537,6 +538,10 @@ struct Description(Copyable):
     var variance: Float64
     var skewness: Float64
     var kurtosis: Float64
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def describe[

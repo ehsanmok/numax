@@ -51,6 +51,7 @@ these. **Extend** throughout.
 `iirfilter` -- is `design.mojo`'s, one module over.
 """
 
+from numax.core._repr import write_struct
 from std.collections import Array
 from std.math import cos as _cos, sin as _sin, sqrt as _sqrt
 
@@ -558,7 +559,7 @@ def lfilter[
     return out^
 
 
-struct LfilterResult[dtype: DType, n: Int, k: Int](Movable):
+struct LfilterResult[dtype: DType, n: Int, k: Int](Movable, Writable):
     """What `lfilter` returns when given an initial state: the filtered
     signal and the state it ends in, SciPy's `(y, zf)`."""
 
@@ -580,6 +581,10 @@ struct LfilterResult[dtype: DType, n: Int, k: Int](Movable):
         """
         self.y = y^
         self.zf = zf^
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def lfilter[
@@ -2467,7 +2472,7 @@ def lfilter[
     return _array_lfilter[T=T, n=n, nb=nb, na=na](b, a, x)
 
 
-struct DeconvolveResult[dtype: DType](Movable):
+struct DeconvolveResult[dtype: DType](Movable, Writable):
     """Result of `deconvolve(signal, divisor)`: `quotient` and `remainder`
     satisfying `convolve(divisor, quotient) + remainder == signal`."""
 
@@ -2487,6 +2492,10 @@ struct DeconvolveResult[dtype: DType](Movable):
     ) -> Tuple[Dynamic[Self.dtype, 1], Dynamic[Self.dtype, 1]]:
         """Unpack into `(quotient, remainder)`."""
         return (self.quotient^, self.remainder^)
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def deconvolve[

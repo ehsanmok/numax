@@ -21,6 +21,7 @@ Nothing: MAX ships no factorization of a symmetric indefinite matrix.
 **Extend.**
 """
 
+from numax.core._repr import write_struct
 from layout import row_major
 from max.gpu.host import DeviceContext
 
@@ -31,7 +32,9 @@ from .common import _mut_view
 from .panel import _PANEL_THREADS, ldl_unpack_lower, sytf2_lower
 
 
-struct DynamicLDL[dtype: DType](Movable where dtype.is_floating_point()):
+struct DynamicLDL[dtype: DType](
+    Movable, Writable where dtype.is_floating_point()
+):
     """Run-time-order Bunch-Kaufman factorization `a = lu @ d @ lu^T`."""
 
     var lu: Dynamic[Self.dtype, 2]
@@ -48,8 +51,14 @@ struct DynamicLDL[dtype: DType](Movable where dtype.is_floating_point()):
         self.d = d^
         self.perm = perm^
 
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
-struct LDL[dtype: DType, n: Int](Movable where dtype.is_floating_point()):
+
+struct LDL[dtype: DType, n: Int](
+    Movable, Writable where dtype.is_floating_point()
+):
     """What `ldl` returns: SciPy's `(lu, d, perm)`, with `a = lu @ d @
     lu^T` and `lu[perm]` lower triangular."""
 
@@ -76,6 +85,10 @@ struct LDL[dtype: DType, n: Int](Movable where dtype.is_floating_point()):
         self.lu = lu^
         self.d = d^
         self.perm = perm^
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def ldl[

@@ -26,6 +26,7 @@ MAX ships no `solve`, no `inv` and no pseudo-inverse at any size, so
 nothing here delegates.
 """
 
+from numax.core._repr import write_struct
 from layout import Coord
 from layout.layout import TensorLayout, row_major
 
@@ -479,7 +480,7 @@ def null_space[
 
 
 struct Polar[dtype: DType, n: Int](
-    Movable where dtype.is_floating_point() and n >= 1
+    Movable, Writable where dtype.is_floating_point() and n >= 1
 ):
     """`polar`'s result: `A = U P` with `U` orthogonal and `P` symmetric
     positive semidefinite.
@@ -510,6 +511,10 @@ struct Polar[dtype: DType, n: Int](
         """
         self.u = u^
         self.p = p^
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def polar[

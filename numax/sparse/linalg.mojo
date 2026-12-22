@@ -13,6 +13,7 @@ Implements the core `scipy.sparse.linalg` suite in MAX's `TileTensor` /
   sparse LU with partial pivoting) and `spsolve`.
 """
 
+from numax.core._repr import write_struct
 from std.math import abs as _abs
 from std.math import hypot as _hypot
 from std.math import sqrt as _sqrt
@@ -51,7 +52,7 @@ trait LinearOperator:
         ...
 
 
-struct SparseSolveResult[dtype: DType](Movable):
+struct SparseSolveResult[dtype: DType](Movable, Writable):
     """Solution returned by iterative sparse solvers (`cg`, `minres`,
     `bicgstab`, `gmres`, `lsqr`)."""
 
@@ -72,8 +73,12 @@ struct SparseSolveResult[dtype: DType](Movable):
         self.iterations = iterations
         self.residual_norm = residual_norm
 
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
-struct SparseEighResult[dtype: DType](Movable):
+
+struct SparseEighResult[dtype: DType](Movable, Writable):
     """Top/bottom `k` symmetric eigenpairs returned by `eigsh`."""
 
     var eigenvalues: Dynamic[Self.dtype, 1]
@@ -90,8 +95,12 @@ struct SparseEighResult[dtype: DType](Movable):
         self.eigenvectors = eigenvectors^
         self.converged = converged
 
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
-struct SparseEigResult[dtype: DType](Movable):
+
+struct SparseEigResult[dtype: DType](Movable, Writable):
     """Top `k` eigenvalues (real and imaginary parts) returned by `eigs`."""
 
     var real: Dynamic[Self.dtype, 1]
@@ -108,8 +117,12 @@ struct SparseEigResult[dtype: DType](Movable):
         self.imag = imag^
         self.converged = converged
 
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
-struct SparseSVDResult[dtype: DType](Movable):
+
+struct SparseSVDResult[dtype: DType](Movable, Writable):
     """Top `k` singular triplets `(u, s, vt)` returned by `svds`."""
 
     var u: Dynamic[Self.dtype, 2]
@@ -125,6 +138,10 @@ struct SparseSVDResult[dtype: DType](Movable):
         self.u = u^
         self.s = s^
         self.vt = vt^
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 # ===========================================================================
@@ -1003,7 +1020,7 @@ def svds[
 # ===========================================================================
 
 
-struct SparseLU[dtype: DType](Movable):
+struct SparseLU[dtype: DType](Movable, Writable):
     """Sparse LU factorization `P A_perm = L U` with reusable `.solve(b)`.
 
     Applies Reverse Cuthill-McKee (RCM) bandwidth-reducing permutation before
@@ -1092,6 +1109,10 @@ struct SparseLU[dtype: DType](Movable):
         for i in range(n):
             x[self.perm[i]] = Scalar[Self.dtype](y[i])
         return Dynamic[Self.dtype, 1](row_major(_dyn_shape[1](n)), x^, ctx)
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def _rcm_ordering(

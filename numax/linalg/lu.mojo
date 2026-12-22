@@ -29,6 +29,7 @@ Rank deficiency is not detected at any tier. A singular matrix factors to a
 zero pivot; `cond` on the original matrix is the check.
 """
 
+from numax.core._repr import write_struct
 from layout import Coord, TileTensor, coord_to_index_list
 from layout.layout import row_major
 from numax.core._drive import _max_matmul
@@ -72,7 +73,7 @@ from ._array.lu import slogdet as _array_slogdet
 
 
 struct LU[dtype: DType, n: Int, gpu: Bool = False](
-    Movable where dtype.is_floating_point()
+    Movable, Writable where dtype.is_floating_point()
 ):
     """**Tier 2.** A blocked `LU` factorization of a `Tensor`, with partial
     pivoting, and the solves that reuse it.
@@ -448,6 +449,10 @@ struct LU[dtype: DType, n: Int, gpu: Bool = False](
                 sign = -sign
             total += _log(abs(entry))
         return (sign, total)
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def lu_factor[
@@ -843,7 +848,9 @@ def slogdet[
     return _array_slogdet[dtype=dtype, n=n](a)
 
 
-struct PLU[dtype: DType, n: Int](Movable where dtype.is_floating_point()):
+struct PLU[dtype: DType, n: Int](
+    Movable, Writable where dtype.is_floating_point()
+):
     """What `lu` returns: the three factors of `A = P @ L @ U`, SciPy's
     `(p, l, u)`, each an `n x n` tensor on the input's device."""
 
@@ -881,6 +888,10 @@ struct PLU[dtype: DType, n: Int](Movable where dtype.is_floating_point()):
         """Unpack into a move-only `(P, L, U)` tuple (`var p, l, u = lu(a).unpack()`).
         """
         return (self.p^, self.l^, self.u^)
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def lu[
@@ -1004,7 +1015,7 @@ def lu[T: FloatLike, n: Int](a: Array[T, n * n]) -> Array[T, n * n]:
 
 
 struct DynamicLU[dtype: DType, gpu: Bool](
-    Movable where dtype.is_floating_point()
+    Movable, Writable where dtype.is_floating_point()
 ):
     """A pivoted LU of a matrix whose order is a run-time value: `LU`'s
     storage and operations without the order in the type. `lu_factor`
@@ -1205,6 +1216,10 @@ struct DynamicLU[dtype: DType, gpu: Bool](
                 sign = -sign
             total += _log(abs(entry))
         return (sign, total)
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def _lu_factor_runtime[

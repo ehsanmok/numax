@@ -10,13 +10,14 @@ algorithm): `scipy.optimize.linear_sum_assignment`.
 MAX has no bipartite matching or assignment kernel. **Extend.**
 """
 
+from numax.core._repr import write_struct
 from std.math import isfinite as _isfinite
 
 from ..core.tensor import Dynamic, asarray
 from ..core.tensorlike import TensorLike
 
 
-struct AssignmentResult(Movable):
+struct AssignmentResult(Movable, Writable):
     """Optimal assignment returned by `linear_sum_assignment`.
 
     `row_ind` and `col_ind` are length-`min(m, n)` `int64` tensors such that
@@ -43,6 +44,10 @@ struct AssignmentResult(Movable):
         """Unpack `(row_ind, col_ind)` for Mojo 1.3.0 tuple destructuring:
         `rows, cols = linear_sum_assignment(cost).unpack()`."""
         return (self.row_ind^, self.col_ind^)
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def linear_sum_assignment[

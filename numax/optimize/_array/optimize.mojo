@@ -69,6 +69,7 @@ returned number alone, and a caller that ignores the difference will
 eventually be wrong about something quiet.
 """
 
+from numax.core._repr import write_struct
 from std.collections import Array
 
 from ...core.dual import Dual
@@ -107,7 +108,7 @@ quadratic minimum allows."""
 
 
 @fieldwise_init
-struct OptimizeResult[dtype: DType = DType.float64](Copyable):
+struct OptimizeResult[dtype: DType = DType.float64](Copyable, Writable):
     """The outcome of a tier-2 iteration: the answer, plus whether it is
     one.
 
@@ -122,9 +123,15 @@ struct OptimizeResult[dtype: DType = DType.float64](Copyable):
     var iterations: Int
     var converged: Bool
 
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
+
 
 @fieldwise_init
-struct ArrayMinimizeResult[n_vars: Int, dtype: DType = DType.float64](Copyable):
+struct ArrayMinimizeResult[n_vars: Int, dtype: DType = DType.float64](
+    Copyable, Writable
+):
     """`OptimizeResult` for a multi-variable minimization: `x` is the
     argument vector, `grad_norm` the infinity-norm of the gradient at it
     (the quantity the convergence test actually looks at)."""
@@ -134,6 +141,10 @@ struct ArrayMinimizeResult[n_vars: Int, dtype: DType = DType.float64](Copyable):
     var grad_norm: Scalar[Self.dtype]
     var iterations: Int
     var converged: Bool
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def newton_tol[

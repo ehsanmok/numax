@@ -11,6 +11,7 @@ reused LU factorizations.
 MAX has no implicit ODE integrators. **Extend.**
 """
 
+from numax.core._repr import write_struct
 from layout.layout import row_major
 from max.gpu.host import DeviceContext
 from std.math import sqrt as _sqrt
@@ -18,7 +19,7 @@ from std.math import sqrt as _sqrt
 from ..core.tensor import Dynamic, _dyn_shape, _same_order, asarray
 
 
-struct StiffIVPResult(Movable):
+struct StiffIVPResult(Movable, Writable):
     """Solution returned by `solve_ivp_radau` and `solve_ivp_bdf`.
 
     `t` holds the `m` output times (`Dynamic[DType.float64, 1]`), `y` holds the
@@ -57,6 +58,10 @@ struct StiffIVPResult(Movable):
         self.rejected = rejected
         self.success = success
         self.message = message
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 # ------------------------------------------------ dense LU helpers

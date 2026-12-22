@@ -46,6 +46,7 @@ Nothing: MAX has no optimizer of any kind. The dense products delegate to
 `linalg.matmul` through `numax.linalg`. **Extend.**
 """
 
+from numax.core._repr import write_struct
 from std.math import inf as _inf, isnan as _isnan, sqrt as _sqrt
 
 from layout import Coord, coord_to_index_list
@@ -67,7 +68,7 @@ def _target[gpu: Bool]() -> StaticString:
         return "cpu"
 
 
-struct Bounds(Copyable, Movable):
+struct Bounds(Copyable, Movable, Writable):
     """Per-variable bounds `lb <= x <= ub`, `scipy.optimize.Bounds`.
 
     Either side may be infinite (`std.math.inf`). Held on the host: bounds
@@ -130,8 +131,12 @@ struct Bounds(Copyable, Movable):
         """Variable `i`'s upper bound, broadcasting a length-1 list."""
         return self.ub[0] if len(self.ub) == 1 else self.ub[i]
 
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
-struct LinprogResult[dtype: DType](Movable):
+
+struct LinprogResult[dtype: DType](Movable, Writable):
     """What `linprog` returns, SciPy's `OptimizeResult` for `linprog`."""
 
     var x: Dynamic[Self.dtype, 1]
@@ -179,6 +184,10 @@ struct LinprogResult[dtype: DType](Movable):
         self.message = _message(status)
         self.nit = nit
         self.success = status == 0
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def _message(status: Int) -> String:

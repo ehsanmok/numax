@@ -22,6 +22,7 @@ neighbors whose offsets are each in `{-1, 0, 1}` with at most
 Nothing: MAX has no connected-component labeling. **Extend.**
 """
 
+from numax.core._repr import write_struct
 from numax.core.rowwise import RowCoord
 from layout import Coord, coord_to_index_list
 from max.gpu.host import DeviceContext
@@ -46,7 +47,7 @@ def _target[gpu: Bool]() -> StaticString:
         return "cpu"
 
 
-struct Labeled[rank: Int](Movable):
+struct Labeled[rank: Int](Movable, Writable):
     """What `label` returns: SciPy's `(labeled_array, num_features)`."""
 
     var labels: Dynamic[DType.int32, Self.rank]
@@ -65,6 +66,10 @@ struct Labeled[rank: Int](Movable):
         """
         self.labels = labels^
         self.num_features = num_features
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def _renumber_labels[
@@ -284,7 +289,7 @@ def label[
     return _renumber_labels[rank, gpu](lab, dims, count, ctx)
 
 
-struct BoundingBox(Copyable, Movable):
+struct BoundingBox(Copyable, Movable, Writable):
     """Bounding box for one labeled object returned by `find_objects`.
 
     For an object present in `labels`, `present == True` and axis `a` spans the
@@ -302,6 +307,10 @@ struct BoundingBox(Copyable, Movable):
         self.starts = starts^
         self.stops = stops^
         self.present = present
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def sum_labels[

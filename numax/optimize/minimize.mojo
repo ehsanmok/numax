@@ -85,6 +85,7 @@ every iteration is exactly the shape a `Tensor` tier exists to not be. It
 stays in `numax.optimize`'s `Array` tier. General constraints are out of scope.
 """
 
+from numax.core._repr import write_struct
 from max.gpu.host import DeviceContext
 
 from ..core.tensorlike import TensorLike, dim
@@ -108,7 +109,7 @@ from ._array.optimize import bfgs
 from ._array.optimize import minimize as _array_minimize
 
 
-struct MinimizeResult[dtype: DType, n_vars: Int](Movable):
+struct MinimizeResult[dtype: DType, n_vars: Int](Movable, Writable):
     """What a `Tensor`-tier minimization returns.
 
     `x` is the argument vector, `f_x` the objective at it, and `grad_norm`
@@ -145,6 +146,10 @@ struct MinimizeResult[dtype: DType, n_vars: Int](Movable):
         self.grad_norm = grad_norm
         self.iterations = iterations
         self.converged = converged
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def _to_list[

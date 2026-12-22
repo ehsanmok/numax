@@ -32,6 +32,7 @@ does for the unconstrained case. An unbounded `lsq_linear` *is*
 `numax.linalg.lstsq`, and is not duplicated here.
 """
 
+from numax.core._repr import write_struct
 from std.math import sqrt as _sqrt
 
 from max.gpu.host import DeviceContext
@@ -44,7 +45,7 @@ from .common import _as_tensor
 from .minimize import _to_list
 
 
-struct LinearResult[dtype: DType, n: Int](Movable):
+struct LinearResult[dtype: DType, n: Int](Movable, Writable):
     """What `nnls` and `lsq_linear` return: the solution, `||A x - b||_2`
     at it, the iteration count and whether the projected gradient met the
     tolerance. Movable but not `Copyable`: `x` owns a `DeviceBuffer`."""
@@ -65,6 +66,10 @@ struct LinearResult[dtype: DType, n: Int](Movable):
         self.residual_norm = residual_norm
         self.iterations = iterations
         self.converged = converged
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def _quadratic(

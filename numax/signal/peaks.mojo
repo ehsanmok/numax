@@ -16,6 +16,7 @@ walk; `argrelextrema` is one flag per sample and the device compaction.
 MAX has nothing for this; **extend**.
 """
 
+from numax.core._repr import write_struct
 from std.builtin.sort import sort as _sort
 from std.math import exp as _exp, sqrt as _sqrt
 
@@ -401,7 +402,7 @@ def peak_prominences[
     return asarray(out^, ctx)
 
 
-struct PeakWidths[dtype: DType](Movable):
+struct PeakWidths[dtype: DType](Movable, Writable):
     """What `peak_widths` returns, SciPy's four arrays: each peak's width,
     the height it is measured at, and the interpolated positions where the
     width line crosses the signal on either side."""
@@ -434,6 +435,10 @@ struct PeakWidths[dtype: DType](Movable):
         self.width_heights = width_heights^
         self.left_ips = left_ips^
         self.right_ips = right_ips^
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 @always_inline

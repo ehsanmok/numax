@@ -45,6 +45,7 @@ under the integral sign, with no second implementation. See
 `examples/intermediate/quadrature.mojo`.
 """
 
+from numax.core._repr import write_struct
 from std.collections import Array
 
 from ..core.dual import Dual
@@ -77,7 +78,7 @@ comptime _P = Float64
 
 
 @fieldwise_init
-struct QuadResult(Copyable):
+struct QuadResult(Copyable, Writable):
     """The integral, plus how confident to be about it.
 
     `error` is the sum of the accepted panels' own error estimates -- a
@@ -95,6 +96,10 @@ struct QuadResult(Copyable):
     var error: Float64
     var panels: Int
     var converged: Bool
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def quad[
@@ -281,7 +286,7 @@ def quad_vec[
 
 
 @fieldwise_init
-struct ScalarIVPResult(Copyable):
+struct ScalarIVPResult(Copyable, Writable):
     """The outcome of an adaptive ODE integration.
 
     `accepted` and `rejected` are the step counts, and they are the two
@@ -300,6 +305,10 @@ struct ScalarIVPResult(Copyable):
     var accepted: Int
     var rejected: Int
     var converged: Bool
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def solve_ivp[
@@ -482,7 +491,9 @@ def _max_abs_ratio[
     return worst
 
 
-struct IVPResult[dtype: DType, n: Int](Movable where dtype.is_floating_point()):
+struct IVPResult[dtype: DType, n: Int](
+    Movable, Writable where dtype.is_floating_point()
+):
     """The outcome of an adaptive integration over a `Tensor` state: the
     `Tensor` form of `ScalarIVPResult`, with the same fields and the same meaning
     for `accepted`, `rejected` and `converged`."""
@@ -506,6 +517,10 @@ struct IVPResult[dtype: DType, n: Int](Movable where dtype.is_floating_point()):
         self.accepted = accepted
         self.rejected = rejected
         self.converged = converged
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def solve_ivp[
@@ -1275,7 +1290,7 @@ struct DenseOutput[dtype: DType, n: Int, gpu: Bool = False](Movable):
         return out^
 
 
-struct IVPSolution[dtype: DType, n: Int, gpu: Bool = False](Movable):
+struct IVPSolution[dtype: DType, n: Int, gpu: Bool = False](Movable, Writable):
     """What the recording `solve_ivp` returns, SciPy's `OdeResult`.
 
     `y` is `n x m`, SciPy's layout, one column per time in `t`; the event
@@ -1332,6 +1347,10 @@ struct IVPSolution[dtype: DType, n: Int, gpu: Bool = False](Movable):
         self.accepted = accepted
         self.rejected = rejected
         self.sol = sol^
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def _no_event[

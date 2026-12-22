@@ -7,6 +7,7 @@ conventions (`scipy.linalg.eig`, `qz`, `solve_discrete_are`, `eig_banded`,
 `expm_frechet`).
 """
 
+from numax.core._repr import write_struct
 from std.math import abs as _abs
 from std.math import hypot as _hypot
 from std.math import sqrt as _sqrt
@@ -203,7 +204,7 @@ def _from_f64_1d[
 # ===========================================================================
 
 
-struct EigenResult[dtype: DType](Movable):
+struct EigenResult[dtype: DType](Movable, Writable):
     """Eigenvalues and right eigenvectors of a general real square matrix.
 
     `values` is a 1D `DynamicComplex[dtype, 1]` of length `n` and `vectors` is
@@ -227,6 +228,10 @@ struct EigenResult[dtype: DType](Movable):
         deinit self,
     ) -> Tuple[DynamicComplex[Self.dtype, 1], DynamicComplex[Self.dtype, 2]]:
         return (self.values^, self.vectors^)
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def _cdiv(
@@ -483,7 +488,7 @@ def eig[
 # ===========================================================================
 
 
-struct QZResult[dtype: DType](Movable):
+struct QZResult[dtype: DType](Movable, Writable):
     """Generalized real Schur decomposition `(AA, BB, Q, Z)` of pencil `(A, B)`.
 
     Satisfies `A = Q @ AA @ Z^T` and `B = Q @ BB @ Z^T` with orthogonal `Q`,
@@ -516,6 +521,10 @@ struct QZResult[dtype: DType](Movable):
         Dynamic[Self.dtype, 2],
     ]:
         return (self.aa^, self.bb^, self.q^, self.z^)
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def _givens(a: Float64, b: Float64) -> Tuple[Float64, Float64]:

@@ -187,8 +187,18 @@ from std.collections import Array
 from max.gpu import block_idx, global_idx, thread_idx
 from std.memory import stack_allocation
 
-from ._drive import _target, _width
+from ._drive import (
+    _check_device,
+    _flat,
+    _flat_out,
+    _launch,
+    _notice,
+    _target,
+    _width,
+)
+from .dual import Dual
 from .tensor import Static, Tensor
+from .tensorlike import TensorLike, is_row_major
 from .numeric import FloatLike, _SIMD_FLOATLIKE_READY, max_of
 
 
@@ -2692,3 +2702,132 @@ def map[
         map[dtype=_dt, LayoutType=_Lt, step=step, width=width, gpu=False](
             _erased(xs), _erased(ys), p0, p1
         )
+
+
+def map_kernel[
+    f: def[T: FloatLike](T) thin -> T,
+    X: TensorLike,
+    gpu: Bool = False,
+](x: X) raises -> Tensor[X.dtype, X.LayoutType] where (
+    X.dtype.is_floating_point()
+    and is_row_major[X]
+    and (_SIMD_FLOATLIKE_READY or True)
+):
+    """Apply a `FloatLike`-generic kernel `f` directly to any row-major tensor,
+    with zero wrapper boilerplate.
+
+    Because `SIMD[dtype, w]` conforms to `FloatLike`, any Tier-1 kernel
+    `def f[T: FloatLike](x: T) -> T` can be mapped straight over a `Static` or
+    `Dynamic` tensor of any rank on CPU (SIMD-vectorized and multithreaded) or
+    GPU (`gpu=True`).
+
+    Parameters:
+        f: A `FloatLike`-generic kernel `def[T: FloatLike](T) -> T`.
+        X: Any row-major `TensorLike` (`Tensor` or `TensorView`), inferred.
+        gpu: `False` (default) runs on the host; `True` launches on `x`'s GPU.
+
+    Args:
+        x: Input tensor or view.
+
+    Returns:
+        A new `Tensor` with the same dtype, layout, and device as `x`.
+
+    Raises:
+        If `x` is non-contiguous, allocation fails, or the launch fails.
+    """
+    comptime dtype = X.dtype
+    comptime LayoutType = X.LayoutType
+    if not _check_device[X, gpu](x):
+        _notice[gpu]("map_kernel")
+        var n = x.size()
+        var vals = x.to_host()
+        var out_vals = List[Scalar[dtype]](length=n, fill=0)
+        for i in range(n):
+            out_vals[i] = f[Scalar[dtype]](vals[i])
+        return Tensor[dtype, LayoutType](
+            x.tile().layout, out_vals^, x.context()
+        )
+
+    var ctx = x.context()
+    var n = x.size()
+    var out = Tensor[dtype, LayoutType]._uninitialized(ctx, x.tile().layout)
+    var xs = _flat(x)
+    var ys = _flat_out(out)
+
+    @always_inline
+    def body[w: Int, alignment: Int = 1](coord: Coord) {var xs, var ys}:
+        ys.store[w](coord, f[SIMD[dtype, w]](xs.load[w](coord)))
+
+    _launch[gpu=gpu, lanes=_width[dtype, gpu]()](body, n, ctx)
+    return out^
+
+
+def map_deriv[
+    f: def[T: FloatLike](T) thin -> T,
+    X: TensorLike,
+    gpu: Bool = False,
+](x: X) raises -> Tuple[
+    Tensor[X.dtype, X.LayoutType], Tensor[X.dtype, X.LayoutType]
+] where (
+    X.dtype.is_floating_point()
+    and is_row_major[X]
+    and (_SIMD_FLOATLIKE_READY or True)
+):
+    """Evaluate `(f(x), f'(x))` elementwise across any row-major tensor in a
+    single fused CPU or GPU pass using forward-mode `Dual` arithmetic.
+
+    Parameters:
+        f: A `FloatLike`-generic kernel `def[T: FloatLike](T) -> T`.
+        X: Any row-major `TensorLike` (`Tensor` or `TensorView`), inferred.
+        gpu: `False` (default) runs on the host; `True` launches on `x`'s GPU.
+
+    Args:
+        x: Input tensor or view.
+
+    Returns:
+        A `(values, derivs)` pair of `Tensor`s with the same dtype, layout,
+        and device as `x`.
+
+    Raises:
+        If `x` is non-contiguous, allocation fails, or the launch fails.
+    """
+    comptime dtype = X.dtype
+    comptime LayoutType = X.LayoutType
+    if not _check_device[X, gpu](x):
+        _notice[gpu]("map_deriv")
+        var n = x.size()
+        var vals = x.to_host()
+        var out_v = List[Scalar[dtype]](length=n, fill=0)
+        var out_d = List[Scalar[dtype]](length=n, fill=0)
+        for i in range(n):
+            var r = f[Dual[Scalar[dtype]]](
+                Dual[Scalar[dtype]](vals[i], Scalar[dtype](1.0))
+            )
+            out_v[i] = r.value
+            out_d[i] = r.deriv
+        var ctx = x.context()
+        return (
+            Tensor[dtype, LayoutType](x.tile().layout, out_v^, ctx),
+            Tensor[dtype, LayoutType](x.tile().layout, out_d^, ctx),
+        )
+
+    var ctx = x.context()
+    var n = x.size()
+    var out_v = Tensor[dtype, LayoutType]._uninitialized(ctx, x.tile().layout)
+    var out_d = Tensor[dtype, LayoutType]._uninitialized(ctx, x.tile().layout)
+    var xs = _flat(x)
+    var ys_v = _flat_out(out_v)
+    var ys_d = _flat_out(out_d)
+
+    @always_inline
+    def body[
+        w: Int, alignment: Int = 1
+    ](coord: Coord) {var xs, var ys_v, var ys_d}:
+        var r = f[Dual[SIMD[dtype, w]]](
+            Dual[SIMD[dtype, w]](xs.load[w](coord), SIMD[dtype, w](1.0))
+        )
+        ys_v.store[w](coord, r.value)
+        ys_d.store[w](coord, r.deriv)
+
+    _launch[gpu=gpu, lanes=_width[dtype, gpu]()](body, n, ctx)
+    return (out_v^, out_d^)

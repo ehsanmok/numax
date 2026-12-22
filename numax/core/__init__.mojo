@@ -110,8 +110,21 @@ from .tensor import (
     zeros_like,
 )
 from ._drive import fallback_policy, set_fallback
+from .autodiff import (
+    deriv,
+    grad,
+    grad_struct,
+    hessian,
+    hvp,
+    jacobian,
+    second_deriv,
+    value_and_deriv,
+    value_and_grad,
+    value_and_grad_struct,
+)
 from .compensated import Compensated
 from .complex import Complex
+from .functional import map_deriv, map_kernel
 from .complex_tensor import (
     ComplexTensor,
     DynamicComplex,

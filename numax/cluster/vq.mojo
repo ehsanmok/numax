@@ -30,6 +30,7 @@ the fused lane is one pass where the two would be two, and the Lloyd loop
 is numax's. **Extend.**
 """
 
+from numax.core._repr import write_struct
 from numax.core.rowwise import RowCoord
 from layout import Coord, coord_to_index_list
 from layout.layout import row_major
@@ -56,7 +57,7 @@ def _rows[
     return _same_order(a, row_major(_dyn_shape[2](a.dim_at(0), a.dim_at(1))))
 
 
-struct VQResult[dtype: DType](Movable):
+struct VQResult[dtype: DType](Movable, Writable):
     """What `vq` returns: SciPy's `(code, dist)`."""
 
     var code: Dynamic[DType.int64, 1]
@@ -78,8 +79,12 @@ struct VQResult[dtype: DType](Movable):
         self.code = code^
         self.dist = dist^
 
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
-struct KMeansResult[dtype: DType](Movable):
+
+struct KMeansResult[dtype: DType](Movable, Writable):
     """What `kmeans` returns: SciPy's `(codebook, distortion)`."""
 
     var codebook: Dynamic[Self.dtype, 2]
@@ -100,8 +105,12 @@ struct KMeansResult[dtype: DType](Movable):
         self.codebook = codebook^
         self.distortion = distortion
 
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
-struct KMeans2Result[dtype: DType](Movable):
+
+struct KMeans2Result[dtype: DType](Movable, Writable):
     """What `kmeans2` returns: SciPy's `(centroid, label)`."""
 
     var centroid: Dynamic[Self.dtype, 2]
@@ -122,6 +131,10 @@ struct KMeans2Result[dtype: DType](Movable):
         """
         self.centroid = centroid^
         self.label = label^
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def _vq[

@@ -56,6 +56,7 @@ Bounds, robust losses and sparse Jacobians are out of scope, the same
 scope the `Array` tier states.
 """
 
+from numax.core._repr import write_struct
 from std.math import sqrt as _sqrt
 
 from max.gpu.host import DeviceContext
@@ -83,7 +84,7 @@ from ._array.optimize import curve_fit as _array_curve_fit
 from ._array.optimize import least_squares as _array_least_squares
 
 
-struct FitResult[dtype: DType, n_params: Int](Movable):
+struct FitResult[dtype: DType, n_params: Int](Movable, Writable):
     """What a `Tensor`-tier fit returns.
 
     `x` is the parameter vector, `cost` is `sum(r**2) / 2` at it (SciPy's
@@ -114,6 +115,10 @@ struct FitResult[dtype: DType, n_params: Int](Movable):
         self.grad_norm = grad_norm
         self.iterations = iterations
         self.converged = converged
+
+    def write_to(self, mut writer: Some[Writer]):
+        """Format this result using compile-time struct reflection."""
+        write_struct(self, writer)
 
 
 def _damped_step[
