@@ -28,7 +28,6 @@ from layout.layout import row_major
 from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
 
-from ..core.plain import Plain
 from ..core.tensorlike import TensorLike, dim, is_row_major
 from ..core.tensor import Dynamic, Static, _dyn_shape
 from ..core.elementwise import exp
@@ -462,11 +461,11 @@ struct dirichlet:
             a0 += ai
             sum_lg += _std_lgamma(ai)
         var log_b = sum_lg - _std_lgamma(a0)
-        var psi_a0 = Float64(_digamma(Plain[DType.float64](a0)).v)
+        var psi_a0 = _digamma(a0)
         var term = 0.0
         for i in range(k):
             var ai = Float64(ah[i])
-            var psi_ai = Float64(_digamma(Plain[DType.float64](ai)).v)
+            var psi_ai = _digamma(ai)
             term += (ai - 1.0) * psi_ai
         return log_b + (a0 - Float64(k)) * psi_a0 - term
 
@@ -637,9 +636,7 @@ struct wishart:
 
         var mv_psi = 0.0
         for j in range(p):
-            mv_psi += Float64(
-                _digamma(Plain[DType.float64](0.5 * (df - Float64(j)))).v
-            )
+            mv_psi += _digamma(0.5 * (df - Float64(j)))
         var fp = Float64(p)
         return (
             0.5 * (fp + 1.0) * log_det_s

@@ -6,14 +6,14 @@ Halley steps carry to `1 / (dP/dx)`."""
 from std.math import exp as _exp, isinf
 from std.testing import TestSuite, assert_almost_equal, assert_true
 
-from numax import Dual, Plain, gammainc, gammaincinv, lgamma
+from numax import Dual, gammainc, gammaincinv, lgamma
 
-comptime P = Plain[DType.float64, 1]
+comptime P = Float64
 comptime D = Dual[P]
 
 
 def _inv(a: Float64, y: Float64) -> Float64:
-    return gammaincinv(P(a), P(y)).v[0]
+    return gammaincinv(P(a), P(y))[0]
 
 
 def test_matches_scipy() raises:
@@ -40,7 +40,7 @@ def test_round_trip() raises:
     for a in shapes:
         for y in ys:
             var x = _inv(a, y)
-            assert_almost_equal(gammainc(P(a), P(x)).v[0], y, rtol=1e-13)
+            assert_almost_equal(gammainc(P(a), P(x))[0], y, rtol=1e-13)
 
 
 def test_edges() raises:
@@ -52,13 +52,13 @@ def test_derivative_is_the_reciprocal_density() raises:
     var a = 3.0
     var y = 0.35
     var r = gammaincinv(D(P(a), P(0.0)), D(P(y), P(1.0)))
-    var x = r.value.v[0]
-    var density = _exp((a - 1.0) * _log(x) - x - lgamma(P(a)).v[0])
-    assert_almost_equal(r.deriv.v[0], 1.0 / density, rtol=1e-10)
+    var x = r.value[0]
+    var density = _exp((a - 1.0) * _log(x) - x - lgamma(P(a))[0])
+    assert_almost_equal(r.deriv[0], 1.0 / density, rtol=1e-10)
 
 
 def _log(x: Float64) -> Float64:
-    return P(x).ln().v[0]
+    return P(x).ln()[0]
 
 
 def main() raises:

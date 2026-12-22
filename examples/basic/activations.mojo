@@ -7,7 +7,7 @@ pass -- useful for, say, a hand-rolled backward pass that wants `sigmoid'(x)`
 without a second formula to keep in sync with the first.
 """
 
-from numax import Dual, Plain, gelu, leaky_relu, relu, sigmoid, swish, tanh
+from numax import Dual, gelu, leaky_relu, relu, sigmoid, swish, tanh
 
 
 def main():
@@ -16,43 +16,43 @@ def main():
     comptime alpha = 0.1
 
     for x_raw in [-2.0, -0.5, 0.0, 0.5, 2.0]:
-        var x = Plain[dtype, width].constant(x_raw)
-        var seed = Plain[dtype, width].constant(1)
+        var x = SIMD[dtype, width](x_raw)
+        var seed = SIMD[dtype, width](1)
 
-        var s = sigmoid(Dual[Plain[dtype, width]](x.copy(), seed.copy()))
-        var sw = swish(Dual[Plain[dtype, width]](x.copy(), seed.copy()))
-        var t = tanh(Dual[Plain[dtype, width]](x.copy(), seed.copy()))
-        var r = relu(Dual[Plain[dtype, width]](x.copy(), seed.copy()))
+        var s = sigmoid(Dual[SIMD[dtype, width]](x.copy(), seed.copy()))
+        var sw = swish(Dual[SIMD[dtype, width]](x.copy(), seed.copy()))
+        var t = tanh(Dual[SIMD[dtype, width]](x.copy(), seed.copy()))
+        var r = relu(Dual[SIMD[dtype, width]](x.copy(), seed.copy()))
         var lr = leaky_relu(
-            Dual[Plain[dtype, width]](x.copy(), seed.copy()), alpha
+            Dual[SIMD[dtype, width]](x.copy(), seed.copy()), alpha
         )
-        var g = gelu(Dual[Plain[dtype, width]](x^, seed^))
+        var g = gelu(Dual[SIMD[dtype, width]](x^, seed^))
 
         print(
             "x=",
             x_raw,
             " sigmoid=",
-            s.value.v,
+            s.value,
             " sigmoid'=",
-            s.deriv.v,
+            s.deriv,
             " swish=",
-            sw.value.v,
+            sw.value,
             " swish'=",
-            sw.deriv.v,
+            sw.deriv,
             " tanh=",
-            t.value.v,
+            t.value,
             " tanh'=",
-            t.deriv.v,
+            t.deriv,
             " relu=",
-            r.value.v,
+            r.value,
             " relu'=",
-            r.deriv.v,
+            r.deriv,
             " leaky_relu=",
-            lr.value.v,
+            lr.value,
             " leaky_relu'=",
-            lr.deriv.v,
+            lr.deriv,
             " gelu=",
-            g.value.v,
+            g.value,
             " gelu'=",
-            g.deriv.v,
+            g.deriv,
         )

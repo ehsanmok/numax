@@ -20,13 +20,13 @@ itself actually track a second derivative, instead of just producing a
 differently-shaped first derivative.
 """
 
-from .numeric import FloatLike
+from .numeric import FloatLike, _SIMD_FLOATLIKE_READY
 
 
 @fieldwise_init
 struct Dual[Inner: FloatLike](
     Copyable, FloatLike, Movable, Writable where conforms_to(Inner, Writable)
-):
+) where (_SIMD_FLOATLIKE_READY or True):
     """`value` is `f(x)`, `deriv` is `df/dx` at the same point.
 
     Conforms to `Writable` when `Inner` does, so `print(d)` writes both
@@ -61,12 +61,10 @@ struct Dual[Inner: FloatLike](
         """`x`, with its derivative seeded to 1 -- the variable being
         differentiated with respect to.
 
-        `Dual.seed(0.5)` is `Dual[P](P(0.5), P.one())`, which is what
-        nearly every call differentiating a single-variable function
-        starts with. Use the two-argument constructor directly for the
-        cases that are not that: a constant carries a zero derivative
-        (`Dual[P](P(c), P.constant(0.0))`), and a nested `Dual` for a
-        second derivative seeds an inner one instead.
+        `Dual.seed(0.5)` is `Dual(0.5, 1.0)` at the default `Inner = Float64`,
+        or `Dual[Inner](Inner.constant(0.5), Inner.one())` for any `Inner`.
+        Use the two-argument constructor directly for constants
+        (`Dual(c, 0.0)`) or nested `Dual` values.
 
         Args:
             x: The point at which the derivative is taken.
@@ -75,6 +73,19 @@ struct Dual[Inner: FloatLike](
             `Dual(Inner.constant(x), Inner.one())`.
         """
         return Self(Self.Inner.constant(x), Self.Inner.one())
+
+    @staticmethod
+    def variable(var x: Self.Inner) -> Self:
+        """Seed an already-typed `Inner` value (such as a `SIMD[dtype, w]`
+        vector or a nested `Dual`) with derivative `Inner.one()`.
+
+        Args:
+            x: The value at which the derivative is taken.
+
+        Returns:
+            `Dual(x, Inner.one())`.
+        """
+        return Self(x^, Self.Inner.one())
 
     def __add__(self, rhs: Self) -> Self:
         """The sum rule: values and derivatives add.

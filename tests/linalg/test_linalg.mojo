@@ -15,7 +15,7 @@ from std.testing import (
     assert_true,
 )
 
-from numax import Compensated, Dual, FloatLike, Plain
+from numax import Compensated, Dual, FloatLike
 from numax.linalg import NORM_FRO, NORM_INF
 from numax.linalg import (
     asum,
@@ -50,16 +50,16 @@ from numax.linalg import (
 
 comptime dtype = DType.float64
 comptime width = 1
-comptime P = Plain[dtype, width]
+comptime P = SIMD[dtype, width]
 comptime D = Dual[P]
 
 
 def pv(x: Float64) -> P:
-    return P.constant(x)
+    return P(x)
 
 
 def s(x: P) -> Float64:
-    return Float64(x.v)
+    return Float64(x)
 
 
 def spd3() -> Array[P, 9]:
@@ -347,7 +347,7 @@ def test_compensated_cholesky_beats_plain_at_the_same_dtype() raises:
     # without needing a contrived example.
     comptime n = 4
     comptime narrow = DType.float32
-    comptime PN = Plain[narrow]
+    comptime PN = Scalar[narrow]
     comptime CN = Compensated[narrow, 1]
 
     var plain_a = Array[PN, n * n](fill=PN.constant(0.0))
@@ -370,8 +370,8 @@ def test_compensated_cholesky_beats_plain_at_the_same_dtype() raises:
             var plain_sum = 0.0
             var comp_sum = 0.0
             for k in range(j + 1):
-                plain_sum += Float64(plain_l[i * n + k].v) * Float64(
-                    plain_l[j * n + k].v
+                plain_sum += Float64(plain_l[i * n + k]) * Float64(
+                    plain_l[j * n + k]
                 )
                 comp_sum += (
                     Float64(comp_l[i * n + k].value)
@@ -388,7 +388,7 @@ def test_compensated_cholesky_beats_plain_at_the_same_dtype() raises:
 
 def test_simd_lanes_factor_independent_matrices() raises:
     comptime w = 2
-    comptime PW = Plain[dtype, w]
+    comptime PW = SIMD[dtype, w]
     # Lane 0 gets 2*I, lane 1 gets 8*I, so the Cholesky diagonals should be
     # sqrt(2) and sqrt(8) respectively.
     var a = Array[PW, 4](fill=PW.constant(0.0))
@@ -396,8 +396,8 @@ def test_simd_lanes_factor_independent_matrices() raises:
     a[3] = PW(SIMD[dtype, w](2.0, 8.0))
 
     var lower = cholesky[PW, 2](a)
-    assert_almost_equal(Float64(lower[0].v[0]), 1.4142135623730951, atol=1e-14)
-    assert_almost_equal(Float64(lower[0].v[1]), 2.8284271247461903, atol=1e-14)
+    assert_almost_equal(Float64(lower[0][0]), 1.4142135623730951, atol=1e-14)
+    assert_almost_equal(Float64(lower[0][1]), 2.8284271247461903, atol=1e-14)
 
 
 def test_trace_sums_the_diagonal() raises:
@@ -492,10 +492,10 @@ def test_qr_differentiates_through_at_dual() raises:
     var ad = Array[D, 9](fill=D.constant(0.0))
     for i in range(9):
         ad[i] = D.constant(s(a[i]))
-    ad[0] = D(pv(s(a[0])), P.one())
+    ad[0] = D(pv(s(a[0])), P(1.0))
 
     var factored = qr[D, 3](ad)
-    var derivative = Float64(trace[D, 3](factored[0].copy()).deriv.v)
+    var derivative = Float64(trace[D, 3](factored[0].copy()).deriv)
 
     var h = 1e-6
     var numeric = (trace_r(s(a[0]) + h) - trace_r(s(a[0]) - h)) / (2 * h)
@@ -797,12 +797,12 @@ def test_eigh_is_differentiable_at_dual() raises:
     var entries = [4.0, 2.0, 1.0, 2.0, 5.0, 3.0, 1.0, 3.0, 6.0]
     for i in range(9):
         a[i] = D.constant(entries[i])
-    a[0] = D(pv(4.0), P.one())
+    a[0] = D(pv(4.0), P(1.0))
 
     var values = eigh[D, 3](a)[0].copy()
     var derivative_sum = 0.0
     for i in range(3):
-        derivative_sum += Float64(values[i].deriv.v)
+        derivative_sum += Float64(values[i].deriv)
     assert_almost_equal(derivative_sum, 1.0, atol=1e-9)
 
 
@@ -811,7 +811,7 @@ def test_eigh_derivative_survives_float32() raises:
     # divide by it, and the quotient rule squares that -- below `float32`'s
     # smallest normal, so every derivative through `eigh` at `Dual` came
     # out NaN on any matrix with an exact zero off the diagonal.
-    comptime P32 = Plain[DType.float32, 1]
+    comptime P32 = Float32
     comptime D32 = Dual[P32]
     var a = Array[D32, 4](fill=D32.constant(0.0))
     a[0] = D32(P32.constant(1.0), P32.one())
@@ -819,8 +819,8 @@ def test_eigh_derivative_survives_float32() raises:
     var values = eigh[D32, 2](a)[0].copy()
     # `eigh` returns eigenvalues in no particular order; match by value.
     for i in range(2):
-        var value = Float64(values[i].value.v)
-        var deriv = Float64(values[i].deriv.v)
+        var value = Float64(values[i].value)
+        var deriv = Float64(values[i].deriv)
         if value < 1.5:
             assert_almost_equal(value, 1.0, atol=1e-6)
             assert_almost_equal(deriv, 1.0, atol=1e-6)
@@ -832,7 +832,7 @@ def test_eigh_derivative_survives_float32() raises:
 def test_eigh_float32_derivative_sums_to_the_trace() raises:
     # The tridiagonal shape the quantum-well example builds, at `Dual` over
     # `float32`: the eigenvalue derivatives still sum to `d(trace)/dA[0,0]`.
-    comptime P32 = Plain[DType.float32, 1]
+    comptime P32 = Float32
     comptime D32 = Dual[P32]
     var a = Array[D32, 9](fill=D32.constant(0.0))
     var entries = [4.0, 1.0, 0.0, 1.0, 5.0, 1.0, 0.0, 1.0, 6.0]
@@ -843,29 +843,29 @@ def test_eigh_float32_derivative_sums_to_the_trace() raises:
     var values = eigh[D32, 3](a)[0].copy()
     var derivative_sum = 0.0
     for i in range(3):
-        derivative_sum += Float64(values[i].deriv.v)
+        derivative_sum += Float64(values[i].deriv)
     assert_almost_equal(derivative_sum, 1.0, atol=1e-5)
 
 
 def _fit_matrix() -> Array[P, 8]:
     """A 4x2 design matrix for `y = c0 + c1*t` at `t = 0, 1, 2, 3`."""
-    var a = Array[P, 8](fill=P.constant(0.0))
+    var a = Array[P, 8](fill=P(0.0))
     for i in range(4):
-        a[i * 2] = P.constant(1.0)
-        a[i * 2 + 1] = P.constant(Float64(i))
+        a[i * 2] = P(1.0)
+        a[i * 2 + 1] = P(Float64(i))
     return a^
 
 
 def test_lstsq_recovers_an_exactly_fitting_line() raises:
     # Points on y = 2 + 3t exactly, so the least-squares fit is the line.
     var a = _fit_matrix()
-    var b = Array[P, 4](fill=P.constant(0.0))
+    var b = Array[P, 4](fill=P(0.0))
     for i in range(4):
-        b[i] = P.constant(2.0 + 3.0 * Float64(i))
+        b[i] = P(2.0 + 3.0 * Float64(i))
 
     var x = lstsq[P, 4, 2](a, b)
-    assert_almost_equal(Float64(x[0].v), 2.0, atol=1e-10)
-    assert_almost_equal(Float64(x[1].v), 3.0, atol=1e-10)
+    assert_almost_equal(Float64(x[0]), 2.0, atol=1e-10)
+    assert_almost_equal(Float64(x[1]), 3.0, atol=1e-10)
 
 
 def test_lstsq_residual_is_orthogonal_to_the_columns() raises:
@@ -873,39 +873,37 @@ def test_lstsq_residual_is_orthogonal_to_the_columns() raises:
     # is zero, whether or not the fit is exact. These points are not
     # collinear, so the fit is a genuine compromise.
     var a = _fit_matrix()
-    var b = Array[P, 4](fill=P.constant(0.0))
+    var b = Array[P, 4](fill=P(0.0))
     var noisy = [1.0, 4.0, 5.0, 11.0]
     for i in range(4):
-        b[i] = P.constant(noisy[i])
+        b[i] = P(noisy[i])
 
     var x = lstsq[P, 4, 2](a, b)
     for j in range(2):
         var projection = 0.0
         for i in range(4):
-            var predicted = Float64(a[i * 2].v) * Float64(x[0].v) + Float64(
-                a[i * 2 + 1].v
-            ) * Float64(x[1].v)
-            projection += Float64(a[i * 2 + j].v) * (
-                predicted - Float64(b[i].v)
-            )
+            var predicted = Float64(a[i * 2]) * Float64(x[0]) + Float64(
+                a[i * 2 + 1]
+            ) * Float64(x[1])
+            projection += Float64(a[i * 2 + j]) * (predicted - Float64(b[i]))
         assert_almost_equal(projection, 0.0, atol=1e-10)
 
 
 def test_lstsq_at_a_square_system_is_the_solve() raises:
-    var a = Array[P, 4](fill=P.constant(0.0))
-    a[0] = P.constant(4.0)
-    a[1] = P.constant(1.0)
-    a[2] = P.constant(1.0)
-    a[3] = P.constant(3.0)
-    var b = Array[P, 2](fill=P.constant(0.0))
-    b[0] = P.constant(9.0)
-    b[1] = P.constant(11.0)
+    var a = Array[P, 4](fill=P(0.0))
+    a[0] = P(4.0)
+    a[1] = P(1.0)
+    a[2] = P(1.0)
+    a[3] = P(3.0)
+    var b = Array[P, 2](fill=P(0.0))
+    b[0] = P(9.0)
+    b[1] = P(11.0)
 
     var by_lstsq = lstsq[P, 2, 2](a, b)
     var by_solve = solve[P, 2](a, b)
     for i in range(2):
         assert_almost_equal(
-            Float64(by_lstsq[i].v), Float64(by_solve[i].v), atol=1e-10
+            Float64(by_lstsq[i]), Float64(by_solve[i]), atol=1e-10
         )
 
 
@@ -921,10 +919,10 @@ def test_lstsq_differentiates_through_the_fit() raises:
     var b = Array[D, 4](fill=D.constant(0.0))
     for i in range(4):
         b[i] = D.constant(Float64(i) + 1.0)
-    b[0] = D(P.constant(1.0), P.one())
+    b[0] = D(P(1.0), P(1.0))
 
     var x = lstsq[D, 4, 2](a, b)
-    assert_almost_equal(Float64(x[0].deriv.v), 0.7, atol=1e-10)
+    assert_almost_equal(Float64(x[0].deriv), 0.7, atol=1e-10)
 
 
 def exchange2() -> Array[P, 4]:

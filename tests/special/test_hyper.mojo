@@ -4,20 +4,20 @@ must reproduce."""
 
 from std.testing import TestSuite, assert_almost_equal
 
-from numax import Dual, Plain
+from numax import Dual
 from numax.special import hyp1f1, hyp2f1, zeta
 
 comptime dtype = DType.float64
-comptime P = Plain[dtype, 1]
+comptime P = SIMD[dtype, 1]
 comptime D = Dual[P]
 
 
 def pv(x: Float64) -> P:
-    return P.constant(x)
+    return P(x)
 
 
 def s(x: P) -> Float64:
-    return Float64(x.v)
+    return Float64(x)
 
 
 def test_riemann_zeta_matches_mpmath_on_both_sides_of_the_pole() raises:
@@ -237,7 +237,7 @@ def test_hypergeometric_functions_differentiate() raises:
         D(pv(1.5), pv(0.0)), D(pv(2.5), pv(0.0)), D(pv(1.2), pv(1.0))
     )
     var m_expected = 1.5 / 2.5 * s(hyp1f1(pv(2.5), pv(3.5), pv(1.2)))
-    assert_almost_equal(Float64(m.deriv.v), m_expected, rtol=1e-12)
+    assert_almost_equal(Float64(m.deriv), m_expected, rtol=1e-12)
     var g = hyp2f1(
         D(pv(0.5), pv(0.0)),
         D(pv(1.5), pv(0.0)),
@@ -247,7 +247,7 @@ def test_hypergeometric_functions_differentiate() raises:
     var g_expected = (
         0.5 * 1.5 / 2.5 * s(hyp2f1(pv(1.5), pv(2.5), pv(3.5), pv(0.3)))
     )
-    assert_almost_equal(Float64(g.deriv.v), g_expected, rtol=1e-12)
+    assert_almost_equal(Float64(g.deriv), g_expected, rtol=1e-12)
 
 
 def main() raises:

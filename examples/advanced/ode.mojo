@@ -24,7 +24,7 @@ Run with: `pixi run example-ode` (needs a GPU; the CPU half runs anywhere).
 from max.gpu.host import DeviceContext
 from std.math import exp as exp_f64
 
-from numax import Dual, FloatLike, Plain, Static
+from numax import Dual, FloatLike, Static
 from numax.integrate import rk4
 from numax.core.functional import map
 
@@ -46,20 +46,18 @@ def cooling[U: FloatLike](t: U, y: U) -> U:
 
 def trajectory_step[w: Int](y0: SIMD[dtype, w]) -> SIMD[dtype, w]:
     """One trajectory, integrated to completion, as a `map` kernel body."""
-    comptime P = Plain[dtype, w]
-    return rk4[f=cooling, num_steps=num_steps](
-        P.constant(0.0), P(y0), P.constant(t_final)
-    ).v
+    comptime P = SIMD[dtype, w]
+    return rk4[f=cooling, num_steps=num_steps](P(0.0), P(y0), P(t_final))
 
 
 def sensitivity_step[w: Int](y0: SIMD[dtype, w]) -> SIMD[dtype, w]:
     """`dy(t_final)/dy0` for the same trajectory, from the same
     integrator -- only the type it's called with changed."""
-    comptime P = Plain[dtype, w]
+    comptime P = SIMD[dtype, w]
     comptime D = Dual[P]
     return rk4[f=cooling, num_steps=num_steps](
-        D.constant(0.0), D(P(y0), P.constant(1.0)), D.constant(t_final)
-    ).deriv.v
+        D.constant(0.0), D(P(y0), P(1.0)), D.constant(t_final)
+    ).deriv
 
 
 def main() raises:

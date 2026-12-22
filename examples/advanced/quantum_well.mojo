@@ -55,7 +55,7 @@ from numax.optimize import newton
 from numax.prelude import *
 
 comptime dtype = f32
-comptime P = Plain[dtype]
+comptime P = Scalar[dtype]
 comptime n = 24  # grid points over [-4, 4]
 comptime dx = 8.0 / (n - 1)
 comptime kinetic = 1.0 / (dx * dx)
@@ -88,21 +88,21 @@ def detuning[T: FloatLike](w: T) -> T:
 
 def energy_step[w: Int](ws: SIMD[dtype, w]) -> SIMD[dtype, w]:
     """`E0(w)` for a lane-vector of frequencies: one eigensolve per lane."""
-    return ground_energy(Plain[dtype, w](ws)).v
+    return ground_energy(SIMD[dtype, w](ws))
 
 
 def sensitivity_step[w: Int](ws: SIMD[dtype, w]) -> SIMD[dtype, w]:
     """`dE0/dw` for the same frequencies -- the same eigensolve at `Dual`,
     with the derivative seeded to `1`."""
-    comptime Pw = Plain[dtype, w]
-    return ground_energy(Dual[Pw](Pw(ws), Pw.constant(1.0))).deriv.v
+    comptime Pw = SIMD[dtype, w]
+    return ground_energy(Dual[Pw](Pw(ws), Pw.constant(1.0))).deriv
 
 
 def inversion_step[w: Int](guesses: SIMD[dtype, w]) -> SIMD[dtype, w]:
     """The frequency that puts `E0` at `1`, by Newton from each lane's own
     starting guess: every iteration is a `Dual` eigensolve, inside the
     thread."""
-    return newton[f=detuning](Plain[dtype, w](guesses)).v
+    return newton[f=detuning](SIMD[dtype, w](guesses))
 
 
 def widest_gap(a: Sweep, b: Sweep) raises -> Float64:
@@ -120,12 +120,10 @@ def widest_gap(a: Sweep, b: Sweep) raises -> Float64:
 
 def main() raises:
     print("one well, one function")
-    print("  E0(w=1)   =", ground_energy(P.constant(1.0)), " continuum 0.5")
+    print("  E0(w=1)   =", ground_energy(P(1.0)), " continuum 0.5")
     var slope = ground_energy(Dual[P].seed(1.0)).deriv.copy()
     print("  dE0/dw    =", slope, " continuum 0.5")
-    print(
-        "  E0 = 1 at =", newton[f=detuning](P.constant(1.0)), " continuum 2.0"
-    )
+    print("  E0 = 1 at =", newton[f=detuning](P(1.0)), " continuum 2.0")
 
     var gpu = DeviceContext()
     var cpu = DeviceContext.cpu()

@@ -19,7 +19,6 @@ from std.testing import (
 
 from max.gpu.host import DeviceContext
 
-from numax.core.plain import Plain
 from numax.core.tensor import Static
 from numax.stats import (
     Generator,
@@ -33,12 +32,12 @@ from numax.stats import (
     weibull_min,
 )
 
-comptime _P = Plain[DType.float64, 1]
+comptime _P = Float64
 comptime f64 = DType.float64
 
 
 def _v(x: _P) -> Float64:
-    return Float64(x.v[0])
+    return Float64(x[0])
 
 
 def _near(got: Float64, want: Float64) raises:

@@ -70,10 +70,8 @@ from numax.core.tensor import (
     zeros_like,
 )
 
-from numax.core.plain import Plain
-
 comptime dtype = DType.float32
-comptime P = Plain[DType.float64, 1]
+comptime P = Float64
 
 
 def test_zeros_has_the_requested_shape_and_content() raises:
@@ -407,9 +405,9 @@ def test_array_factories_fill_what_they_say() raises:
     var o = ones[P, 3]()
     var f = full[P, 3](2.5)
     for i in range(3):
-        assert_almost_equal(z[i].v, 0.0)
-        assert_almost_equal(o[i].v, 1.0)
-        assert_almost_equal(f[i].v, 2.5)
+        assert_almost_equal(z[i], 0.0)
+        assert_almost_equal(o[i], 1.0)
+        assert_almost_equal(f[i], 2.5)
 
 
 def test_array_eye_agrees_with_lifting_the_tensor_one() raises:
@@ -419,7 +417,7 @@ def test_array_eye_agrees_with_lifting_the_tensor_one() raises:
     var direct = eye[P, 3]()
     var lifted = to_array[P](eye[3](DeviceContext.cpu()))
     for i in range(9):
-        assert_almost_equal(direct[i].v, lifted[i].v)
+        assert_almost_equal(direct[i], lifted[i])
 
 
 def test_the_tensor_factories_still_resolve() raises:

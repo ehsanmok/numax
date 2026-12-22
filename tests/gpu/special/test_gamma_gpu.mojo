@@ -10,7 +10,7 @@ from std.testing import TestSuite, assert_almost_equal, assert_false
 
 from max.gpu.host import DeviceContext
 
-from numax import Plain, gamma, lgamma
+from numax import gamma, lgamma
 from numax.core.functional import map
 from numax.core.tensor import Static
 
@@ -19,11 +19,11 @@ comptime n = 32
 
 
 def _lgamma[w: Int](x: SIMD[f32, w]) -> SIMD[f32, w]:
-    return lgamma(Plain[f32, w](x)).v
+    return lgamma(SIMD[f32, w](x))
 
 
 def _gamma[w: Int](x: SIMD[f32, w]) -> SIMD[f32, w]:
-    return gamma(Plain[f32, w](x)).v
+    return gamma(SIMD[f32, w](x))
 
 
 def _values(ctx: DeviceContext.Optional) raises -> Static[f32, n]:

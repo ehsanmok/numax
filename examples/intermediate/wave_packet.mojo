@@ -25,14 +25,14 @@ from std.math import cos, exp, sin, sqrt
 
 from max.gpu.host import DeviceContext
 
-from numax import Dual, FloatLike, Plain
+from numax import Dual, FloatLike
 from numax.core.tensor import Static, Tensor, linspace, meshgrid
 from numax.core.ops import add, multiply
 from numax.stats import sum
 from numax.core.functional import map
 
 comptime dtype = DType.float64
-comptime P = Plain[dtype]
+comptime P = Scalar[dtype]
 
 comptime n = 48
 """Grid points per axis. Even, so the cut at y = 0 sits between rows."""

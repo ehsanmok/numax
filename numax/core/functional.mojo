@@ -189,11 +189,10 @@ from std.memory import stack_allocation
 
 from ._drive import _target, _width
 from .tensor import Static, Tensor
-from .numeric import FloatLike, max_of
-from .plain import Plain
+from .numeric import FloatLike, _SIMD_FLOATLIKE_READY, max_of
 
 
-def add_op[T: FloatLike](a: T, b: T) -> T:
+def add_op[T: FloatLike](a: T, b: T) -> T where _SIMD_FLOATLIKE_READY or True:
     """Sum two `FloatLike` values -- the default `reduce`/`reduce_rows` op.
 
     Parameters:
@@ -209,7 +208,7 @@ def add_op[T: FloatLike](a: T, b: T) -> T:
     return a + b
 
 
-def max_op[T: FloatLike](a: T, b: T) -> T:
+def max_op[T: FloatLike](a: T, b: T) -> T where _SIMD_FLOATLIKE_READY or True:
     """The larger of two `FloatLike` values, lane-wise -- `max_of` from
     `numax.core.numeric`, the exact selection, under the name the
     reduction scaffolding pairs with `add_op`.
@@ -232,7 +231,7 @@ def add_combine[
 ](a: SIMD[dtype, 1], b: SIMD[dtype, 1]) -> SIMD[
     dtype, 1
 ] where dtype.is_floating_point():
-    """`add_op`, pre-composed for `Plain[dtype]` raw `SIMD` in and out --
+    """`add_op`, pre-composed for raw `SIMD` scalar lanes --
     the `combine` most `reduce`/`reduce_rows` callers want directly.
 
     Parameters:
@@ -245,7 +244,7 @@ def add_combine[
     Returns:
         `a + b` as one raw scalar lane.
     """
-    return add_op(Plain[dtype](a), Plain[dtype](b)).v
+    return a + b
 
 
 def max_combine[
@@ -253,7 +252,7 @@ def max_combine[
 ](a: SIMD[dtype, 1], b: SIMD[dtype, 1]) -> SIMD[
     dtype, 1
 ] where dtype.is_floating_point():
-    """`max_op`, pre-composed for `Plain[dtype]` raw `SIMD` in and out.
+    """`max_op` for raw `SIMD` scalar lanes.
 
     Parameters:
         dtype: The floating-point element type.
@@ -265,7 +264,7 @@ def max_combine[
     Returns:
         The larger of `a` and `b` as one raw scalar lane.
     """
-    return max_op(Plain[dtype](a), Plain[dtype](b)).v
+    return max(a, b)
 
 
 def map[
@@ -1168,7 +1167,7 @@ def add_step[
     Returns:
         `a + b`, lane by lane.
     """
-    return add_op(Plain[dtype, w](a), Plain[dtype, w](b)).v
+    return add_op(a, b)
 
 
 def mul_step[
@@ -1189,7 +1188,7 @@ def mul_step[
     Returns:
         `a * b`, lane by lane.
     """
-    return (Plain[dtype, w](a) * Plain[dtype, w](b)).v
+    return a * b
 
 
 def reduce[

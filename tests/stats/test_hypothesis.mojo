@@ -16,7 +16,6 @@ from std.testing import (
 from max.gpu.host import DeviceContext
 
 from numax.core.tensor import Static
-from numax.core.plain import Plain
 from numax.stats import (
     chisquare,
     describe,
@@ -39,7 +38,7 @@ from numax.stats import (
 )
 
 comptime dtype = DType.float64
-comptime P = Plain[DType.float64]
+comptime P = Float64
 
 
 def _cpu() raises -> DeviceContext.CPU:
@@ -233,11 +232,11 @@ def test_chisquare_matches_scipy() raises:
 
 
 def _standard_normal_cdf(x: Float64) -> Float64:
-    return Float64(norm.cdf[P](P(x), P(0.0), P(1.0)).v)
+    return Float64(norm.cdf[P](P(x), P(0.0), P(1.0)))
 
 
 def _shifted_normal_cdf(x: Float64) -> Float64:
-    return Float64(norm.cdf[P](P(x), P(0.5), P(2.0)).v)
+    return Float64(norm.cdf[P](P(x), P(0.5), P(2.0)))
 
 
 def test_ks_1samp_matches_scipy() raises:

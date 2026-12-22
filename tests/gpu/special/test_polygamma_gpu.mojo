@@ -6,7 +6,7 @@ from std.testing import TestSuite, assert_almost_equal, assert_false
 
 from max.gpu.host import DeviceContext
 
-from numax import Plain, polygamma
+from numax import polygamma
 from numax.core.functional import map
 from numax.core.tensor import Static
 
@@ -15,11 +15,11 @@ comptime n = 256
 
 
 def _trigamma[w: Int](x: SIMD[f32, w]) -> SIMD[f32, w]:
-    return polygamma(1, Plain[f32, w](x)).v
+    return polygamma(1, SIMD[f32, w](x))
 
 
 def _tetragamma[w: Int](x: SIMD[f32, w]) -> SIMD[f32, w]:
-    return polygamma(2, Plain[f32, w](x)).v
+    return polygamma(2, SIMD[f32, w](x))
 
 
 def _values(ctx: DeviceContext.Optional) raises -> Static[f32, n]:

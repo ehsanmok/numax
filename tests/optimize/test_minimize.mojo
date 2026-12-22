@@ -28,7 +28,7 @@ from std.testing import (
     assert_true,
 )
 
-from numax import FloatLike, Plain
+from numax import FloatLike
 from numax.optimize import (
     bfgs,
     bisect_tol,
@@ -48,7 +48,7 @@ from numax.optimize import (
     secant,
 )
 
-comptime P = Plain[DType.float64, 1]
+comptime P = Float64
 
 
 def rosenbrock[U: FloatLike](v: Array[U, 2]) -> U:

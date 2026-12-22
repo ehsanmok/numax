@@ -17,7 +17,7 @@ from std.math import sin
 
 
 from max.gpu.host import DeviceContext
-from numax import Compensated, Plain
+from numax import Compensated
 from numax.core.tensor import full
 from numax.stats import (
     argmax,
@@ -66,18 +66,18 @@ def main() raises:
     print("summation would otherwise lose, with the exact same kernel.")
 
     comptime n = 200_000
-    var plain_list = List[Plain[dtype]](capacity=n)
+    var plain_list = List[Scalar[dtype]](capacity=n)
     var comp_list = List[Compensated[dtype, 1]](capacity=n)
     for i in range(n):
         var x = Float64(1.0) + Float64(0.01) * Float64(sin(Float64(i)))
-        plain_list.append(Plain[dtype](Scalar[dtype](x)))
+        plain_list.append(Scalar[dtype](Scalar[dtype](x)))
         comp_list.append(
             Compensated[dtype, 1](Scalar[dtype](x), Scalar[dtype](0))
         )
 
-    var plain_var = variance(plain_list).v
+    var plain_var = variance(plain_list)
     var comp_var = variance(comp_list).value
     print("Plain variance (float32):     ", plain_var)
     print("Compensated variance (~f64):  ", comp_var)
-    print("stddev, Plain:                ", stddev(plain_list).v)
+    print("stddev, Plain:                ", stddev(plain_list))
     print("stddev, Compensated:          ", stddev(comp_list).value)

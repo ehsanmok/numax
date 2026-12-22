@@ -6,7 +6,7 @@ from std.math import exp as exp_f64
 from std.math import sin as sin_f64
 from std.testing import TestSuite, assert_almost_equal, assert_true
 
-from numax import Dual, FloatLike, Plain
+from numax import Dual, FloatLike
 from numax.interpolate import (
     ArrayChebyshev,
     ArrayCubicSpline,
@@ -19,17 +19,17 @@ from numax.interpolate import (
 
 comptime dtype = DType.float64
 comptime width = 1
-comptime P = Plain[dtype, width]
+comptime P = SIMD[dtype, width]
 comptime D = Dual[P]
 comptime PI = 3.141592653589793
 
 
 def pv(x: Float64) -> P:
-    return P.constant(x)
+    return P(x)
 
 
 def s(x: P) -> Float64:
-    return Float64(x.v)
+    return Float64(x)
 
 
 def sine[U: FloatLike](x: U) -> U:
@@ -340,7 +340,7 @@ def test_chebyshev_evaluation_is_differentiable() raises:
 
 def test_simd_lanes_evaluate_independently() raises:
     comptime w = 4
-    comptime PW = Plain[dtype, w]
+    comptime PW = SIMD[dtype, w]
     comptime n = 3
     var c = Array[PW, n](fill=PW.constant(0.0))
     c[0] = PW.constant(1.0)
@@ -351,42 +351,42 @@ def test_simd_lanes_evaluate_independently() raises:
     var expected = SIMD[dtype, w](2.0, 1.0, 6.0, 17.0)
     for lane in range(w):
         assert_almost_equal(
-            Float64(result.v[lane]), Float64(expected[lane]), atol=1e-13
+            Float64(result[lane]), Float64(expected[lane]), atol=1e-13
         )
 
 
 def test_cubic_spline_object_matches_the_two_call_form() raises:
-    var y = Array[P, 5](fill=P.constant(0.0))
+    var y = Array[P, 5](fill=P(0.0))
     for i in range(5):
-        y[i] = P.constant(Float64(i) * Float64(i))
-    var x0 = P.constant(0.0)
-    var h = P.one()
+        y[i] = P(Float64(i) * Float64(i))
+    var x0 = P(0.0)
+    var h = P(1.0)
 
     var spline = ArrayCubicSpline[P, 5](y, x0, h)
     var moments = cubic_spline_moments[P, 5](y, h)
     for k in range(9):
-        var x = P.constant(Float64(k) * 0.5)
+        var x = P(Float64(k) * 0.5)
         assert_almost_equal(
-            spline(x).v,
-            cubic_spline_eval[P, 5](y, moments, x0, h, x).v,
+            spline(x),
+            cubic_spline_eval[P, 5](y, moments, x0, h, x),
         )
 
 
 def test_chebyshev_object_matches_the_two_call_form() raises:
-    var a = P.constant(0.0)
-    var b = P.one()
+    var a = P(0.0)
+    var b = P(1.0)
     var series = ArrayChebyshev[P, 16].fit[sine](a, b)
     var coefficients = chebyshev_fit[P, f=sine, n_terms=16](a, b)
     for k in range(5):
-        var x = P.constant(Float64(k) * 0.25)
+        var x = P(Float64(k) * 0.25)
         assert_almost_equal(
-            series(x).v, chebyshev_eval[P, 16](coefficients, a, b, x).v
+            series(x), chebyshev_eval[P, 16](coefficients, a, b, x)
         )
 
 
 def test_chebyshev_object_approximates_the_function_it_fit() raises:
-    var series = ArrayChebyshev[P, 16].fit[sine](P.constant(0.0), P.one())
-    assert_almost_equal(series(P.constant(0.5)).v, sin_f64(0.5), atol=1e-12)
+    var series = ArrayChebyshev[P, 16].fit[sine](P(0.0), P(1.0))
+    assert_almost_equal(series(P(0.5)), sin_f64(0.5), atol=1e-12)
 
 
 def main() raises:

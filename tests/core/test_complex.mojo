@@ -12,25 +12,25 @@ from std.math import sin as std_sin
 from std.math import sinh as std_sinh
 from std.testing import TestSuite, assert_almost_equal, assert_true
 
-from numax import Complex, Dual, Plain
+from numax import Complex, Dual
 
 comptime dtype = DType.float64
 comptime width = 1
-comptime CT = Complex[Plain[dtype, width]]
+comptime CT = Complex[SIMD[dtype, width]]
 
 
 def c(re: Float64, im: Float64) -> CT:
     return CT(
-        Plain[dtype, width].constant(re),
-        Plain[dtype, width].constant(im),
+        SIMD[dtype, width](re),
+        SIMD[dtype, width](im),
     )
 
 
 def assert_complex_almost_equal(
     got: CT, expected_re: Float64, expected_im: Float64, atol: Float64 = 1e-8
 ) raises:
-    assert_almost_equal(got.re.v, SIMD[dtype, width](expected_re), atol=atol)
-    assert_almost_equal(got.im.v, SIMD[dtype, width](expected_im), atol=atol)
+    assert_almost_equal(got.re, SIMD[dtype, width](expected_re), atol=atol)
+    assert_almost_equal(got.im, SIMD[dtype, width](expected_im), atol=atol)
 
 
 def test_add() raises:
@@ -118,20 +118,20 @@ def test_erfc_plus_erf_is_one() raises:
 def test_atan2_quadrants_via_ln() raises:
     # Each quadrant's `atan2(im, re)`, recovered from `ln`'s imaginary part.
     assert_almost_equal(
-        c(1.0, 1.0).ln().im.v, SIMD[dtype, width](Float64(pi) / 4.0), atol=1e-6
+        c(1.0, 1.0).ln().im, SIMD[dtype, width](Float64(pi) / 4.0), atol=1e-6
     )
     assert_almost_equal(
-        c(-1.0, 1.0).ln().im.v,
+        c(-1.0, 1.0).ln().im,
         SIMD[dtype, width](3.0 * Float64(pi) / 4.0),
         atol=1e-6,
     )
     assert_almost_equal(
-        c(-1.0, -1.0).ln().im.v,
+        c(-1.0, -1.0).ln().im,
         SIMD[dtype, width](-3.0 * Float64(pi) / 4.0),
         atol=1e-6,
     )
     assert_almost_equal(
-        c(1.0, -1.0).ln().im.v,
+        c(1.0, -1.0).ln().im,
         SIMD[dtype, width](-Float64(pi) / 4.0),
         atol=1e-6,
     )
@@ -141,21 +141,21 @@ def test_nests_inside_dual_for_holomorphic_derivatives() raises:
     # Complex[Dual[Plain]] differentiates a complex-valued kernel the same
     # way Dual[Plain] differentiates a real one -- d/dz[z^2] = 2z at
     # z = 3+4i, i.e. 6+8i, with no changes to the kernel (just `z*z`).
-    comptime DCT = Complex[Dual[Plain[dtype, width]]]
-    var re = Dual[Plain[dtype, width]](
-        Plain[dtype, width].constant(3.0),
-        Plain[dtype, width].constant(1.0),
+    comptime DCT = Complex[Dual[SIMD[dtype, width]]]
+    var re = Dual[SIMD[dtype, width]](
+        SIMD[dtype, width](3.0),
+        SIMD[dtype, width](1.0),
     )
-    var im = Dual[Plain[dtype, width]](
-        Plain[dtype, width].constant(4.0),
-        Plain[dtype, width].constant(0.0),
+    var im = Dual[SIMD[dtype, width]](
+        SIMD[dtype, width](4.0),
+        SIMD[dtype, width](0.0),
     )
     var z = DCT(re^, im^)
     var w = z * z
-    assert_almost_equal(w.re.value.v, SIMD[dtype, width](-7.0), atol=1e-8)
-    assert_almost_equal(w.im.value.v, SIMD[dtype, width](24.0), atol=1e-8)
-    assert_almost_equal(w.re.deriv.v, SIMD[dtype, width](6.0), atol=1e-8)
-    assert_almost_equal(w.im.deriv.v, SIMD[dtype, width](8.0), atol=1e-8)
+    assert_almost_equal(w.re.value, SIMD[dtype, width](-7.0), atol=1e-8)
+    assert_almost_equal(w.im.value, SIMD[dtype, width](24.0), atol=1e-8)
+    assert_almost_equal(w.re.deriv, SIMD[dtype, width](6.0), atol=1e-8)
+    assert_almost_equal(w.im.deriv, SIMD[dtype, width](8.0), atol=1e-8)
 
 
 def main() raises:

@@ -7,10 +7,10 @@ through `Dual`."""
 from std.math import exp as _exp
 from std.testing import TestSuite, assert_almost_equal
 
-from numax import Dual, Plain, erfc, wofz
+from numax import Dual, erfc, wofz
 from numax.core.complex import Complex
 
-comptime P = Plain[DType.float64, 1]
+comptime P = Float64
 comptime C = Complex[P]
 comptime D = Dual[P]
 comptime CD = Complex[D]
@@ -18,7 +18,7 @@ comptime CD = Complex[D]
 
 def _w(x: Float64, y: Float64) -> Tuple[Float64, Float64]:
     var w = wofz(C(P(x), P(y)))
-    return (w.re.v[0], w.im.v[0])
+    return (w.re[0], w.im[0])
 
 
 def _close(got: Tuple[Float64, Float64], re: Float64, im: Float64) raises:
@@ -47,7 +47,7 @@ def test_axes() raises:
     var real_axis = _w(1.3, 0.0)
     assert_almost_equal(real_axis[0], _exp(-1.69), rtol=2e-15)
     var up = _w(0.0, 0.8)
-    assert_almost_equal(up[0], _exp(0.64) * erfc(P(0.8)).v[0], rtol=4e-15)
+    assert_almost_equal(up[0], _exp(0.64) * erfc(P(0.8))[0], rtol=4e-15)
     assert_almost_equal(up[1], 0.0, atol=1e-16)
 
 
@@ -59,8 +59,8 @@ def test_reflection() raises:
     var w = _w(x, y)
     var neg = _w(-x, -y)
     var ez = C(P(-(x * x - y * y)), P(-2.0 * x * y)).exp()
-    assert_almost_equal(neg[0], 2.0 * ez.re.v[0] - w[0], rtol=1e-14)
-    assert_almost_equal(neg[1], 2.0 * ez.im.v[0] - w[1], rtol=1e-14)
+    assert_almost_equal(neg[0], 2.0 * ez.re[0] - w[0], rtol=1e-14)
+    assert_almost_equal(neg[1], 2.0 * ez.im[0] - w[1], rtol=1e-14)
 
 
 def test_derivative_through_dual() raises:
@@ -72,8 +72,8 @@ def test_derivative_through_dual() raises:
     var wv = _w(x, y)
     var want_re = -2.0 * (x * wv[0] - y * wv[1])
     var want_im = -2.0 * (x * wv[1] + y * wv[0]) + 1.1283791670955126
-    assert_almost_equal(w.re.deriv.v[0], want_re, rtol=1e-13)
-    assert_almost_equal(w.im.deriv.v[0], want_im, rtol=1e-13)
+    assert_almost_equal(w.re.deriv[0], want_re, rtol=1e-13)
+    assert_almost_equal(w.im.deriv[0], want_im, rtol=1e-13)
 
 
 def main() raises:

@@ -192,8 +192,7 @@ from std.utils import IndexList
 
 from .dual import Dual
 from .gradient import Gradient
-from .numeric import FloatLike
-from .plain import Plain
+from .numeric import FloatLike, _SIMD_FLOATLIKE_READY
 from .rowwise import RowCoord, reduce_all
 from .tensorlike import (
     TensorLike,
@@ -7359,7 +7358,9 @@ def _format_one[dtype: DType](x: Scalar[dtype], precision: Int) -> String:
 
 def to_array[
     T: FloatLike, X: TensorLike
-](a: X) raises -> Array[T, X.LayoutType.static_product]:
+](a: X) raises -> Array[T, X.LayoutType.static_product] where (
+    _SIMD_FLOATLIKE_READY or True
+):
     """`a`'s elements as an `Array` of `T`, row-major.
 
     The lift into the conformer layer: `numax.linalg`'s matrices and
@@ -7406,21 +7407,14 @@ def to_array[
 def to_tensor[
     dtype: DType, *dims: Int
 ](
-    a: Array[Plain[dtype], _LayoutOf[*dims].static_product],
+    a: Array[Scalar[dtype], _LayoutOf[*dims].static_product],
     ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises -> Static[dtype, *dims]:
     """A `Tensor` of the named shape holding `a`'s elements, row-major.
 
-    The way back down from the conformer layer. `FloatLike` can build any
-    conformer from a `Float64` (`T.constant`) but offers no way to read one
-    back out, so lowering is written per conformer rather than generically;
-    the `Dual` and `Gradient` overloads below are the other two. A conformer
-    with no overload here (`Interval`, `Complex`, `Compensated`, `Decimal`)
-    lowers by taking the component the caller means -- `.lo`/`.hi`,
-    `.re`/`.im`, `.hi` -- at `Plain` first.
-
-    The shape is named rather than inferred because an `Array` is flat: an
-    `Array[Plain[dtype], 4]` is as good a 2x2 as it is a rank-1 of four, and
+    The way back down from the `Array` layer to `Tensor`. The shape is named
+    rather than inferred because an `Array` is flat: an
+    `Array[Float64, 4]` is as good a 2x2 as it is a rank-1 of four, and
     only the caller knows which was meant.
 
     Parameters:
@@ -7428,7 +7422,7 @@ def to_tensor[
         dims: The result's compile-time extents, whose product is `a`'s length.
 
     Args:
-        a: The `Plain` values to lower, row-major.
+        a: The scalar values to lower, row-major.
         ctx: The device to allocate on; the host when absent.
 
     Returns:
@@ -7440,14 +7434,14 @@ def to_tensor[
     comptime n = _LayoutOf[*dims].static_product
     var values = List[Scalar[dtype]](capacity=n)
     for i in range(n):
-        values.append(a[i].v)
+        values.append(a[i])
     return Static[dtype, *dims](values^, _context(ctx))
 
 
 def to_tensor[
     dtype: DType, *dims: Int
 ](
-    a: Array[Dual[Plain[dtype]], _LayoutOf[*dims].static_product],
+    a: Array[Dual[Scalar[dtype]], _LayoutOf[*dims].static_product],
     ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises -> Tuple[
     Static[dtype, *dims], Static[dtype, *dims]
@@ -7457,15 +7451,12 @@ def to_tensor[
     A forward-mode pass over the `Array` tier produces both halves at once
     and there is no reason to throw one away, so the pair is the return
     value rather than two calls: factor a seeded matrix with
-    `numax.linalg.cholesky` at `Dual[Plain[dtype]]` and this lowers
+    `numax.linalg.cholesky` at `Dual[Scalar[dtype]]` and this lowers
     the factor and `d(factor)/dt` in the seeded direction together.
 
     One value rather than two `mut` destinations, the shape
     `numax.fft`'s `Spectrum` already uses: `var got = to_tensor[...](a)`
-    and then `got[0]`, `got[1]`. `Static` is not copyable and a tuple
-    element does not move out (`expression does not designate a value with
-    an origin`), so the halves are read through the tuple -- `got[0][i]`,
-    `got[1].to_host()` -- rather than unpacked.
+    and then `got[0]`, `got[1]`.
 
     Parameters:
         dtype: The floating-point element type.
@@ -7485,8 +7476,8 @@ def to_tensor[
     var values = List[Scalar[dtype]](capacity=n)
     var derivs = List[Scalar[dtype]](capacity=n)
     for i in range(n):
-        values.append(a[i].value.v)
-        derivs.append(a[i].deriv.v)
+        values.append(a[i].value)
+        derivs.append(a[i].deriv)
     var context = _context(ctx)
     return (
         Static[dtype, *dims](values^, context),
@@ -7497,7 +7488,7 @@ def to_tensor[
 def to_tensor[
     dtype: DType, n_vars: Int, *dims: Int
 ](
-    a: Array[Gradient[Plain[dtype], n_vars], _LayoutOf[*dims].static_product],
+    a: Array[Gradient[Scalar[dtype], n_vars], _LayoutOf[*dims].static_product],
     ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises -> Tuple[
     Static[dtype, *dims],
@@ -7540,12 +7531,12 @@ def to_tensor[
     comptime n = _LayoutOf[*dims].static_product
     var values = List[Scalar[dtype]](capacity=n)
     for i in range(n):
-        values.append(a[i].value.v)
+        values.append(a[i].value)
 
     var partials = List[Scalar[dtype]](capacity=n_vars * n)
     for j in range(n_vars):
         for i in range(n):
-            partials.append(a[i].grad[j].v)
+            partials.append(a[i].grad[j])
 
     var context = _context(ctx)
     return (

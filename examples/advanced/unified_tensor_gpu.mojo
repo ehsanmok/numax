@@ -43,7 +43,7 @@ so this is a local/manual example rather than a CI one -- the same reason
 
 from max.gpu.host import DeviceContext
 
-from numax import Plain, exp, gaussian, greater
+from numax import exp, gaussian, greater
 from numax.core.tensor import Static, Tensor, linspace, zeros
 from numax.core.functional import map
 from numax.stats import norm
@@ -60,7 +60,7 @@ comptime LayoutType = TensorType.LayoutType
 
 def gaussian_step[w: Int](x: SIMD[dtype, w]) -> SIMD[dtype, w]:
     """`exp(-x*x)` written once against `FloatLike`, called here at `Plain`."""
-    return gaussian(Plain[dtype, w](x)).v
+    return gaussian(SIMD[dtype, w](x))
 
 
 def main() raises:

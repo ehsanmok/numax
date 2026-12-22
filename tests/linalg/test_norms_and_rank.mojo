@@ -9,7 +9,7 @@ approximation.
 
 `matrix_rank` returns `T` rather than `Int`, which is a deliberate
 divergence from NumPy. `test_matrix_rank_counts_per_lane` is why: at
-`Plain[dtype, w]` one call is `w` independent matrices whose ranks need not
+`SIMD[dtype, w]` one call is `w` independent matrices whose ranks need not
 agree, and a single `Int` could not describe them.
 """
 
@@ -24,14 +24,13 @@ from std.testing import (
 
 from max.gpu.host import DeviceContext
 
-from numax import Plain
 from numax.core.tensor import Static
 from numax.linalg import NORM_INF, NORM_NEG_INF, norm, nrm2
 from numax.linalg import eigh, eigvalsh, matrix_rank, svd, svdvals
 
 comptime dtype = DType.float64
-comptime P = Plain[DType.float64, 1]
-comptime P2 = Plain[DType.float64, 2]
+comptime P = Float64
+comptime P2 = SIMD[DType.float64, 2]
 
 
 def _v(ctx: DeviceContext) raises -> Static[dtype, 4]:
@@ -95,10 +94,10 @@ def test_the_matrix_overload_still_resolves() raises:
 def _symmetric() -> Array[P, 9]:
     """Symmetric, with eigenvalues `3 - sqrt(2)`, `5` and `3 + sqrt(2)`,
     which sum to the trace, 11."""
-    var out = Array[P, 9](fill=P.constant(0.0))
+    var out = Array[P, 9](fill=P(0.0))
     var values = [4.0, -1.0, -1.0, -1.0, 4.0, -1.0, -1.0, -1.0, 3.0]
     for i in range(9):
-        out[i] = P.constant(values[i])
+        out[i] = P(values[i])
     return out^
 
 
@@ -108,7 +107,7 @@ def test_eigvalsh_is_eigh_without_the_vectors() raises:
     var b = _symmetric()
     var both = eigh[P, 3](b)
     for i in range(3):
-        assert_almost_equal(only_values[i].v, both[0][i].v, atol=0.0)
+        assert_almost_equal(only_values[i], both[0][i], atol=0.0)
 
 
 def test_svdvals_is_svd_without_the_vectors() raises:
@@ -117,7 +116,7 @@ def test_svdvals_is_svd_without_the_vectors() raises:
     var b = _symmetric()
     var full = svd[P, 3](b)
     for i in range(3):
-        assert_almost_equal(only_values[i].v, full[1][i].v, atol=0.0)
+        assert_almost_equal(only_values[i], full[1][i], atol=0.0)
 
 
 def test_eigenvalues_sum_to_the_trace() raises:
@@ -126,7 +125,7 @@ def test_eigenvalues_sum_to_the_trace() raises:
     var values = eigvalsh[P, 3](a)
     var total = 0.0
     for i in range(3):
-        total += values[i].v
+        total += values[i]
     # trace of the matrix above is 4 + 4 + 3.
     assert_almost_equal(total, 11.0, atol=1e-9)
 
@@ -136,16 +135,16 @@ def test_eigenvalues_sum_to_the_trace() raises:
 
 def test_matrix_rank_of_a_full_rank_matrix() raises:
     var a = _symmetric()
-    assert_almost_equal(matrix_rank[P, 3](a).v, 3.0, atol=0.0)
+    assert_almost_equal(matrix_rank[P, 3](a), 3.0, atol=0.0)
 
 
 def test_matrix_rank_of_a_rank_deficient_matrix() raises:
     """Row 2 is row 0 doubled and row 3 is their sum, so the rank is 1."""
-    var out = Array[P, 9](fill=P.constant(0.0))
+    var out = Array[P, 9](fill=P(0.0))
     var values = [1.0, 2.0, 3.0, 2.0, 4.0, 6.0, 3.0, 6.0, 9.0]
     for i in range(9):
-        out[i] = P.constant(values[i])
-    assert_almost_equal(matrix_rank[P, 3](out).v, 1.0, atol=0.0)
+        out[i] = P(values[i])
+    assert_almost_equal(matrix_rank[P, 3](out), 1.0, atol=0.0)
 
 
 def test_matrix_rank_counts_per_lane() raises:
@@ -159,8 +158,8 @@ def test_matrix_rank_counts_per_lane() raises:
         a[i] = P2(SIMD[DType.float64, 2](full[i], deficient[i]))
 
     var rank = matrix_rank[P2, 3](a)
-    assert_almost_equal(Float64(rank.v[0]), 3.0, atol=0.0)
-    assert_almost_equal(Float64(rank.v[1]), 1.0, atol=0.0)
+    assert_almost_equal(Float64(rank[0]), 3.0, atol=0.0)
+    assert_almost_equal(Float64(rank[1]), 1.0, atol=0.0)
 
 
 def main() raises:

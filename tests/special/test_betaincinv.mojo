@@ -6,14 +6,14 @@ its edges, and its derivative through `Dual`."""
 from std.math import exp as _exp
 from std.testing import TestSuite, assert_almost_equal
 
-from numax import Dual, Plain, betainc, betaincinv, betaln
+from numax import Dual, betainc, betaincinv, betaln
 
-comptime P = Plain[DType.float64, 1]
+comptime P = Float64
 comptime D = Dual[P]
 
 
 def _inv(y: Float64, a: Float64, b: Float64) -> Float64:
-    return betaincinv(P(y), P(a), P(b)).v[0]
+    return betaincinv(P(y), P(a), P(b))[0]
 
 
 def test_matches_scipy() raises:
@@ -59,7 +59,7 @@ def test_round_trip() raises:
                 if x > 1.0 - 1e-4:
                     continue
                 assert_almost_equal(
-                    betainc(P(x), P(a), P(b)).v[0], y, atol=1e-15, rtol=1e-12
+                    betainc(P(x), P(a), P(b))[0], y, atol=1e-15, rtol=1e-12
                 )
 
 
@@ -72,13 +72,13 @@ def test_derivative_is_the_reciprocal_density() raises:
     var a = 2.5
     var b = 4.0
     var r = betaincinv(D(P(0.3), P(1.0)), D(P(a), P(0.0)), D(P(b), P(0.0)))
-    var x = r.value.v[0]
+    var x = r.value[0]
     var log_density = (
-        (a - 1.0) * P(x).ln().v[0]
-        + (b - 1.0) * P(1.0 - x).ln().v[0]
-        - betaln(P(a), P(b)).v[0]
+        (a - 1.0) * P(x).ln()[0]
+        + (b - 1.0) * P(1.0 - x).ln()[0]
+        - betaln(P(a), P(b))[0]
     )
-    assert_almost_equal(r.deriv.v[0], 1.0 / _exp(log_density), rtol=1e-10)
+    assert_almost_equal(r.deriv[0], 1.0 / _exp(log_density), rtol=1e-10)
 
 
 def main() raises:

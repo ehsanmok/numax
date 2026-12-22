@@ -4,14 +4,14 @@
 walks that drive a kernel over one, and the NumPy-named surface over them.
 
 ```mojo
-from numax.core import Plain, Dual, Tensor, linspace, sqrt, allclose
+from numax.core import Dual, Tensor, linspace, sqrt, allclose
 from numax.core.functional import map, reduce, reduce_axis   # the engine
 ```
 
 | Module | Contents |
 |---|---|
-| `numeric` | The `FloatLike` trait, plus the branchless helpers (`max_of`, `blend`, `ge_indicator`) every conformer-generic kernel is built from |
-| `plain`, `dual`, `gradient`, `compensated`, `decimal`, `interval`, `complex` | The conformers: ordinary SIMD, forward-mode autodiff, multi-variable gradients, error-compensated arithmetic, exact base-10 fixed point, interval enclosures, complex over any of them |
+| `numeric` | The `FloatLike` trait, retroactive `__extension SIMD(FloatLike)` conformance for hardware scalars/vectors, and the branchless helpers (`max_of`, `blend`, `ge_indicator`) every conformer-generic kernel is built from |
+| `dual`, `gradient`, `compensated`, `decimal`, `interval`, `complex` | The conformers: forward-mode autodiff, multi-variable gradients, error-compensated arithmetic, exact base-10 fixed point, interval enclosures, complex over any of them |
 | `functional` | `map`/`reduce`/`reduce_axis`/`reduce_rows`/`broadcast_op_rows` -- one `gpu: Bool` parameter picks CPU or GPU, comptime and runtime shapes under one name, plus `map_strided`/`reduce_strided` for a transposed or sliced view and `map_blocks` for one whole small problem per lane |
 | `rowwise` | `reduce_all`/`argmax_all`/`argmin_all` over a whole tensor and `sum_axis`/`prod_axis`/`max_axis`/`min_axis` along one -- reductions delegated to MAX's `algorithm.rowwise` scaffolder and `reduce_op` monoids, one body for both targets, threaded on CPU and tiered on GPU. The monoid is a `StaticString` parameter dispatched by `comptime if`; `tensor`'s `reduce`/`reduce_axis` remain for a fold outside MAX's monoid set |
 | `tensorlike` | `TensorLike`, the bound every routine below takes its tensors through, with `Tensor` (owned) and `TensorView` (a borrowed `TileTensor` plus its device) as the conformers; `dim[T, i]` and `is_row_major[T]` for signatures |
@@ -230,7 +230,6 @@ from .ops import (
     right_shift,
     subtract,
 )
-from .plain import Plain
 from .tensorlike import (
     TensorLike,
     TensorView,

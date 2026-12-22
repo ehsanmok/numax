@@ -65,7 +65,6 @@ from .core.tensorlike import (
     dim,
     is_row_major,
 )
-from .core.plain import Plain
 from .core.dtypes import (
     bf16,
     bool,

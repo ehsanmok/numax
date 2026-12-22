@@ -7,21 +7,21 @@ accuracy` has `Ai`/`Bi` at `4e-13`/`2e-12` and `struve` at `1e-15`.
 from std.math import cos as _cos, sqrt as _sqrt
 from std.testing import TestSuite, assert_almost_equal
 
-from numax import Dual, Plain
+from numax import Dual
 from numax.special import airy, struve
 
 comptime dtype = DType.float64
-comptime P = Plain[dtype, 1]
+comptime P = SIMD[dtype, 1]
 comptime D = Dual[P]
 comptime PI = 3.141592653589793
 
 
 def pv(x: Float64) -> P:
-    return P.constant(x)
+    return P(x)
 
 
 def s(x: P) -> Float64:
-    return Float64(x.v)
+    return Float64(x)
 
 
 def test_airy_matches_mpmath_in_all_three_regions() raises:
@@ -105,10 +105,10 @@ def test_airy_derivative_slots_agree_with_dual() raises:
     for i in range(4):
         var d = airy(D(pv(xs[i]), pv(1.0)))
         assert_almost_equal(
-            Float64(d[0].deriv.v), Float64(d[1].value.v), rtol=1e-11
+            Float64(d[0].deriv), Float64(d[1].value), rtol=1e-11
         )
         assert_almost_equal(
-            Float64(d[2].deriv.v), Float64(d[3].value.v), rtol=1e-11
+            Float64(d[2].deriv), Float64(d[3].value), rtol=1e-11
         )
 
 
@@ -163,7 +163,7 @@ def test_struve_half_order_is_elementary_and_differentiates() raises:
             rtol=1e-12,
         )
     var d = struve(D(pv(1.0), pv(0.0)), D(pv(5.0), pv(1.0)))
-    assert_almost_equal(Float64(d.deriv.v), -0.3467792049354978, rtol=1e-12)
+    assert_almost_equal(Float64(d.deriv), -0.3467792049354978, rtol=1e-12)
 
 
 def main() raises:

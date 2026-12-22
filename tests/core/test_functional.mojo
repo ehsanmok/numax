@@ -13,7 +13,7 @@ from std.math import exp
 from std.sys.info import simd_width_of
 from std.testing import TestSuite, assert_almost_equal, assert_true
 
-from numax import Compensated, Dual, Plain, gaussian
+from numax import Compensated, Dual, gaussian
 from numax.core.functional import (
     add_combine,
     add_step,
@@ -29,13 +29,13 @@ comptime width = simd_width_of[dtype]()
 
 
 def gaussian_step[w: Int](x: SIMD[dtype, w]) -> SIMD[dtype, w]:
-    return gaussian(Plain[dtype, w](x)).v
+    return gaussian(SIMD[dtype, w](x))
 
 
 def gaussian_deriv_step[w: Int](x: SIMD[dtype, w]) -> SIMD[dtype, w]:
     return gaussian(
-        Dual[Plain[dtype, w]](Plain[dtype, w](x), Plain[dtype, w](1))
-    ).deriv.v
+        Dual[SIMD[dtype, w]](SIMD[dtype, w](x), SIMD[dtype, w](1))
+    ).deriv
 
 
 def gaussian_compensated_value_step[
@@ -63,7 +63,7 @@ def test_map_at_native_width_matches_direct_call() raises:
     map[width=width, step=gaussian_step](xs, ys)
 
     for i in range(n):
-        var expected = gaussian(Plain[dtype](xs[i])).v
+        var expected = gaussian(Scalar[dtype](xs[i]))
         assert_almost_equal(ys[i], expected)
 
 
@@ -82,7 +82,7 @@ def test_map_with_remainder_covers_tail_loop() raises:
     map[width=width, step=gaussian_step](xs, ys)
 
     for i in range(odd_n):
-        var expected = gaussian(Plain[dtype](xs[i])).v
+        var expected = gaussian(Scalar[dtype](xs[i]))
         assert_almost_equal(ys[i], expected)
 
 
@@ -124,7 +124,7 @@ def test_map_walks_a_multidimensional_tensor_via_coalesce() raises:
     var xs_flat = xs.coalesce()
     var ys_flat = ys.coalesce()
     for i in range(n):
-        var expected = gaussian(Plain[dtype](xs_flat[i])).v
+        var expected = gaussian(Scalar[dtype](xs_flat[i]))
         assert_almost_equal(ys_flat[i], expected)
 
 
@@ -171,7 +171,7 @@ def gaussian_weighted_step[
 ](x: SIMD[dtype, w], weight: SIMD[dtype, w]) -> SIMD[dtype, w]:
     """A two-input kernel that is genuinely two-input: it needs a second
     buffer, not just more arithmetic on the first."""
-    return (gaussian(Plain[dtype, w](x)) * Plain[dtype, w](weight)).v
+    return gaussian(SIMD[dtype, w](x)) * SIMD[dtype, w](weight)
 
 
 def test_binary_map_adds_two_tensors() raises:
@@ -227,7 +227,7 @@ def test_binary_map_runs_a_floatlike_kernel_over_both_inputs() raises:
     map[width=width, step=gaussian_weighted_step](xs, ws, out)
 
     for i in range(n):
-        var expected = gaussian(Plain[dtype](xs[i])).v * ws[i]
+        var expected = gaussian(Scalar[dtype](xs[i])) * ws[i]
         assert_almost_equal(out[i], expected, atol=1e-6)
 
 
@@ -496,7 +496,7 @@ def test_the_tensor_spellings_of_map_agree_with_the_tile_ones() raises:
     var gc = c.to_host()
     var gd = d.to_host()
     for i in range(m):
-        assert_almost_equal(ga[i], gaussian(Plain[dtype](values[i])).v)
+        assert_almost_equal(ga[i], gaussian(Scalar[dtype](values[i])))
         assert_almost_equal(gb[i], values[i] + other[i])
         assert_almost_equal(gc[i], values[i] * 3.0)
         assert_almost_equal(gd[i], (values[i] - 0.5) / 2.0)

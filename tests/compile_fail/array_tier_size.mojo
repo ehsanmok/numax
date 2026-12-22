@@ -4,10 +4,9 @@
 
 from std.collections import Array
 
-from numax import Plain
 from numax.linalg import cholesky
 
-comptime P = Plain[DType.float64, 1]
+comptime P = Float64
 
 
 def main():

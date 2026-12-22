@@ -89,7 +89,7 @@ def solve_step[
 ](block: Array[SIMD[dtype, w], k_in]) -> Array[SIMD[dtype, w], k_out]:
     """`x = A^-1 b` for `w` independent systems at once: the block wrapped
     into `Plain`, factored, and solved inside the lane."""
-    comptime P = Plain[dtype, w]
+    comptime P = SIMD[dtype, w]
     var a = Array[P, n * n](uninitialized=True)
     comptime for j in range(n * n):
         a[j] = P(block[j])
@@ -100,7 +100,7 @@ def solve_step[
     var x = cholesky_solve[P, n](cholesky[P, n](a^), b^)
     var out = Array[SIMD[dtype, w], k_out](uninitialized=True)
     comptime for j in range(n):
-        out[j] = x[j].v
+        out[j] = x[j]
     return out^
 
 
@@ -109,19 +109,19 @@ def sensitivity_step[
 ](block: Array[SIMD[dtype, w], k_in]) -> Array[SIMD[dtype, w], k_out]:
     """`dx/dA00` for the same systems -- the same two calls, at `Dual` with
     the derivative seeded on the one entry of `A` being varied."""
-    comptime P = Plain[dtype, w]
+    comptime P = SIMD[dtype, w]
     comptime D = Dual[P]
     var a = Array[D, n * n](uninitialized=True)
     comptime for j in range(n * n):
-        a[j] = D(P(block[j]), P.constant(1.0 if j == 0 else 0.0))
+        a[j] = D(P(block[j]), P(1.0 if j == 0 else 0.0))
     var b = Array[D, n](uninitialized=True)
     comptime for j in range(n):
-        b[j] = D(P(block[n * n + j]), P.constant(0.0))
+        b[j] = D(P(block[n * n + j]), P(0.0))
 
     var x = cholesky_solve[D, n](cholesky[D, n](a^), b^)
     var out = Array[SIMD[dtype, w], k_out](uninitialized=True)
     comptime for j in range(n):
-        out[j] = x[j].deriv.v
+        out[j] = x[j].deriv
     return out^
 
 
@@ -158,7 +158,7 @@ def worst_residual(a: Problems, x: Solutions) raises -> Float64:
 def host_solve(a: List[Float64], b: List[Float64]) -> List[Float64]:
     """The same solve on the host in `float64`, one problem, for the finite
     difference -- the `Array` tier again, at a different conformer."""
-    comptime H = Plain[DType.float64]
+    comptime H = Float64
     var matrix = Array[H, n * n](uninitialized=True)
     for j in range(n * n):
         matrix[j] = H.constant(a[j])
@@ -169,7 +169,7 @@ def host_solve(a: List[Float64], b: List[Float64]) -> List[Float64]:
     var x = cholesky_solve[H, n](cholesky[H, n](matrix^), vector^)
     var out = List[Float64](length=n, fill=0.0)
     for j in range(n):
-        out[j] = Float64(x[j].v)
+        out[j] = Float64(x[j])
     return out^
 
 

@@ -46,7 +46,7 @@ from std.math import exp as exp_f64
 
 from max.gpu.host import DeviceContext
 
-from numax import FloatLike, Plain
+from numax import FloatLike
 from numax.core.tensor import Static
 from numax.linalg import (
     eigvalsh,
@@ -61,7 +61,7 @@ from numax.optimize import nnls
 from numax.optimize import minimize, minimize_scalar, root, root_scalar
 
 comptime dtype = DType.float64
-comptime P = Plain[dtype]
+comptime P = Scalar[dtype]
 
 
 def rosenbrock[U: FloatLike](v: Array[U, 2]) -> U:
@@ -77,10 +77,10 @@ def spd() -> Array[P, 9]:
     each of the three entry points below consumes the one it is given.
     Its eigenvalues are `3 - sqrt(2)`, `5` and `3 + sqrt(2)`, so they sum to
     the trace, 11, and the printed spectrum can be checked by eye."""
-    var out = Array[P, 9](fill=P.constant(0.0))
+    var out = Array[P, 9](fill=P(0.0))
     var entries = [4.0, -1.0, -1.0, -1.0, 4.0, -1.0, -1.0, -1.0, 3.0]
     for i in range(9):
-        out[i] = P.constant(entries[i])
+        out[i] = P(entries[i])
     return out^
 
 

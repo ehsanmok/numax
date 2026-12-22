@@ -24,7 +24,7 @@ from std.testing import TestSuite, assert_almost_equal, assert_true
 
 from max.gpu.host import DeviceContext
 
-from numax import Dual, FloatLike, Plain
+from numax import Dual, FloatLike
 from numax.core.tensor import Static
 from numax.linalg import expm, matmul
 from numax.linalg import expm
@@ -32,14 +32,14 @@ from numax.linalg import matmul
 from numax.linalg import sqrtm
 
 comptime dtype = DType.float64
-comptime P = Plain[DType.float64, 1]
+comptime P = Float64
 comptime D = Dual[P]
 
 
 def _as_array[n: Int](values: Array[Float64, n]) -> Array[P, n]:
-    var out = Array[P, n](fill=P.constant(0.0))
+    var out = Array[P, n](fill=P(0.0))
     for i in range(n):
-        out[i] = P.constant(values[i])
+        out[i] = P(values[i])
     return out^
 
 
@@ -167,7 +167,7 @@ def test_array_expm_agrees_with_the_tensor_tier() raises:
     var got = expm[P, 3](_as_array[9](aa))
 
     for i in range(9):
-        assert_almost_equal(got[i].v, Float64(want[i]), atol=1e-10)
+        assert_almost_equal(got[i], Float64(want[i]), atol=1e-10)
 
 
 def test_array_expm_of_the_rotation_generator() raises:
@@ -178,8 +178,8 @@ def test_array_expm_of_the_rotation_generator() raises:
     aa[2] = t
     aa[3] = 0.0
     var got = expm[P, 2](_as_array[4](aa))
-    assert_almost_equal(got[0].v, cos_f64(t), atol=1e-13)
-    assert_almost_equal(got[1].v, -sin_f64(t), atol=1e-13)
+    assert_almost_equal(got[0], cos_f64(t), atol=1e-13)
+    assert_almost_equal(got[1], -sin_f64(t), atol=1e-13)
 
 
 def test_expm_differentiates_at_dual() raises:
@@ -198,16 +198,16 @@ def test_expm_differentiates_at_dual() raises:
     base[3] = 0.0
 
     # Seed `t = 1` with derivative 1, and scale the matrix by it.
-    var seeded = Array[D, 4](fill=D(P.constant(0.0), P.constant(0.0)))
-    var t = D(P.constant(1.0), P.one())
+    var seeded = Array[D, 4](fill=D(P(0.0), P(0.0)))
+    var t = D(P(1.0), P(1.0))
     for i in range(4):
-        seeded[i] = t * D(P.constant(base[i]), P.constant(0.0))
+        seeded[i] = t * D(P(base[i]), P(0.0))
     var differentiated = expm[D, 2](seeded^)
 
     # For this `N`, `expm(t N) = I + t N`, so d/dt at the (0,1) entry is 1.
-    assert_almost_equal(differentiated[1].value.v, 1.0, atol=1e-12)
-    assert_almost_equal(differentiated[1].deriv.v, 1.0, atol=1e-9)
-    assert_almost_equal(differentiated[0].deriv.v, 0.0, atol=1e-9)
+    assert_almost_equal(differentiated[1].value, 1.0, atol=1e-12)
+    assert_almost_equal(differentiated[1].deriv, 1.0, atol=1e-9)
+    assert_almost_equal(differentiated[0].deriv, 0.0, atol=1e-9)
 
     # And against a central difference on the plain overload.
     var h = 1e-5
@@ -218,8 +218,8 @@ def test_expm_differentiates_at_dual() raises:
         minus[i] = (1.0 - h) * base[i]
     var up = expm[P, 2](_as_array[4](plus))
     var down = expm[P, 2](_as_array[4](minus))
-    var difference = (up[1].v - down[1].v) / (2 * h)
-    assert_almost_equal(differentiated[1].deriv.v, difference, atol=1e-6)
+    var difference = (up[1] - down[1]) / (2 * h)
+    assert_almost_equal(differentiated[1].deriv, difference, atol=1e-6)
 
 
 # --- sqrtm ------------------------------------------------------------------
@@ -235,7 +235,7 @@ def test_sqrtm_squares_back_to_the_matrix() raises:
     var root = sqrtm[P, 3](_as_array[9](values))
     var squared = matmul[P, 3](root, root)
     for i in range(9):
-        assert_almost_equal(squared[i].v, entries[i], atol=1e-8)
+        assert_almost_equal(squared[i], entries[i], atol=1e-8)
 
 
 def test_sqrtm_of_a_diagonal_matrix() raises:
@@ -245,9 +245,9 @@ def test_sqrtm_of_a_diagonal_matrix() raises:
     values[2] = 0.0
     values[3] = 16.0
     var root = sqrtm[P, 2](_as_array[4](values))
-    assert_almost_equal(root[0].v, 3.0, atol=1e-9)
-    assert_almost_equal(root[3].v, 4.0, atol=1e-9)
-    assert_almost_equal(root[1].v, 0.0, atol=1e-9)
+    assert_almost_equal(root[0], 3.0, atol=1e-9)
+    assert_almost_equal(root[3], 4.0, atol=1e-9)
+    assert_almost_equal(root[1], 0.0, atol=1e-9)
 
 
 def main() raises:

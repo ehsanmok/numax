@@ -36,13 +36,13 @@ from numax.core.interval import Interval
 from numax.prelude import *
 from numax.special import erf, gamma, gaussian, j0
 
-comptime P = Plain[f64]
+comptime P = Scalar[f64]
 comptime I = Interval[P]
 comptime Dc = Decimal[1, 6]
 
 
 def interval(lo: Float64, hi: Float64) -> I:
-    return I(P.constant(lo), P.constant(hi))
+    return I(P(lo), P(hi))
 
 
 def sampled_range[
@@ -50,10 +50,10 @@ def sampled_range[
 ](lo: Float64, hi: Float64) -> Tuple[Float64, Float64]:
     """The true range of `f` over `[lo, hi]`, by dense sampling -- the
     thing an enclosure must contain."""
-    var smallest = f(P.constant(lo)).v[0]
+    var smallest = f(P(lo))[0]
     var largest = smallest
     for i in range(1, 1001):
-        var y = f(P.constant(lo + (hi - lo) * Float64(i) / 1000.0)).v[0]
+        var y = f(P(lo + (hi - lo) * Float64(i) / 1000.0))[0]
         if y < smallest:
             smallest = y
         if y > largest:
@@ -74,16 +74,16 @@ def main() raises:
     print("  sampled     [", j0_range[0], ",", j0_range[1], "]")
     # Four subintervals, united: the dependency problem shrinks with the
     # width of each piece.
-    var lo = j0(interval(2.0, 2.25)).lo.v[0]
-    var hi = j0(interval(2.0, 2.25)).hi.v[0]
+    var lo = j0(interval(2.0, 2.25)).lo[0]
+    var hi = j0(interval(2.0, 2.25)).hi[0]
     for k in range(1, 4):
         var piece = j0(
             interval(2.0 + 0.25 * Float64(k), 2.25 + 0.25 * Float64(k))
         )
-        if piece.lo.v[0] < lo:
-            lo = piece.lo.v[0]
-        if piece.hi.v[0] > hi:
-            hi = piece.hi.v[0]
+        if piece.lo[0] < lo:
+            lo = piece.lo[0]
+        if piece.hi[0] > hi:
+            hi = piece.hi[0]
     print("  four pieces [", lo, ",", hi, "]")
 
     print("\ngaussian over [-1, 2], the dependency problem in one line")
@@ -101,15 +101,11 @@ def main() raises:
     print(
         "  0.1 + 0.2   =", total, " raw", total.raw, " (binary:", 0.1 + 0.2, ")"
     )
-    print(
-        "  erf(0.5)    =", erf(Dc.constant(0.5)), " Plain", erf(P.constant(0.5))
-    )
+    print("  erf(0.5)    =", erf(Dc.constant(0.5)), " Plain", erf(P(0.5)))
     print(
         "  gamma(4.5)  =",
         gamma(Dc.constant(4.5)),
         " Plain",
-        gamma(P.constant(4.5)),
+        gamma(P(4.5)),
     )
-    print(
-        "  j0(1.0)     =", j0(Dc.constant(1.0)), " Plain", j0(P.constant(1.0))
-    )
+    print("  j0(1.0)     =", j0(Dc.constant(1.0)), " Plain", j0(P(1.0)))

@@ -5,15 +5,15 @@ and the standard derivative identities."""
 from std.math import isinf, pi
 from std.testing import TestSuite, assert_almost_equal, assert_true
 
-from numax import Dual, Plain, elliptic_e, elliptic_k
+from numax import Dual, elliptic_e, elliptic_k
 
 comptime dtype = DType.float64
 comptime width = 1
-comptime D = Dual[Plain[dtype, width]]
+comptime D = Dual[SIMD[dtype, width]]
 
 
-def pv(x: Float64) -> Plain[dtype, width]:
-    return Plain[dtype, width].constant(x)
+def pv(x: Float64) -> SIMD[dtype, width]:
+    return SIMD[dtype, width](x)
 
 
 def agm_reference(m: Float64) -> Tuple[Float64, Float64]:
@@ -54,24 +54,22 @@ def agm_reference(m: Float64) -> Tuple[Float64, Float64]:
 
 def test_elliptic_k_e_at_zero_are_pi_over_two() raises:
     assert_almost_equal(
-        elliptic_k(pv(0.0)).v, SIMD[dtype, width](Float64(pi) / 2.0), atol=1e-9
+        elliptic_k(pv(0.0)), SIMD[dtype, width](Float64(pi) / 2.0), atol=1e-9
     )
     assert_almost_equal(
-        elliptic_e(pv(0.0)).v, SIMD[dtype, width](Float64(pi) / 2.0), atol=1e-9
+        elliptic_e(pv(0.0)), SIMD[dtype, width](Float64(pi) / 2.0), atol=1e-9
     )
 
 
 def test_elliptic_e_at_one_is_one() raises:
     # E(1) = 1 exactly, despite the 0*(-infinity) indeterminate form in the
     # formula right there -- see `numax/special/elliptic.mojo`'s module docstring.
-    assert_almost_equal(
-        elliptic_e(pv(1.0)).v, SIMD[dtype, width](1.0), atol=1e-9
-    )
+    assert_almost_equal(elliptic_e(pv(1.0)), SIMD[dtype, width](1.0), atol=1e-9)
 
 
 def test_elliptic_k_is_infinite_at_one() raises:
     # K(1) is a true singularity, and SciPy returns `inf` there.
-    assert_true(isinf(elliptic_k(pv(1.0)).v[0]))
+    assert_true(isinf(elliptic_k(pv(1.0))[0]))
 
 
 def test_complete_integrals_match_scipy() raises:
@@ -93,12 +91,12 @@ def test_complete_integrals_match_scipy() raises:
     ]
     for i in range(len(ms)):
         assert_almost_equal(
-            elliptic_k(pv(ms[i])).v[0], ks[i], atol=0.0, rtol=2e-15
+            elliptic_k(pv(ms[i]))[0], ks[i], atol=0.0, rtol=2e-15
         )
         # Below `1 - 1e-15` the `R_F - (m/3) R_D` difference cancels a
         # digit and a half, so `E` there is `5e-15`.
         assert_almost_equal(
-            elliptic_e(pv(ms[i])).v[0], es[i], atol=0.0, rtol=6e-15
+            elliptic_e(pv(ms[i]))[0], es[i], atol=0.0, rtol=6e-15
         )
 
 
@@ -106,7 +104,7 @@ def test_elliptic_k_matches_agm_reference() raises:
     for m64 in [0.1, 0.3, 0.5, 0.7, 0.9, 0.99, 0.9999]:
         var expected = agm_reference(m64)[0]
         assert_almost_equal(
-            elliptic_k(pv(m64)).v, SIMD[dtype, width](expected), atol=1e-13
+            elliptic_k(pv(m64)), SIMD[dtype, width](expected), atol=1e-13
         )
 
 
@@ -114,7 +112,7 @@ def test_elliptic_e_matches_agm_reference() raises:
     for m64 in [0.1, 0.3, 0.5, 0.7, 0.9, 0.99, 0.9999]:
         var expected = agm_reference(m64)[1]
         assert_almost_equal(
-            elliptic_e(pv(m64)).v, SIMD[dtype, width](expected), atol=1e-7
+            elliptic_e(pv(m64)), SIMD[dtype, width](expected), atol=1e-7
         )
 
 
@@ -126,7 +124,7 @@ def test_elliptic_k_derivative_matches_closed_form() raises:
     var e_ref = 1.3506438810476755
     var k_ref = 1.8540746773013719
     var expected = e_ref / (2.0 * m64 * (1.0 - m64)) - k_ref / (2.0 * m64)
-    assert_almost_equal(k.deriv.v, SIMD[dtype, width](expected), atol=1e-14)
+    assert_almost_equal(k.deriv, SIMD[dtype, width](expected), atol=1e-14)
 
 
 def test_elliptic_e_derivative_matches_closed_form() raises:
@@ -137,7 +135,7 @@ def test_elliptic_e_derivative_matches_closed_form() raises:
     var e_ref = 1.3506438810476755
     var k_ref = 1.8540746773013719
     var expected = (e_ref - k_ref) / (2.0 * m64)
-    assert_almost_equal(e.deriv.v, SIMD[dtype, width](expected), atol=1e-14)
+    assert_almost_equal(e.deriv, SIMD[dtype, width](expected), atol=1e-14)
 
 
 def main() raises:

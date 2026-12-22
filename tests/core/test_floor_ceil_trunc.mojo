@@ -9,11 +9,19 @@ cross-conformer file per trait addition.
 
 from std.testing import TestSuite, assert_almost_equal, assert_equal
 
-from numax import Compensated, Complex, Decimal, Dual, Gradient, Interval, Plain
+from numax import (
+    Compensated,
+    Complex,
+    Decimal,
+    Dual,
+    FloatLike,
+    Gradient,
+    Interval,
+)
 
 comptime dtype = DType.float64
 comptime width = 1
-comptime P = Plain[dtype, width]
+comptime P = SIMD[dtype, width]
 comptime D = Dual[P]
 comptime C = Complex[P]
 comptime G1 = Gradient[P, 1]
@@ -21,23 +29,35 @@ comptime I = Interval[P]
 
 
 def pv(x: Float64) -> P:
-    return P.constant(x)
+    return P(x)
+
+
+def _floor[T: FloatLike](x: T) -> T:
+    return x.floor()
+
+
+def _ceil[T: FloatLike](x: T) -> T:
+    return x.ceil()
+
+
+def _trunc[T: FloatLike](x: T) -> T:
+    return x.trunc()
 
 
 def test_plain_floor_ceil_trunc_on_positive_and_negative() raises:
-    assert_almost_equal(pv(2.7).floor().v, SIMD[dtype, width](2.0))
-    assert_almost_equal(pv(2.7).ceil().v, SIMD[dtype, width](3.0))
-    assert_almost_equal(pv(2.7).trunc().v, SIMD[dtype, width](2.0))
+    assert_almost_equal(_floor(pv(2.7)), SIMD[dtype, width](2.0))
+    assert_almost_equal(_ceil(pv(2.7)), SIMD[dtype, width](3.0))
+    assert_almost_equal(_trunc(pv(2.7)), SIMD[dtype, width](2.0))
 
-    assert_almost_equal(pv(-2.7).floor().v, SIMD[dtype, width](-3.0))
-    assert_almost_equal(pv(-2.7).ceil().v, SIMD[dtype, width](-2.0))
-    assert_almost_equal(pv(-2.7).trunc().v, SIMD[dtype, width](-2.0))
+    assert_almost_equal(_floor(pv(-2.7)), SIMD[dtype, width](-3.0))
+    assert_almost_equal(_ceil(pv(-2.7)), SIMD[dtype, width](-2.0))
+    assert_almost_equal(_trunc(pv(-2.7)), SIMD[dtype, width](-2.0))
 
 
 def test_plain_floor_ceil_trunc_on_an_exact_integer_is_a_no_op() raises:
-    assert_almost_equal(pv(4.0).floor().v, SIMD[dtype, width](4.0))
-    assert_almost_equal(pv(4.0).ceil().v, SIMD[dtype, width](4.0))
-    assert_almost_equal(pv(4.0).trunc().v, SIMD[dtype, width](4.0))
+    assert_almost_equal(_floor(pv(4.0)), SIMD[dtype, width](4.0))
+    assert_almost_equal(_ceil(pv(4.0)), SIMD[dtype, width](4.0))
+    assert_almost_equal(_trunc(pv(4.0)), SIMD[dtype, width](4.0))
 
 
 def test_dual_floor_ceil_trunc_zero_the_derivative() raises:
@@ -47,23 +67,23 @@ def test_dual_floor_ceil_trunc_zero_the_derivative() raises:
     # that clamps rather than special-cases a measure-zero set).
     var x = D(pv(2.7), pv(1.0))
     var f = x.floor()
-    assert_almost_equal(f.value.v, SIMD[dtype, width](2.0))
-    assert_almost_equal(f.deriv.v, SIMD[dtype, width](0.0))
+    assert_almost_equal(f.value, SIMD[dtype, width](2.0))
+    assert_almost_equal(f.deriv, SIMD[dtype, width](0.0))
 
     var c = x.ceil()
-    assert_almost_equal(c.value.v, SIMD[dtype, width](3.0))
-    assert_almost_equal(c.deriv.v, SIMD[dtype, width](0.0))
+    assert_almost_equal(c.value, SIMD[dtype, width](3.0))
+    assert_almost_equal(c.deriv, SIMD[dtype, width](0.0))
 
     var t = x.trunc()
-    assert_almost_equal(t.value.v, SIMD[dtype, width](2.0))
-    assert_almost_equal(t.deriv.v, SIMD[dtype, width](0.0))
+    assert_almost_equal(t.value, SIMD[dtype, width](2.0))
+    assert_almost_equal(t.deriv, SIMD[dtype, width](0.0))
 
 
 def test_gradient_floor_ceil_trunc_zero_every_partial() raises:
     var x = G1.variable(2.7, 0)
     var f = x.floor()
-    assert_almost_equal(f.value.v, SIMD[dtype, width](2.0))
-    assert_almost_equal(f.grad[0].v, SIMD[dtype, width](0.0))
+    assert_almost_equal(f.value, SIMD[dtype, width](2.0))
+    assert_almost_equal(f.grad[0], SIMD[dtype, width](0.0))
 
 
 def test_compensated_floor_ceil_trunc_zero_the_error_term() raises:
@@ -118,16 +138,16 @@ def test_complex_floor_ceil_trunc_use_the_abs_copysign_embedding() raises:
     # axis as Complex(x, 0).
     var z = C(pv(2.7), pv(0.0))
     var f = z.floor()
-    assert_almost_equal(f.re.v, SIMD[dtype, width](2.0))
-    assert_almost_equal(f.im.v, SIMD[dtype, width](0.0))
+    assert_almost_equal(f.re, SIMD[dtype, width](2.0))
+    assert_almost_equal(f.im, SIMD[dtype, width](0.0))
 
     var c = z.ceil()
-    assert_almost_equal(c.re.v, SIMD[dtype, width](3.0))
-    assert_almost_equal(c.im.v, SIMD[dtype, width](0.0))
+    assert_almost_equal(c.re, SIMD[dtype, width](3.0))
+    assert_almost_equal(c.im, SIMD[dtype, width](0.0))
 
     var t = z.trunc()
-    assert_almost_equal(t.re.v, SIMD[dtype, width](2.0))
-    assert_almost_equal(t.im.v, SIMD[dtype, width](0.0))
+    assert_almost_equal(t.re, SIMD[dtype, width](2.0))
+    assert_almost_equal(t.im, SIMD[dtype, width](0.0))
 
 
 def test_interval_floor_ceil_map_each_bound_separately() raises:
@@ -136,12 +156,12 @@ def test_interval_floor_ceil_map_each_bound_separately() raises:
     # = [3, 4].
     var bounds = I(pv(2.7), pv(3.2))
     var f = bounds.floor()
-    assert_almost_equal(f.lo.v, SIMD[dtype, width](2.0))
-    assert_almost_equal(f.hi.v, SIMD[dtype, width](3.0))
+    assert_almost_equal(f.lo, SIMD[dtype, width](2.0))
+    assert_almost_equal(f.hi, SIMD[dtype, width](3.0))
 
     var c = bounds.ceil()
-    assert_almost_equal(c.lo.v, SIMD[dtype, width](3.0))
-    assert_almost_equal(c.hi.v, SIMD[dtype, width](4.0))
+    assert_almost_equal(c.lo, SIMD[dtype, width](3.0))
+    assert_almost_equal(c.hi, SIMD[dtype, width](4.0))
 
 
 def test_interval_trunc_sorts_the_bounds_across_zero() raises:
@@ -151,8 +171,8 @@ def test_interval_trunc_sorts_the_bounds_across_zero() raises:
     # value trunc(-0.5) = 0 must not escape the returned bounds either.
     var bounds = I(pv(-1.5), pv(0.5))
     var t = bounds.trunc()
-    assert_almost_equal(t.lo.v, SIMD[dtype, width](-1.0))
-    assert_almost_equal(t.hi.v, SIMD[dtype, width](0.0))
+    assert_almost_equal(t.lo, SIMD[dtype, width](-1.0))
+    assert_almost_equal(t.hi, SIMD[dtype, width](0.0))
 
 
 def main() raises:

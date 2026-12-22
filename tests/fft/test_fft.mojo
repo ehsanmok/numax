@@ -2,7 +2,7 @@ from std.collections import Array
 from std.math import cos, sin
 from std.testing import TestSuite, assert_almost_equal, assert_true
 
-from numax import Complex, Dual, FloatLike, Plain
+from numax import Complex, Dual, FloatLike
 from numax.fft import (
     circular_convolve,
     fft,
@@ -18,7 +18,7 @@ from numax.fft import (
 )
 
 comptime dtype = DType.float64
-comptime P = Plain[dtype]
+comptime P = Scalar[dtype]
 comptime C = Complex[P]
 comptime TWO_PI = 6.283185307179586
 
@@ -29,7 +29,7 @@ def _real_signal[
     comptime n = 1 << log2n
     var out = Array[C, n](fill=C.constant(0.0))
     for i in range(n):
-        out[i] = C(P.constant(samples[i]), P.constant(0.0))
+        out[i] = C(P(samples[i]), P(0.0))
     return out^
 
 
@@ -60,22 +60,22 @@ def test_fft_matches_a_naive_dft() raises:
     var spectrum = fft[P, log2n](_real_signal[log2n](samples))
     for k in range(n):
         var want = _dft_reference(samples, k)
-        assert_almost_equal(spectrum[k].re.v[0], want[0], atol=1e-11)
-        assert_almost_equal(spectrum[k].im.v[0], want[1], atol=1e-11)
+        assert_almost_equal(spectrum[k].re[0], want[0], atol=1e-11)
+        assert_almost_equal(spectrum[k].im[0], want[1], atol=1e-11)
 
 
 def test_fft_of_a_constant_is_a_single_spike() raises:
     # A constant signal has all its energy at DC: X[0] = n*c, X[k>0] = 0.
     comptime log2n = 5
     comptime n = 1 << log2n
-    var xs = Array[C, n](fill=C(P.constant(2.5), P.constant(0.0)))
+    var xs = Array[C, n](fill=C(P(2.5), P(0.0)))
     var spectrum = fft[P, log2n](xs)
 
-    assert_almost_equal(spectrum[0].re.v[0], 2.5 * Float64(n), atol=1e-12)
-    assert_almost_equal(spectrum[0].im.v[0], 0.0, atol=1e-12)
+    assert_almost_equal(spectrum[0].re[0], 2.5 * Float64(n), atol=1e-12)
+    assert_almost_equal(spectrum[0].im[0], 0.0, atol=1e-12)
     for k in range(1, n):
-        assert_almost_equal(spectrum[k].re.v[0], 0.0, atol=1e-12)
-        assert_almost_equal(spectrum[k].im.v[0], 0.0, atol=1e-12)
+        assert_almost_equal(spectrum[k].re[0], 0.0, atol=1e-12)
+        assert_almost_equal(spectrum[k].im[0], 0.0, atol=1e-12)
 
 
 def test_fft_of_a_pure_tone_lands_in_two_bins() raises:
@@ -95,8 +95,8 @@ def test_fft_of_a_pure_tone_lands_in_two_bins() raises:
         var expected = 0.0
         if k == m or k == n - m:
             expected = Float64(n) / 2.0
-        assert_almost_equal(spectrum[k].re.v[0], expected, atol=1e-11)
-        assert_almost_equal(spectrum[k].im.v[0], 0.0, atol=1e-11)
+        assert_almost_equal(spectrum[k].re[0], expected, atol=1e-11)
+        assert_almost_equal(spectrum[k].im[0], 0.0, atol=1e-11)
 
 
 def test_ifft_inverts_fft() raises:
@@ -105,14 +105,14 @@ def test_ifft_inverts_fft() raises:
     var xs = Array[C, n](fill=C.constant(0.0))
     for i in range(n):
         xs[i] = C(
-            P.constant(sin(0.31 * Float64(i))),
-            P.constant(cos(0.17 * Float64(i)) * 0.5),
+            P(sin(0.31 * Float64(i))),
+            P(cos(0.17 * Float64(i)) * 0.5),
         )
 
     var round_trip = ifft[P, log2n](fft[P, log2n](xs))
     for i in range(n):
-        assert_almost_equal(round_trip[i].re.v[0], xs[i].re.v[0], atol=1e-12)
-        assert_almost_equal(round_trip[i].im.v[0], xs[i].im.v[0], atol=1e-12)
+        assert_almost_equal(round_trip[i].re[0], xs[i].re[0], atol=1e-12)
+        assert_almost_equal(round_trip[i].im[0], xs[i].im[0], atol=1e-12)
 
 
 def test_fft_is_linear() raises:
@@ -122,20 +122,16 @@ def test_fft_is_linear() raises:
     var b = Array[C, n](fill=C.constant(0.0))
     var sum_input = Array[C, n](fill=C.constant(0.0))
     for i in range(n):
-        a[i] = C(P.constant(Float64(i) * 0.1), P.constant(0.0))
-        b[i] = C(P.constant(0.0), P.constant(sin(Float64(i))))
+        a[i] = C(P(Float64(i) * 0.1), P(0.0))
+        b[i] = C(P(0.0), P(sin(Float64(i))))
         sum_input[i] = a[i] + b[i]
 
     var fa = fft[P, log2n](a)
     var fb = fft[P, log2n](b)
     var fsum = fft[P, log2n](sum_input)
     for k in range(n):
-        assert_almost_equal(
-            fsum[k].re.v[0], (fa[k] + fb[k]).re.v[0], atol=1e-12
-        )
-        assert_almost_equal(
-            fsum[k].im.v[0], (fa[k] + fb[k]).im.v[0], atol=1e-12
-        )
+        assert_almost_equal(fsum[k].re[0], (fa[k] + fb[k]).re[0], atol=1e-12)
+        assert_almost_equal(fsum[k].im[0], (fa[k] + fb[k]).im[0], atol=1e-12)
 
 
 def test_parseval_identity_holds() raises:
@@ -148,15 +144,15 @@ def test_parseval_identity_holds() raises:
     for i in range(n):
         var re = cos(0.4 * Float64(i)) + 0.2
         var im = sin(0.9 * Float64(i))
-        xs[i] = C(P.constant(re), P.constant(im))
+        xs[i] = C(P(re), P(im))
         time_energy += re * re + im * im
 
     var spectrum = fft[P, log2n](xs)
     var freq_energy = Float64(0)
     for k in range(n):
         freq_energy += (
-            spectrum[k].re.v[0] * spectrum[k].re.v[0]
-            + spectrum[k].im.v[0] * spectrum[k].im.v[0]
+            spectrum[k].re[0] * spectrum[k].re[0]
+            + spectrum[k].im[0] * spectrum[k].im[0]
         )
     assert_almost_equal(freq_energy / Float64(n), time_energy, atol=1e-10)
 
@@ -171,10 +167,10 @@ def test_real_input_spectrum_is_conjugate_symmetric() raises:
     var spectrum = fft[P, log2n](_real_signal[log2n](samples))
     for k in range(1, n // 2):
         assert_almost_equal(
-            spectrum[k].re.v[0], spectrum[n - k].re.v[0], atol=1e-12
+            spectrum[k].re[0], spectrum[n - k].re[0], atol=1e-12
         )
         assert_almost_equal(
-            spectrum[k].im.v[0], -spectrum[n - k].im.v[0], atol=1e-12
+            spectrum[k].im[0], -spectrum[n - k].im[0], atol=1e-12
         )
 
 
@@ -194,8 +190,8 @@ def test_circular_convolution_matches_the_direct_sum() raises:
         var want = Float64(0)
         for j in range(n):
             want += av[j] * bv[(i - j + n) % n]
-        assert_almost_equal(got[i].re.v[0], want, atol=1e-10)
-        assert_almost_equal(got[i].im.v[0], 0.0, atol=1e-10)
+        assert_almost_equal(got[i].re[0], want, atol=1e-10)
+        assert_almost_equal(got[i].im[0], 0.0, atol=1e-10)
 
 
 def test_fft_differentiates_through_dual() raises:
@@ -213,21 +209,21 @@ def test_fft_differentiates_through_dual() raises:
     for i in range(n):
         var deriv = 1.0 if i == seeded_index else 0.0
         xs[i] = CD(
-            D(P.constant(Float64(i) + 1.0), P.constant(deriv)),
+            D(P(Float64(i) + 1.0), P(deriv)),
             D.constant(0.0),
         )
 
     var spectrum = fft[D, log2n](xs)
     for k in range(n):
         var angle = -TWO_PI * Float64(seeded_index) * Float64(k) / Float64(n)
-        assert_almost_equal(spectrum[k].re.deriv.v[0], cos(angle), atol=1e-12)
-        assert_almost_equal(spectrum[k].im.deriv.v[0], sin(angle), atol=1e-12)
+        assert_almost_equal(spectrum[k].re.deriv[0], cos(angle), atol=1e-12)
+        assert_almost_equal(spectrum[k].im.deriv[0], sin(angle), atol=1e-12)
 
 
 def test_lanes_are_independent() raises:
     comptime log2n = 3
     comptime n = 1 << log2n
-    comptime PW = Plain[dtype, 4]
+    comptime PW = SIMD[dtype, 4]
     comptime CW = Complex[PW]
 
     var xs = Array[CW, n](fill=CW.constant(0.0))
@@ -242,7 +238,7 @@ def test_lanes_are_independent() raises:
     var ramp_sum = Float64(n * (n - 1)) / 2.0
     for lane in range(4):
         assert_almost_equal(
-            spectrum[0].re.v[lane],
+            spectrum[0].re[lane],
             ramp_sum * (Float64(lane) + 1.0),
             atol=1e-11,
         )
@@ -252,19 +248,19 @@ def test_single_point_transform_is_the_identity() raises:
     # log2n = 0 means n = 1: no stages run, and the empty twiddle table has
     # to be constructible anyway. An edge case worth pinning, since the
     # butterfly loop and the table size both degenerate here.
-    var xs = Array[C, 1](fill=C(P.constant(3.0), P.constant(-1.0)))
+    var xs = Array[C, 1](fill=C(P(3.0), P(-1.0)))
     var spectrum = fft[P, 0](xs)
-    assert_almost_equal(spectrum[0].re.v[0], 3.0, atol=1e-12)
-    assert_almost_equal(spectrum[0].im.v[0], -1.0, atol=1e-12)
+    assert_almost_equal(spectrum[0].re[0], 3.0, atol=1e-12)
+    assert_almost_equal(spectrum[0].im[0], -1.0, atol=1e-12)
 
 
 def test_two_point_transform_is_sum_and_difference() raises:
     var xs = Array[C, 2](fill=C.constant(0.0))
-    xs[0] = C(P.constant(5.0), P.constant(0.0))
-    xs[1] = C(P.constant(2.0), P.constant(0.0))
+    xs[0] = C(P(5.0), P(0.0))
+    xs[1] = C(P(2.0), P(0.0))
     var spectrum = fft[P, 1](xs)
-    assert_almost_equal(spectrum[0].re.v[0], 7.0, atol=1e-12)
-    assert_almost_equal(spectrum[1].re.v[0], 3.0, atol=1e-12)
+    assert_almost_equal(spectrum[0].re[0], 7.0, atol=1e-12)
+    assert_almost_equal(spectrum[1].re[0], 3.0, atol=1e-12)
 
 
 # ------------------------------------------------------------------
@@ -275,9 +271,9 @@ def test_two_point_transform_is_sum_and_difference() raises:
 def test_rfft_returns_the_non_redundant_half() raises:
     comptime log2n = 3
     comptime n = 1 << log2n
-    var x = Array[P, n](fill=P.constant(0.0))
+    var x = Array[P, n](fill=P(0.0))
     for i in range(n):
-        x[i] = P.constant(Float64(i) * 0.5 - 1.0)
+        x[i] = P(Float64(i) * 0.5 - 1.0)
 
     var half = rfft[P, log2n](x)
     # n/2 + 1 bins: 0 through Nyquist inclusive.
@@ -287,63 +283,63 @@ def test_rfft_returns_the_non_redundant_half() raises:
 def test_rfft_matches_the_full_transform_on_its_first_half() raises:
     comptime log2n = 3
     comptime n = 1 << log2n
-    var real = Array[P, n](fill=P.constant(0.0))
+    var real = Array[P, n](fill=P(0.0))
     var embedded = Array[C, n](fill=C.constant(0.0))
     for i in range(n):
         var v = Float64(i) * 0.5 - 1.0
-        real[i] = P.constant(v)
-        embedded[i] = C(P.constant(v), P.constant(0.0))
+        real[i] = P(v)
+        embedded[i] = C(P(v), P(0.0))
 
     var half = rfft[P, log2n](real)
     var full = fft[P, log2n](embedded)
     for k in range(n // 2 + 1):
-        assert_almost_equal(Float64(half[k].re.v), Float64(full[k].re.v))
-        assert_almost_equal(Float64(half[k].im.v), Float64(full[k].im.v))
+        assert_almost_equal(Float64(half[k].re), Float64(full[k].re))
+        assert_almost_equal(Float64(half[k].im), Float64(full[k].im))
 
 
 def test_rfft_dc_bin_is_the_sum_of_the_samples() raises:
     comptime log2n = 3
     comptime n = 1 << log2n
-    var x = Array[P, n](fill=P.constant(0.0))
+    var x = Array[P, n](fill=P(0.0))
     var expected = 0.0
     for i in range(n):
         var v = Float64(i) * 0.5 - 1.0
-        x[i] = P.constant(v)
+        x[i] = P(v)
         expected += v
 
     var half = rfft[P, log2n](x)
-    assert_almost_equal(Float64(half[0].re.v), expected)
+    assert_almost_equal(Float64(half[0].re), expected)
     # A real input's DC bin has no imaginary part.
-    assert_almost_equal(Float64(half[0].im.v), 0.0)
+    assert_almost_equal(Float64(half[0].im), 0.0)
 
 
 def test_irfft_inverts_rfft() raises:
     comptime log2n = 4
     comptime n = 1 << log2n
-    var x = Array[P, n](fill=P.constant(0.0))
+    var x = Array[P, n](fill=P(0.0))
     for i in range(n):
-        x[i] = P.constant(cos(TWO_PI * Float64(i) * 3.0 / Float64(n)))
+        x[i] = P(cos(TWO_PI * Float64(i) * 3.0 / Float64(n)))
 
     var recovered = irfft[P, log2n](rfft[P, log2n](x))
     for i in range(n):
-        assert_almost_equal(Float64(recovered[i].v), Float64(x[i].v))
+        assert_almost_equal(Float64(recovered[i]), Float64(x[i]))
 
 
 def test_rfft_of_a_pure_tone_puts_all_energy_in_one_bin() raises:
     comptime log2n = 4
     comptime n = 1 << log2n
     comptime bin = 3
-    var x = Array[P, n](fill=P.constant(0.0))
+    var x = Array[P, n](fill=P(0.0))
     for i in range(n):
-        x[i] = P.constant(cos(TWO_PI * Float64(bin) * Float64(i) / Float64(n)))
+        x[i] = P(cos(TWO_PI * Float64(bin) * Float64(i) / Float64(n)))
 
     var half = rfft[P, log2n](x)
     # A cosine at an exact bin frequency: n/2 in that bin, ~0 elsewhere.
-    assert_almost_equal(Float64(half[bin].re.v), Float64(n) / 2.0, atol=1e-10)
+    assert_almost_equal(Float64(half[bin].re), Float64(n) / 2.0, atol=1e-10)
     for k in range(n // 2 + 1):
         if k != bin:
             var magnitude = (
-                Float64(half[k].re.v) ** 2 + Float64(half[k].im.v) ** 2
+                Float64(half[k].re) ** 2 + Float64(half[k].im) ** 2
             ) ** 0.5
             assert_true(magnitude < 1e-10)
 
@@ -352,19 +348,19 @@ def test_fftfreq_matches_numpys_layout() raises:
     # numpy.fft.fftfreq(8, 0.1) is
     #   [0, 1.25, 2.5, 3.75, -5, -3.75, -2.5, -1.25]
     comptime log2n = 3
-    var freqs = fftfreq[P, log2n](P.constant(0.1))
+    var freqs = fftfreq[P, log2n](P(0.1))
     var expected = [0.0, 1.25, 2.5, 3.75, -5.0, -3.75, -2.5, -1.25]
     for k in range(8):
-        assert_almost_equal(Float64(freqs[k].v), expected[k], atol=1e-12)
+        assert_almost_equal(Float64(freqs[k]), expected[k], atol=1e-12)
 
 
 def test_rfftfreq_is_all_non_negative() raises:
     # numpy.fft.rfftfreq(8, 0.1) is [0, 1.25, 2.5, 3.75, 5]
     comptime log2n = 3
-    var freqs = rfftfreq[P, log2n](P.constant(0.1))
+    var freqs = rfftfreq[P, log2n](P(0.1))
     var expected = [0.0, 1.25, 2.5, 3.75, 5.0]
     for k in range(5):
-        assert_almost_equal(Float64(freqs[k].v), expected[k], atol=1e-12)
+        assert_almost_equal(Float64(freqs[k]), expected[k], atol=1e-12)
 
 
 def test_fftshift_moves_dc_to_the_middle() raises:
@@ -372,13 +368,13 @@ def test_fftshift_moves_dc_to_the_middle() raises:
     comptime n = 1 << log2n
     var spectrum = Array[C, n](fill=C.constant(0.0))
     for k in range(n):
-        spectrum[k] = C(P.constant(Float64(k)), P.constant(0.0))
+        spectrum[k] = C(P(Float64(k)), P(0.0))
 
     var shifted = fftshift[P, log2n](spectrum)
     # Bin 0 lands at index n/2.
-    assert_almost_equal(Float64(shifted[n // 2].re.v), 0.0)
+    assert_almost_equal(Float64(shifted[n // 2].re), 0.0)
     # And the negative-frequency half comes first.
-    assert_almost_equal(Float64(shifted[0].re.v), Float64(n // 2))
+    assert_almost_equal(Float64(shifted[0].re), Float64(n // 2))
 
 
 def test_fftshift_is_its_own_inverse_for_even_n() raises:
@@ -386,12 +382,12 @@ def test_fftshift_is_its_own_inverse_for_even_n() raises:
     comptime n = 1 << log2n
     var spectrum = Array[C, n](fill=C.constant(0.0))
     for k in range(n):
-        spectrum[k] = C(P.constant(Float64(k)), P.constant(-Float64(k)))
+        spectrum[k] = C(P(Float64(k)), P(-Float64(k)))
 
     var twice = fftshift[P, log2n](fftshift[P, log2n](spectrum))
     for k in range(n):
-        assert_almost_equal(Float64(twice[k].re.v), Float64(k))
-        assert_almost_equal(Float64(twice[k].im.v), -Float64(k))
+        assert_almost_equal(Float64(twice[k].re), Float64(k))
+        assert_almost_equal(Float64(twice[k].im), -Float64(k))
 
 
 def test_ifftshift_undoes_fftshift() raises:
@@ -399,12 +395,12 @@ def test_ifftshift_undoes_fftshift() raises:
     comptime n = 1 << log2n
     var spectrum = Array[C, n](fill=C.constant(0.0))
     for k in range(n):
-        spectrum[k] = C(P.constant(Float64(k)), P.constant(-Float64(k)))
+        spectrum[k] = C(P(Float64(k)), P(-Float64(k)))
 
     var restored = ifftshift[P, log2n](fftshift[P, log2n](spectrum))
     for k in range(n):
-        assert_almost_equal(Float64(restored[k].re.v), Float64(k))
-        assert_almost_equal(Float64(restored[k].im.v), -Float64(k))
+        assert_almost_equal(Float64(restored[k].re), Float64(k))
+        assert_almost_equal(Float64(restored[k].im), -Float64(k))
 
 
 def test_ifft2_inverts_fft2() raises:
@@ -412,12 +408,12 @@ def test_ifft2_inverts_fft2() raises:
     comptime n = 1 << log2n
     var image = Array[C, n * n](fill=C.constant(0.0))
     for i in range(n * n):
-        image[i] = C(P.constant(Float64(i % 5)), P.constant(Float64(i % 3)))
+        image[i] = C(P(Float64(i % 5)), P(Float64(i % 3)))
 
     var recovered = ifft2[P, log2n](fft2[P, log2n](image))
     for i in range(n * n):
-        assert_almost_equal(Float64(recovered[i].re.v), Float64(image[i].re.v))
-        assert_almost_equal(Float64(recovered[i].im.v), Float64(image[i].im.v))
+        assert_almost_equal(Float64(recovered[i].re), Float64(image[i].re))
+        assert_almost_equal(Float64(recovered[i].im), Float64(image[i].im))
 
 
 def test_fft2_of_a_constant_image_is_a_single_spike() raises:
@@ -425,15 +421,15 @@ def test_fft2_of_a_constant_image_is_a_single_spike() raises:
     # the 2-D analogue of fft of a constant sequence.
     comptime log2n = 2
     comptime n = 1 << log2n
-    var image = Array[C, n * n](fill=C(P.constant(2.0), P.constant(0.0)))
+    var image = Array[C, n * n](fill=C(P(2.0), P(0.0)))
 
     var spectrum = fft2[P, log2n](image)
     assert_almost_equal(
-        Float64(spectrum[0].re.v), 2.0 * Float64(n * n), atol=1e-10
+        Float64(spectrum[0].re), 2.0 * Float64(n * n), atol=1e-10
     )
     for i in range(1, n * n):
         var magnitude = (
-            Float64(spectrum[i].re.v) ** 2 + Float64(spectrum[i].im.v) ** 2
+            Float64(spectrum[i].re) ** 2 + Float64(spectrum[i].im) ** 2
         ) ** 0.5
         assert_true(magnitude < 1e-10)
 
@@ -446,7 +442,7 @@ def test_fft2_separates_into_row_then_column_transforms() raises:
     comptime n = 1 << log2n
     var image = Array[C, n * n](fill=C.constant(0.0))
     for i in range(n * n):
-        image[i] = C(P.constant(Float64(i) * 0.25), P.constant(0.0))
+        image[i] = C(P(Float64(i) * 0.25), P(0.0))
 
     var by_hand = Array[C, n * n](fill=C.constant(0.0))
     var row = Array[C, n](fill=C.constant(0.0))
@@ -466,8 +462,8 @@ def test_fft2_separates_into_row_then_column_transforms() raises:
 
     var direct = fft2[P, log2n](image)
     for i in range(n * n):
-        assert_almost_equal(Float64(direct[i].re.v), Float64(by_hand[i].re.v))
-        assert_almost_equal(Float64(direct[i].im.v), Float64(by_hand[i].im.v))
+        assert_almost_equal(Float64(direct[i].re), Float64(by_hand[i].re))
+        assert_almost_equal(Float64(direct[i].im), Float64(by_hand[i].im))
 
 
 def main() raises:

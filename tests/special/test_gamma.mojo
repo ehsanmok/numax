@@ -7,41 +7,41 @@ from std.math import lgamma as lgamma_f64
 from std.math import sin as sin_f64
 from std.testing import TestSuite, assert_almost_equal, assert_true
 
-from numax import Dual, Plain, digamma, gamma, gammainc, gammaincc, lgamma
+from numax import Dual, digamma, gamma, gammainc, gammaincc, lgamma
 
 comptime dtype = DType.float64
 comptime width = 1
-comptime D = Dual[Plain[dtype, width]]
+comptime D = Dual[SIMD[dtype, width]]
 
 
-def pv(x: Float64) -> Plain[dtype, width]:
-    return Plain[dtype, width].constant(x)
+def pv(x: Float64) -> SIMD[dtype, width]:
+    return SIMD[dtype, width](x)
 
 
 def test_gamma_at_positive_integers_matches_factorial() raises:
     # Gamma(n) = (n-1)!.
     assert_almost_equal(
-        gamma(Plain[dtype, width].constant(1)).v,
+        gamma(SIMD[dtype, width](1)),
         SIMD[dtype, width](1),
     )
     assert_almost_equal(
-        gamma(Plain[dtype, width].constant(5)).v,
+        gamma(SIMD[dtype, width](5)),
         SIMD[dtype, width](24),
         atol=1e-9,
     )
 
 
 def test_gamma_at_one_half_is_sqrt_pi() raises:
-    var x = Plain[dtype, width].constant(0.5)
+    var x = SIMD[dtype, width](0.5)
     assert_almost_equal(
-        gamma(x).v, SIMD[dtype, width](1.7724538509055159), atol=1e-9
+        gamma(x), SIMD[dtype, width](1.7724538509055159), atol=1e-9
     )
 
 
 def test_lgamma_matches_ln_of_gamma() raises:
-    var x = Plain[dtype, width].constant(5)
+    var x = SIMD[dtype, width](5)
     assert_almost_equal(
-        lgamma(x).v, SIMD[dtype, width](3.1780538303479458), atol=1e-9
+        lgamma(x), SIMD[dtype, width](3.1780538303479458), atol=1e-9
     )
 
 
@@ -51,7 +51,7 @@ def test_lgamma_derivative_matches_digamma() raises:
     var x = D(pv(5), pv(1))
     var l = lgamma(x)
     assert_almost_equal(
-        l.deriv.v, SIMD[dtype, width](1.5061176684318003), atol=1e-8
+        l.deriv, SIMD[dtype, width](1.5061176684318003), atol=1e-8
     )
 
 
@@ -61,43 +61,43 @@ def test_gamma_derivative_matches_gamma_times_digamma() raises:
     var x = D(pv(2), pv(1))
     var g = gamma(x)
     assert_almost_equal(
-        g.deriv.v, SIMD[dtype, width](0.42278433509846713), atol=1e-8
+        g.deriv, SIMD[dtype, width](0.42278433509846713), atol=1e-8
     )
 
 
 def test_gammainc_matches_closed_form_for_integer_a() raises:
     # P(2, x) = 1 - (1+x)*exp(-x) for integer a=2 -- a closed form to check
     # the series against independently of `gammainc`'s own implementation.
-    var a = Plain[dtype, width].constant(2)
-    var x = Plain[dtype, width].constant(3)
+    var a = SIMD[dtype, width](2)
+    var x = SIMD[dtype, width](3)
     assert_almost_equal(
-        gammainc(a, x).v, SIMD[dtype, width](0.8008517265285442), atol=1e-9
+        gammainc(a, x), SIMD[dtype, width](0.8008517265285442), atol=1e-9
     )
 
 
 def test_gammainc_at_a_equals_one_is_exponential_cdf() raises:
     # P(1, x) = 1 - exp(-x).
-    var a = Plain[dtype, width].constant(1)
-    var x = Plain[dtype, width].constant(1)
+    var a = SIMD[dtype, width](1)
+    var x = SIMD[dtype, width](1)
     assert_almost_equal(
-        gammainc(a, x).v, SIMD[dtype, width](0.6321205588285577), atol=1e-9
+        gammainc(a, x), SIMD[dtype, width](0.6321205588285577), atol=1e-9
     )
 
 
 def test_gammaincc_is_one_minus_gammainc() raises:
-    var a = Plain[dtype, width].constant(1)
-    var x = Plain[dtype, width].constant(1)
+    var a = SIMD[dtype, width](1)
+    var x = SIMD[dtype, width](1)
     assert_almost_equal(
-        gammaincc(a, x).v,
-        SIMD[dtype, width](1) - gammainc(a, x).v,
+        gammaincc(a, x),
+        SIMD[dtype, width](1) - gammainc(a, x),
         atol=1e-12,
     )
 
 
 def test_gammainc_approaches_one_for_large_x() raises:
-    var a = Plain[dtype, width].constant(2)
-    var x = Plain[dtype, width].constant(50)
-    assert_true(Float64(gammainc(a, x).v) > 0.9999)
+    var a = SIMD[dtype, width](2)
+    var x = SIMD[dtype, width](50)
+    assert_true(Float64(gammainc(a, x)) > 0.9999)
 
 
 def test_gamma_reflects_to_negative_non_integers() raises:
@@ -107,7 +107,7 @@ def test_gamma_reflects_to_negative_non_integers() raises:
     for x64 in [-0.5, -2.5, -1.5, -4.3, -10.5, -0.1]:
         var x = pv(x64)
         assert_almost_equal(
-            gamma(x).v, SIMD[dtype, width](gamma_f64(x64)), atol=1e-8
+            gamma(x), SIMD[dtype, width](gamma_f64(x64)), atol=1e-8
         )
 
 
@@ -115,7 +115,7 @@ def test_lgamma_reflects_to_negative_non_integers() raises:
     for x64 in [-0.5, -2.5, -1.5, -4.3, -10.5, -0.1]:
         var x = pv(x64)
         assert_almost_equal(
-            lgamma(x).v, SIMD[dtype, width](lgamma_f64(x64)), atol=1e-8
+            lgamma(x), SIMD[dtype, width](lgamma_f64(x64)), atol=1e-8
         )
 
 
@@ -123,12 +123,12 @@ def test_gamma_agrees_at_the_reflection_boundary() raises:
     # x = 0.5 is the boundary the branchless blend picks a side at --
     # check both sides of it land on the same, correct value.
     assert_almost_equal(
-        gamma(pv(0.5)).v,
+        gamma(pv(0.5)),
         SIMD[dtype, width](1.7724538509055159),
         atol=1e-9,
     )
     assert_almost_equal(
-        gamma(pv(0.4999999)).v,
+        gamma(pv(0.4999999)),
         SIMD[dtype, width](gamma_f64(0.4999999)),
         atol=1e-6,
     )
@@ -141,7 +141,7 @@ def test_gamma_derivative_matches_gamma_times_digamma_for_negative_x() raises:
     var g = gamma(x)
     var digamma_neg_half = 0.03648997397857652
     assert_almost_equal(
-        g.deriv.v,
+        g.deriv,
         SIMD[dtype, width](gamma_f64(-0.5) * digamma_neg_half),
         atol=1e-6,
     )
@@ -155,7 +155,7 @@ def test_gammainc_matches_recurrence_for_negative_a() raises:
     var a = pv(-0.5)
     var a_plus_1 = pv(0.5)
     var x = pv(2.0)
-    var lhs = gammainc(a, x).v - gammainc(a_plus_1, x).v
+    var lhs = gammainc(a, x) - gammainc(a_plus_1, x)
     var rhs = (
         Float64(2.0) ** Float64(-0.5) * Float64(exp_f64(-2.0)) / gamma_f64(0.5)
     )
@@ -168,18 +168,18 @@ def test_digamma_matches_closed_form_values() raises:
     # 1/3 + 1/4 -- all exact expressions, not reference-library output.
     comptime euler_gamma = 0.5772156649015329
     assert_almost_equal(
-        digamma(pv(1)).v, SIMD[dtype, width](-euler_gamma), atol=1e-8
+        digamma(pv(1)), SIMD[dtype, width](-euler_gamma), atol=1e-8
     )
     assert_almost_equal(
-        digamma(pv(2)).v, SIMD[dtype, width](1.0 - euler_gamma), atol=1e-8
+        digamma(pv(2)), SIMD[dtype, width](1.0 - euler_gamma), atol=1e-8
     )
     assert_almost_equal(
-        digamma(pv(0.5)).v,
+        digamma(pv(0.5)),
         SIMD[dtype, width](-euler_gamma - 2.0 * 0.6931471805599453),
         atol=1e-8,
     )
     assert_almost_equal(
-        digamma(pv(5)).v,
+        digamma(pv(5)),
         SIMD[dtype, width](1.5061176684318003),
         atol=1e-8,
     )
@@ -188,8 +188,8 @@ def test_digamma_matches_closed_form_values() raises:
 def test_digamma_satisfies_the_recurrence() raises:
     # psi(x+1) = psi(x) + 1/x, for positive and negative x alike.
     for x64 in [0.3, 1.7, 4.2, 11.0, -0.4, -2.7]:
-        var lhs = Float64(digamma(pv(x64 + 1.0)).v)
-        var rhs = Float64(digamma(pv(x64)).v) + 1.0 / x64
+        var lhs = Float64(digamma(pv(x64 + 1.0)))
+        var rhs = Float64(digamma(pv(x64))) + 1.0 / x64
         assert_almost_equal(lhs, rhs, atol=1e-7)
 
 
@@ -199,9 +199,7 @@ def test_digamma_reflects_to_negative_arguments() raises:
     # `Dual` differentiates through whichever side that blend selects.
     comptime pi = 3.141592653589793
     for x64 in [0.2, 0.35, 0.8]:
-        var lhs = Float64(digamma(pv(1.0 - x64)).v) - Float64(
-            digamma(pv(x64)).v
-        )
+        var lhs = Float64(digamma(pv(1.0 - x64))) - Float64(digamma(pv(x64)))
         var rhs = pi * (cos_f64(pi * x64) / sin_f64(pi * x64))
         assert_almost_equal(lhs, rhs, atol=1e-6)
 

@@ -3,15 +3,15 @@
 
 from std.testing import TestSuite, assert_almost_equal
 
-from numax import Dual, Plain, legendre_p
+from numax import Dual, legendre_p
 
 comptime dtype = DType.float64
 comptime width = 1
-comptime D = Dual[Plain[dtype, width]]
+comptime D = Dual[SIMD[dtype, width]]
 
 
-def pv(x: Float64) -> Plain[dtype, width]:
-    return Plain[dtype, width].constant(x)
+def pv(x: Float64) -> SIMD[dtype, width]:
+    return SIMD[dtype, width](x)
 
 
 def test_low_degrees_match_closed_forms() raises:
@@ -19,20 +19,20 @@ def test_low_degrees_match_closed_forms() raises:
     # P_4 = (35x^4-30x^2+3)/8.
     for x64 in [-0.9, -0.3, 0.0, 0.25, 0.75, 1.0]:
         var x = pv(x64)
-        assert_almost_equal(legendre_p(0, x).v, SIMD[dtype, width](1.0))
-        assert_almost_equal(legendre_p(1, x).v, SIMD[dtype, width](x64))
+        assert_almost_equal(legendre_p(0, x), SIMD[dtype, width](1.0))
+        assert_almost_equal(legendre_p(1, x), SIMD[dtype, width](x64))
         assert_almost_equal(
-            legendre_p(2, x).v,
+            legendre_p(2, x),
             SIMD[dtype, width]((3.0 * x64 * x64 - 1.0) / 2.0),
             atol=1e-14,
         )
         assert_almost_equal(
-            legendre_p(3, x).v,
+            legendre_p(3, x),
             SIMD[dtype, width]((5.0 * x64**3 - 3.0 * x64) / 2.0),
             atol=1e-14,
         )
         assert_almost_equal(
-            legendre_p(4, x).v,
+            legendre_p(4, x),
             SIMD[dtype, width](
                 (35.0 * x64**4 - 30.0 * x64 * x64 + 3.0) / 8.0
             ),
@@ -44,18 +44,18 @@ def test_endpoints_are_plus_minus_one() raises:
     # P_n(1) = 1 and P_n(-1) = (-1)^n, exactly, for every n.
     for n in [1, 2, 5, 8, 13]:
         assert_almost_equal(
-            legendre_p(n, pv(1.0)).v, SIMD[dtype, width](1.0), atol=1e-12
+            legendre_p(n, pv(1.0)), SIMD[dtype, width](1.0), atol=1e-12
         )
         var expected = 1.0 if n % 2 == 0 else -1.0
         assert_almost_equal(
-            legendre_p(n, pv(-1.0)).v,
+            legendre_p(n, pv(-1.0)),
             SIMD[dtype, width](expected),
             atol=1e-12,
         )
 
 
 def test_negative_degree_is_p0() raises:
-    assert_almost_equal(legendre_p(-3, pv(0.4)).v, SIMD[dtype, width](1.0))
+    assert_almost_equal(legendre_p(-3, pv(0.4)), SIMD[dtype, width](1.0))
 
 
 def test_derivative_matches_the_standard_identity() raises:
@@ -64,11 +64,11 @@ def test_derivative_matches_the_standard_identity() raises:
     # differentiating the recurrence itself.
     comptime n = 6
     for x64 in [-0.8, -0.2, 0.35, 0.9]:
-        var d = legendre_p(n, D(pv(x64), pv(1.0))).deriv.v
+        var d = legendre_p(n, D(pv(x64), pv(1.0))).deriv
         var lhs = (x64 * x64 - 1.0) * Float64(d)
         var rhs = Float64(n) * (
-            x64 * Float64(legendre_p(n, pv(x64)).v)
-            - Float64(legendre_p(n - 1, pv(x64)).v)
+            x64 * Float64(legendre_p(n, pv(x64)))
+            - Float64(legendre_p(n - 1, pv(x64)))
         )
         assert_almost_equal(lhs, rhs, atol=1e-12)
 
@@ -84,7 +84,7 @@ def test_orthogonality_by_quadrature_on_a_fine_grid() raises:
     for i in range(num_points):
         var x64 = -1.0 + (Float64(i) + 0.5) * h
         var x = pv(x64)
-        total += Float64(legendre_p(2, x).v) * Float64(legendre_p(3, x).v) * h
+        total += Float64(legendre_p(2, x)) * Float64(legendre_p(3, x)) * h
     assert_almost_equal(total, 0.0, atol=1e-10)
 
 

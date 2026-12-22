@@ -23,7 +23,6 @@ from std.testing import TestSuite, assert_almost_equal, assert_equal
 
 from numax.core.tensor import Static
 from numax.core.dual import Dual
-from numax.core.plain import Plain
 from numax.core.functional import map_blocks
 from numax.linalg import solve
 
@@ -86,7 +85,7 @@ def _sum_step[
 def _solve_step[
     w: Int
 ](block: Array[SIMD[dtype, w], k_in]) -> Array[SIMD[dtype, w], n]:
-    comptime P = Plain[dtype, w]
+    comptime P = SIMD[dtype, w]
     var a = Array[P, n * n](uninitialized=True)
     comptime for j in range(n * n):
         a[j] = P(block[j])
@@ -97,32 +96,32 @@ def _solve_step[
     var x = solve[P, n](a^, b^)
     var out = Array[SIMD[dtype, w], n](uninitialized=True)
     comptime for j in range(n):
-        out[j] = x[j].v
+        out[j] = x[j]
     return out^
 
 
 def _sensitivity_step[
     w: Int
 ](block: Array[SIMD[dtype, w], k_in]) -> Array[SIMD[dtype, w], n]:
-    comptime P = Plain[dtype, w]
+    comptime P = SIMD[dtype, w]
     comptime D = Dual[P]
     var a = Array[D, n * n](uninitialized=True)
     comptime for j in range(n * n):
-        a[j] = D(P(block[j]), P.constant(1.0 if j == 0 else 0.0))
+        a[j] = D(P(block[j]), P(1.0 if j == 0 else 0.0))
     var b = Array[D, n](uninitialized=True)
     comptime for j in range(n):
-        b[j] = D(P(block[n * n + j]), P.constant(0.0))
+        b[j] = D(P(block[n * n + j]), P(0.0))
 
     var x = solve[D, n](a^, b^)
     var out = Array[SIMD[dtype, w], n](uninitialized=True)
     comptime for j in range(n):
-        out[j] = x[j].deriv.v
+        out[j] = x[j].deriv
     return out^
 
 
 def _host_solve(a: List[Float64], b: List[Float64]) -> List[Float64]:
     """One problem through the same `Array`-tier `solve`, on the host."""
-    comptime H = Plain[dtype]
+    comptime H = Scalar[dtype]
     var matrix = Array[H, n * n](uninitialized=True)
     for j in range(n * n):
         matrix[j] = H.constant(a[j])
@@ -133,7 +132,7 @@ def _host_solve(a: List[Float64], b: List[Float64]) -> List[Float64]:
     var x = solve[H, n](matrix^, vector^)
     var out = List[Float64](length=n, fill=0.0)
     for j in range(n):
-        out[j] = Float64(x[j].v)
+        out[j] = Float64(x[j])
     return out^
 
 

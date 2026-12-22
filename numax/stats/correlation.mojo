@@ -106,7 +106,6 @@ from ..core._drive import (
     _require_contiguous,
     _target,
 )
-from ..core.plain import Plain
 from ..core.rowwise import sum_axis
 from .distributions import norm, t
 from .statistics import mean as _mean_axis, sum as _tsum
@@ -115,8 +114,6 @@ from ..core.ops import (
     multiply as _tmultiply,
     subtract as _tsubtract,
 )
-
-comptime _P = Plain[DType.float64]
 
 
 def _as_float64[dtype: DType](values: List[Scalar[dtype]]) -> List[Float64]:
@@ -150,13 +147,13 @@ def _covariance(
 
 def _t_two_sided(statistic: Float64, df: Float64) -> Float64:
     """`2 * P(T > |statistic|)` on `df` degrees of freedom."""
-    var tail = t.sf[_P](_P(abs(statistic)), _P(df))
-    return 2.0 * Float64(tail.v)
+    var tail = t.sf[Float64](abs(statistic), df)
+    return 2.0 * tail
 
 
 def _normal_two_sided(z: Float64) -> Float64:
-    var tail = norm.sf[_P](_P(abs(z)), _P(0.0), _P(1.0))
-    return 2.0 * Float64(tail.v)
+    var tail = norm.sf[Float64](abs(z), 0.0, 1.0)
+    return 2.0 * tail
 
 
 comptime _BlockIn[dtype: DType] = TileTensor[

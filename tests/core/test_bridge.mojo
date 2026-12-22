@@ -26,7 +26,7 @@ from linalg.matmul import matmul as max_matmul
 from nn.reshape import reshape as nn_reshape
 from std.utils import IndexList
 
-from numax import Dual, Gradient, Plain
+from numax import Dual, Gradient
 from numax.core.tensor import (
     Dynamic,
     Static,
@@ -42,7 +42,7 @@ from numax.core.functional import map_strided
 from numax.linalg import matmul
 
 comptime dtype = DType.float64
-comptime P = Plain[dtype]
+comptime P = Scalar[dtype]
 
 
 def _matrix() raises -> Static[dtype, 2, 2]:
@@ -96,7 +96,7 @@ def test_a_tensor_can_be_factored_and_lowered_back() raises:
 def test_the_identity_lifts_to_a_determinant_of_one() raises:
     var ctx = DeviceContext.cpu()
     var i3 = eye[3](ctx)
-    assert_almost_equal(det[P, 3](to_array[P](i3)).v, Scalar[dtype](1.0))
+    assert_almost_equal(det[P, 3](to_array[P](i3)), Scalar[dtype](1.0))
 
 
 def test_lifting_at_dual_still_differentiates() raises:
@@ -105,15 +105,15 @@ def test_lifting_at_dual_still_differentiates() raises:
     # differentiating det gives the cofactor, which is 3 for this matrix.
     var a = _matrix()
     var lifted = to_array[Dual[P]](a)
-    lifted[0] = Dual[P](P.constant(4.0), P.one())
-    assert_almost_equal(det[Dual[P], 2](lifted).deriv.v, Scalar[dtype](3.0))
+    lifted[0] = Dual[P](P(4.0), P(1.0))
+    assert_almost_equal(det[Dual[P], 2](lifted).deriv, Scalar[dtype](3.0))
 
 
 def _cholesky_at[eps: Float64]() raises -> Array[P, 4]:
     """The Cholesky factor of `[[4 + eps, 2], [2, 3]]` at `Plain` -- the
     finite-difference reference for the `Dual` lowering below."""
     var perturbed = to_array[P](_matrix())
-    perturbed[0] = P.constant(4.0 + eps)
+    perturbed[0] = P(4.0 + eps)
     return cholesky[P, 2](perturbed)
 
 
@@ -122,7 +122,7 @@ def test_lowering_a_dual_cholesky_matches_a_finite_difference() raises:
     # carries the factor and its derivative, and both come back as tensors.
     var ctx = DeviceContext.cpu()
     var seeded = to_array[Dual[P]](_matrix())
-    seeded[0] = Dual[P](P.constant(4.0), P.one())
+    seeded[0] = Dual[P](P(4.0), P(1.0))
 
     var lowered = to_tensor[dtype, 2, 2](cholesky[Dual[P], 2](seeded), ctx)
     var value = lowered[0].to_host()
@@ -133,8 +133,8 @@ def test_lowering_a_dual_cholesky_matches_a_finite_difference() raises:
     var up = _cholesky_at[h]()
     var down = _cholesky_at[-h]()
     for i in range(4):
-        assert_almost_equal(value[i], plain[i].v)
-        var central = (up[i].v - down[i].v) / Scalar[dtype](2.0 * h)
+        assert_almost_equal(value[i], plain[i])
+        var central = (up[i] - down[i]) / Scalar[dtype](2.0 * h)
         assert_almost_equal(deriv[i], central, atol=1e-8)
 
 
@@ -184,7 +184,7 @@ def test_lifted_values_match_the_source_elements() raises:
     var a = _matrix()
     var lifted = to_array[P](a)
     for i in range(4):
-        assert_almost_equal(lifted[i].v, a[i])
+        assert_almost_equal(lifted[i], a[i])
 
 
 def test_from_tile_round_trips_the_elements() raises:

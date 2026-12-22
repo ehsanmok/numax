@@ -42,7 +42,7 @@ from max.gpu.host import DeviceContext
 from std.sys.info import simd_width_of
 from std.time import perf_counter_ns
 
-from numax import Plain, gaussian
+from numax import gaussian
 from numax.core.functional import map
 
 comptime dtype = DType.float32
@@ -54,7 +54,7 @@ comptime sizes = [1 << 16, 1 << 18, 1 << 20, 1 << 22, 1 << 24, 1 << 26]
 
 
 def gaussian_step[w: Int](x: SIMD[dtype, w]) -> SIMD[dtype, w]:
-    return gaussian(Plain[dtype, w](x)).v
+    return gaussian(SIMD[dtype, w](x))
 
 
 def bench_at_size[n: Int](mut ctx: DeviceContext[]) raises -> Bool:

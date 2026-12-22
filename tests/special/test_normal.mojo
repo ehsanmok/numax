@@ -8,7 +8,6 @@ from std.testing import TestSuite, assert_almost_equal, assert_true
 
 from numax import (
     Dual,
-    Plain,
     expit,
     log_expit,
     log_ndtr,
@@ -17,12 +16,12 @@ from numax import (
     sigmoid,
 )
 
-comptime P = Plain[DType.float64, 1]
+comptime P = Float64
 comptime D = Dual[P]
 
 
 def _v(x: P) -> Float64:
-    return x.v[0]
+    return x[0]
 
 
 def _close(got: Float64, want: Float64, rel: Float64 = 4e-15) raises:
@@ -92,15 +91,15 @@ def test_derivatives_through_dual() raises:
     var x = 0.8
     var phi = inv_sqrt_2pi * _exp(-0.5 * x * x)
     var d = ndtr(D(P(x), P(1.0)))
-    _close(d.deriv.v[0], phi, 1e-14)
+    _close(d.deriv[0], phi, 1e-14)
     var l = log_ndtr(D(P(x), P(1.0)))
-    _close(l.deriv.v[0], phi / _v(ndtr(P(x))), 1e-14)
+    _close(l.deriv[0], phi / _v(ndtr(P(x))), 1e-14)
     var tail = log_ndtr(D(P(-30.0), P(1.0)))
     # Mills' ratio: phi(x) / Phi(x) ~ -x - 1/x + 2/x^3 far below.
-    assert_almost_equal(tail.deriv.v[0], 30.0333, atol=1e-3)
+    assert_almost_equal(tail.deriv[0], 30.0333, atol=1e-3)
     var q = ndtri(D(P(0.2), P(1.0)))
-    var at = q.value.v[0]
-    _close(q.deriv.v[0], 1.0 / (inv_sqrt_2pi * _exp(-0.5 * at * at)), 1e-9)
+    var at = q.value[0]
+    _close(q.deriv[0], 1.0 / (inv_sqrt_2pi * _exp(-0.5 * at * at)), 1e-9)
 
 
 def test_expit_is_sigmoid_and_log_expit_is_stable() raises:

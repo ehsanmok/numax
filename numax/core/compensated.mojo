@@ -48,7 +48,7 @@ def _split_f64[
 
 
 @fieldwise_init
-struct Compensated[dtype: DType, width: Int](
+struct Compensated[dtype: DType = DType.float64, width: Int = 1](
     Deinitable,
     FloatLike where dtype.is_floating_point(),
     ImplicitlyCopyable,

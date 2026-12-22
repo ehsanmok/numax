@@ -18,12 +18,12 @@ from std.math import cos, sqrt
 
 from max.gpu.host import DeviceContext
 
-from numax import Dual, FloatLike, Plain
+from numax import Dual, FloatLike
 from numax.core.tensor import Static, Tensor, linspace, meshgrid
 from numax.core.functional import map
 
 comptime dtype = DType.float64
-comptime P = Plain[dtype]
+comptime P = Scalar[dtype]
 
 comptime rows = 40
 comptime cols = 76
@@ -126,5 +126,5 @@ def main() raises:
     print()
     print("Move the sources by 1%, and the fringe phase moves by")
     print(
-        " ", at_dual.deriv.v * separation * 0.01, "rad -- from the same kernel."
+        " ", at_dual.deriv * separation * 0.01, "rad -- from the same kernel."
     )

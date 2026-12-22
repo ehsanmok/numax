@@ -12,7 +12,7 @@ from std.math import cos as cos_f64, pi, sin as sin_f64
 from numax.core.libm import exp as exp_f64
 from std.testing import TestSuite, assert_almost_equal, assert_true
 
-from numax import Dual, FloatLike, Gradient, Plain
+from numax import Dual, FloatLike, Gradient
 from numax.optimize import (
     bfgs,
     brentq,
@@ -22,7 +22,7 @@ from numax.optimize import (
     newton_tol,
 )
 
-comptime P = Plain[DType.float64, 1]
+comptime P = Float64
 
 
 def cos_minus_x[U: FloatLike](x: U) -> U:
@@ -103,9 +103,9 @@ def test_newton_tol_agrees_with_the_tier_one_sibling() raises:
     # place -- that is what makes them siblings rather than alternatives.
     from numax.optimize import newton
 
-    var fixed = newton[P, cos_minus_x](P.constant(0.5))
+    var fixed = newton[P, cos_minus_x](P(0.5))
     var adaptive = newton_tol[cos_minus_x](0.5)
-    assert_almost_equal(Float64(fixed.v), adaptive.x, atol=1e-12)
+    assert_almost_equal(Float64(fixed), adaptive.x, atol=1e-12)
 
 
 # ------------------------------------------------------------------
@@ -249,13 +249,13 @@ def test_ad_gradient_beats_a_central_difference() raises:
     var seeded = Array[G, 2](fill=G.constant(0.0))
     seeded[0] = G.variable(x0, 0)
     seeded[1] = G.variable(y0, 1)
-    var exact = Float64(rosenbrock[G](seeded^).grad[0].v)
+    var exact = Float64(rosenbrock[G](seeded^).grad[0])
 
     def plain_at(x: Float64, y: Float64) -> Float64:
-        var v = Array[P, 2](fill=P.constant(0.0))
-        v[0] = P.constant(x)
-        v[1] = P.constant(y)
-        return Float64(rosenbrock[P](v^).v)
+        var v = Array[P, 2](fill=P(0.0))
+        v[0] = P(x)
+        v[1] = P(y)
+        return Float64(rosenbrock[P](v^))
 
     # Sweep h and keep the *best* central difference, so the comparison is
     # against finite differencing at its most favorable rather than a
@@ -283,13 +283,13 @@ def test_bfgs_objective_is_the_same_function_evaluated_three_ways() raises:
     comptime D = Dual[P]
     comptime G = Gradient[P, 2]
 
-    var plain_v = Array[P, 2](fill=P.constant(0.0))
-    plain_v[0] = P.constant(0.5)
-    plain_v[1] = P.constant(0.5)
-    var value_plain = Float64(rosenbrock[P](plain_v^).v)
+    var plain_v = Array[P, 2](fill=P(0.0))
+    plain_v[0] = P(0.5)
+    plain_v[1] = P(0.5)
+    var value_plain = Float64(rosenbrock[P](plain_v^))
 
     var dual_v = Array[D, 2](fill=D.constant(0.0))
-    dual_v[0] = D(P.constant(0.5), P.one())
+    dual_v[0] = D(P(0.5), P(1.0))
     dual_v[1] = D.constant(0.5)
     var evaluated_dual = rosenbrock[D](dual_v^)
 
@@ -298,11 +298,11 @@ def test_bfgs_objective_is_the_same_function_evaluated_three_ways() raises:
     grad_v[1] = G.variable(0.5, 1)
     var evaluated_grad = rosenbrock[G](grad_v^)
 
-    assert_almost_equal(value_plain, Float64(evaluated_dual.value.v))
-    assert_almost_equal(value_plain, Float64(evaluated_grad.value.v))
+    assert_almost_equal(value_plain, Float64(evaluated_dual.value))
+    assert_almost_equal(value_plain, Float64(evaluated_grad.value))
     # Dual seeded on x tracks the same partial Gradient reports at index 0.
     assert_almost_equal(
-        Float64(evaluated_dual.deriv.v), Float64(evaluated_grad.grad[0].v)
+        Float64(evaluated_dual.deriv), Float64(evaluated_grad.grad[0])
     )
 
 
@@ -415,15 +415,15 @@ def test_the_fitted_jacobian_is_exact_where_a_difference_is_not() raises:
     var evaluated = decay[Gradient[P, 2]](Gradient[P, 2].constant(1.5), p^)
 
     var exact = -1.5 * 2.5 * exp_f64(-0.75 * 1.5)
-    var ad_error = abs(Float64(evaluated.grad[1].v) - exact)
+    var ad_error = abs(Float64(evaluated.grad[1]) - exact)
 
     var h = 1e-8
-    var plain = Array[P, 2](fill=P.constant(0.0))
+    var plain = Array[P, 2](fill=P(0.0))
     plain[0] = P(2.5)
     plain[1] = P(0.75)
-    var base = Float64(decay[P](P(1.5), plain.copy()).v)
+    var base = Float64(decay[P](P(1.5), plain.copy()))
     plain[1] = P(0.75 + h)
-    var shifted = Float64(decay[P](P(1.5), plain^).v)
+    var shifted = Float64(decay[P](P(1.5), plain^))
     var difference_error = abs((shifted - base) / h - exact)
 
     # Both routes call the same `exp` -- numax's own, from `numax.core.libm`,

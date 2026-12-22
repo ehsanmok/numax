@@ -6,7 +6,7 @@ from std.testing import TestSuite, assert_almost_equal, assert_false
 
 from max.gpu.host import DeviceContext
 
-from numax import Plain, wofz
+from numax import wofz
 from numax.core.complex import Complex
 from numax.core.functional import map
 from numax.core.tensor import Static
@@ -15,17 +15,17 @@ comptime f32 = DType.float32
 comptime n = 256
 
 
-def _z[w: Int](x: SIMD[f32, w]) -> Complex[Plain[f32, w]]:
+def _z[w: Int](x: SIMD[f32, w]) -> Complex[SIMD[f32, w]]:
     # `y = 0.3 x`: the lanes with negative `x` sit below the axis.
-    return Complex[Plain[f32, w]](Plain[f32, w](x), Plain[f32, w](x * 0.3))
+    return Complex[SIMD[f32, w]](SIMD[f32, w](x), SIMD[f32, w](x * 0.3))
 
 
 def _re[w: Int](x: SIMD[f32, w]) -> SIMD[f32, w]:
-    return wofz(_z(x)).re.v
+    return wofz(_z(x)).re
 
 
 def _im[w: Int](x: SIMD[f32, w]) -> SIMD[f32, w]:
-    return wofz(_z(x)).im.v
+    return wofz(_z(x)).im
 
 
 def _values(ctx: DeviceContext.Optional) raises -> Static[f32, n]:

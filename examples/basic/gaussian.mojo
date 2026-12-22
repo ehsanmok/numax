@@ -20,7 +20,7 @@ GPU.
 from std.math import exp
 from std.sys.info import simd_width_of
 
-from numax import Compensated, Dual, Plain, gaussian, zeros
+from numax import Compensated, Dual, gaussian, zeros
 from numax.core.functional import map
 
 comptime dtype = DType.float32
@@ -29,13 +29,13 @@ comptime width = simd_width_of[dtype]()
 
 
 def gaussian_step[w: Int](x: SIMD[dtype, w]) -> SIMD[dtype, w]:
-    return gaussian(Plain[dtype, w](x)).v
+    return gaussian(SIMD[dtype, w](x))
 
 
 def gaussian_deriv_step[w: Int](x: SIMD[dtype, w]) -> SIMD[dtype, w]:
     return gaussian(
-        Dual[Plain[dtype, w]](Plain[dtype, w](x), Plain[dtype, w](1))
-    ).deriv.v
+        Dual[SIMD[dtype, w]](SIMD[dtype, w](x), SIMD[dtype, w](1))
+    ).deriv
 
 
 def gaussian_compensated_value_step[

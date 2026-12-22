@@ -49,7 +49,6 @@ from std.collections import Array
 
 from ..core.dual import Dual
 from ..core.numeric import FloatLike
-from ..core.plain import Plain
 from ._array.ode import dopri5_step
 from .ode import dopri5_step as _tensor_dopri5_step
 from .ode import _axpy_into, _dopri5_stages, _Stages
@@ -74,7 +73,7 @@ from ._array.quadrature import (
 # struct instantiated with a function-level `DType` as a `FloatLike`
 # argument -- `numax.optimize`'s `Array` tier's drivers take `dtype` that way -- so
 # a per-call dtype is a change of this file, not a language limit.
-comptime _P = Plain[DType.float64, 1]
+comptime _P = Float64
 
 
 @fieldwise_init
@@ -170,15 +169,13 @@ def quad[
         var mid = (panel_lo + panel_hi) / 2
 
         var whole = Float64(
-            gauss_legendre[_P, f, n](
-                _P.constant(panel_lo), _P.constant(panel_hi)
-            ).v
+            gauss_legendre[_P, f, n](Float64(panel_lo), Float64(panel_hi))
         )
         var left = Float64(
-            gauss_legendre[_P, f, n](_P.constant(panel_lo), _P.constant(mid)).v
+            gauss_legendre[_P, f, n](Float64(panel_lo), Float64(mid))
         )
         var right = Float64(
-            gauss_legendre[_P, f, n](_P.constant(mid), _P.constant(panel_hi)).v
+            gauss_legendre[_P, f, n](Float64(mid), Float64(panel_hi))
         )
         var halves = left + right
         var panel_error = abs(halves - whole)
@@ -384,11 +381,9 @@ def solve_ivp[
         if abs(h) > abs(t1 - t):
             h = t1 - t
 
-        var stepped = dopri5_step[_P, f](
-            _P.constant(t), _P.constant(y), _P.constant(h)
-        )
-        var y_next = Float64(stepped[0].v)
-        var error = Float64(stepped[1].v)
+        var stepped = dopri5_step[_P, f](Float64(t), Float64(y), Float64(h))
+        var y_next = Float64(stepped[0])
+        var error = Float64(stepped[1])
 
         var tolerance = atol + rtol * max(abs(y), abs(y_next))
         # A step whose error estimate underflows to zero is as good as it
@@ -626,15 +621,15 @@ def _trapezoid_step[
     caller. Explicit Euler supplies the initial guess; near-quadratic
     convergence takes it from there in a handful of iterations.
     """
-    var f0 = f[_P](_P.constant(t), _P.constant(y)).v
+    var f0 = f[_P](Float64(t), Float64(y))
     var guess = y + h * Float64(f0)
 
     for _ in range(20):
         var evaluated = f[Dual[_P]](
-            Dual[_P].constant(t + h), Dual[_P](_P(guess), _P.one())
+            Dual[_P].constant(t + h), Dual[_P](guess, Float64(1.0))
         )
-        var residual = guess - y - 0.5 * h * (Float64(f0) + evaluated.value.v)
-        var slope = 1.0 - 0.5 * h * evaluated.deriv.v
+        var residual = guess - y - 0.5 * h * (Float64(f0) + evaluated.value)
+        var slope = 1.0 - 0.5 * h * evaluated.deriv
         if abs(slope) < 1e-300:
             break
         var step = residual / slope
@@ -767,7 +762,7 @@ def fixed_quad[
     Returns:
         The `n`-point Gauss-Legendre estimate of the integral.
     """
-    return gauss_legendre[_P, f, n](_P(a), _P(b)).v[0]
+    return gauss_legendre[_P, f, n](a, b)
 
 
 def dblquad[
@@ -828,7 +823,7 @@ def dblquad[
             comptime node_j = nodes[j]
             comptime weight_j = weights[j]
             var yj = mid_y + span_y * node_j
-            inner += weight_j * f(_P(xi), _P(yj)).v[0]
+            inner += weight_j * f(xi, yj)
         total += weight_i * inner
     return total * span_x * span_y
 

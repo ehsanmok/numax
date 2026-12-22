@@ -11,7 +11,8 @@ kernels where MAX ships them and extending the rest in MAX's idiom with zero
 per-vendor code.
 
 Kernels, decompositions, quadrature rules, ODE steps, and root finders written
-against `FloatLike` run unchanged at `Plain` (hardware SIMD), `Dual` (exact
+against `FloatLike` run unchanged at native `SIMD`/`Float32`/`Float64`
+(via Mojo 1.3's retroactive `__extension SIMD(FloatLike)`), `Dual` (exact
 forward-mode derivatives), `Gradient` (full gradients), `Compensated`
 (extended precision), `Complex`, `Interval`, or `Decimal`, and they nest.
 
@@ -22,15 +23,15 @@ clustering, n-d image processing, arbitrary-precision integers, and
 `.npy`/`.npz`/text I/O.
 
 ```mojo
-from numax import Dual, FloatLike, Plain, f32
+from numax import Dual, FloatLike
 
 def g[T: FloatLike](x: T) -> T:
     return (-(x * x)).exp()
 
 def main():
-    print(g(Plain[f32](0.5)).v)              # 0.7788008  value
-    var d = g(Dual[Plain[f32]].seed(0.5))    # derivative seeded to 1
-    print(d.value.v, d.deriv.v)              # 0.7788008 -0.7788008
+    print(g(Float32(0.5)))                   # 0.7788008  value
+    var d = g(Dual[Float32].seed(0.5))       # derivative seeded to 1
+    print(d.value, d.deriv)                  # 0.7788008 -0.7788008
 ```
 
 ## Layout
@@ -280,7 +281,6 @@ from .core.ops import (
     right_shift,
     subtract,
 )
-from .core.plain import Plain
 from .core.dtypes import (
     bf16,
     bool,

@@ -22,7 +22,7 @@ from std.math import exp
 from std.sys.info import simd_width_of
 from std.time import perf_counter_ns
 
-from numax import Plain, gaussian
+from numax import gaussian
 from numax.core.functional import map
 
 comptime dtype = DType.float32
@@ -44,7 +44,7 @@ def raw_gaussian_loop(xs: List[Scalar[dtype]], mut ys: List[Scalar[dtype]]):
 
 
 def gaussian_step[w: Int](x: SIMD[dtype, w]) -> SIMD[dtype, w]:
-    return gaussian(Plain[dtype, w](x)).v
+    return gaussian(SIMD[dtype, w](x))
 
 
 def bench_raw(xs: List[Scalar[dtype]], mut ys: List[Scalar[dtype]]) -> Int:

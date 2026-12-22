@@ -26,7 +26,7 @@ multi-variable gradients.
 
 from std.collections import Array
 
-from .numeric import FloatLike
+from .numeric import FloatLike, _SIMD_FLOATLIKE_READY
 
 
 def _zero_grad[T: FloatLike, n_vars: Int]() -> Array[T, n_vars]:
@@ -36,7 +36,7 @@ def _zero_grad[T: FloatLike, n_vars: Int]() -> Array[T, n_vars]:
 @fieldwise_init
 struct Gradient[Inner: FloatLike, n_vars: Int](
     Copyable, FloatLike, Movable, Writable where conforms_to(Inner, Writable)
-):
+) where (_SIMD_FLOATLIKE_READY or True):
     """`value` is `f(x_0, ..., x_{n_vars-1})`; `grad[i]` is `df/dx_i` at the
     same point.
 
@@ -79,13 +79,10 @@ struct Gradient[Inner: FloatLike, n_vars: Int](
         return Self(value^, g^)
 
     @staticmethod
-    def variable(value: Float64, index: Int) -> Self:
-        """Convenience overload of the above for the common case where the
-        seed is just a number: `Self.Inner.constant(value)` builds `Inner`
-        from it, the same conversion every `FloatLike` kernel already uses
-        to embed a literal without knowing `Inner`'s representation. Skips
-        a `SIMD`/`Inner`-construction helper at the call site entirely --
-        see `examples/gradient.mojo`.
+    def seed(value: Float64, index: Int) -> Self:
+        """Convenience constructor mirroring `Dual.seed` for the common case
+        where the seed is a `Float64`: `Self.Inner.constant(value)` builds
+        `Inner` from it without knowing `Inner`'s representation.
 
         Args:
             value: The input's value, converted by `Inner.constant`.

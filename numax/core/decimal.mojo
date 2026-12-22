@@ -41,7 +41,7 @@ def _pow10[n: Int]() -> Int64:
 
 
 @fieldwise_init
-struct Decimal[width: Int, scale: Int](
+struct Decimal[width: Int = 1, scale: Int = 6](
     Copyable, Deinitable, FloatLike, Movable, Writable
 ):
     """`raw` is the value times `10^scale`, stored exactly as an integer.

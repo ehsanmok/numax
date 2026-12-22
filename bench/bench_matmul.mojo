@@ -7,8 +7,8 @@ competitors at the same job, and the point of this benchmark is to show
 where the line falls rather than to declare a winner:
 
 1. **MAX** -- one `n x n` product per call, `target="cpu"`.
-2. **numax, scalar** -- the same single product through `Plain[dtype]`.
-3. **numax, batched** -- `Plain[dtype, width]` does `width` independent
+2. **numax, scalar** -- the same single product through `Scalar[dtype]`.
+3. **numax, batched** -- `SIMD[dtype, width]` does `width` independent
    products in one call, one per SIMD lane, which is the shape a
    per-element kernel actually needs and the shape MAX's API cannot
    express at all. Reported per matrix, so the column is comparable.
@@ -25,7 +25,6 @@ from std.collections import Array
 from std.sys.info import simd_width_of
 from std.time import perf_counter_ns
 
-from numax import Plain
 from numax.linalg import matmul
 
 comptime dtype = DType.float32
@@ -39,10 +38,10 @@ def _entry(i: Int, salt: Int) -> Float64:
     return Float64((i * 37 + salt * 11) % 17) * 0.0625 - 0.5
 
 
-def _numax_operands[n: Int, w: Int](salt: Int) -> Array[Plain[dtype, w], n * n]:
-    var out = Array[Plain[dtype, w], n * n](fill=Plain[dtype, w].constant(0))
+def _numax_operands[n: Int, w: Int](salt: Int) -> Array[SIMD[dtype, w], n * n]:
+    var out = Array[SIMD[dtype, w], n * n](fill=SIMD[dtype, w](0))
     for i in range(n * n):
-        out[i] = Plain[dtype, w](SIMD[dtype, w](Scalar[dtype](_entry(i, salt))))
+        out[i] = SIMD[dtype, w](SIMD[dtype, w](Scalar[dtype](_entry(i, salt))))
     return out^
 
 
@@ -63,11 +62,11 @@ def run[n: Int](timed_iters: Int) raises:
     var ea_wide = _numax_operands[n, width](0)
     var eb_wide = _numax_operands[n, width](1)
 
-    var ec = matmul[Plain[dtype], n](ea, eb)
+    var ec = matmul[Scalar[dtype], n](ea, eb)
     for _ in range(warmup_iters):
         max_matmul[target="cpu"](c, a, b)
-        _ = matmul[Plain[dtype], n](ea, eb)
-        _ = matmul[Plain[dtype, width], n](ea_wide, eb_wide)
+        _ = matmul[Scalar[dtype], n](ea, eb)
+        _ = matmul[SIMD[dtype, width], n](ea_wide, eb_wide)
 
     var t0 = perf_counter_ns()
     for _ in range(timed_iters):
@@ -76,19 +75,19 @@ def run[n: Int](timed_iters: Int) raises:
 
     t0 = perf_counter_ns()
     for _ in range(timed_iters):
-        _ = matmul[Plain[dtype], n](ea, eb)
+        _ = matmul[Scalar[dtype], n](ea, eb)
     var scalar_ns = Float64(perf_counter_ns() - t0) / Float64(timed_iters)
 
     t0 = perf_counter_ns()
     for _ in range(timed_iters):
-        _ = matmul[Plain[dtype, width], n](ea_wide, eb_wide)
+        _ = matmul[SIMD[dtype, width], n](ea_wide, eb_wide)
     var batched_ns = (
         Float64(perf_counter_ns() - t0) / Float64(timed_iters) / Float64(width)
     )
 
     var max_diff = Float64(0)
     for i in range(n * n):
-        var diff = abs(Float64(c_store[i]) - Float64(ec[i].v[0]))
+        var diff = abs(Float64(c_store[i]) - Float64(ec[i][0]))
         if diff > max_diff:
             max_diff = diff
 

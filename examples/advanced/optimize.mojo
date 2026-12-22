@@ -28,11 +28,11 @@ GPU-launchable, which is what "tier 2" means.
 
 from std.collections import Array
 
-from numax import Dual, FloatLike, Gradient, Plain
+from numax import Dual, FloatLike, Gradient
 from numax.optimize import bfgs, brentq, newton_tol
 from numax.optimize import newton
 
-comptime P = Plain[DType.float64, 1]
+comptime P = Float64
 comptime G = Gradient[P, 2]
 
 
@@ -56,10 +56,10 @@ def rosenbrock[U: FloatLike](v: Array[U, 2]) -> U:
 
 def value_at(x: Float64, y: Float64) -> Float64:
     """`rosenbrock` at `Plain` -- the same kernel, no derivative."""
-    var v = Array[P, 2](fill=P.constant(0.0))
-    v[0] = P.constant(x)
-    v[1] = P.constant(y)
-    return Float64(rosenbrock[P](v^).v)
+    var v = Array[P, 2](fill=P(0.0))
+    v[0] = P(x)
+    v[1] = P(y)
+    return Float64(rosenbrock[P](v^))
 
 
 def main() raises:
@@ -67,13 +67,13 @@ def main() raises:
     print()
 
     # The same `rosenbrock` body, evaluated three ways at (0.5, 0.5).
-    var plain_v = Array[P, 2](fill=P.constant(0.0))
-    plain_v[0] = P.constant(0.5)
-    plain_v[1] = P.constant(0.5)
+    var plain_v = Array[P, 2](fill=P(0.0))
+    plain_v[0] = P(0.5)
+    plain_v[1] = P(0.5)
     print("Plain     f(0.5, 0.5)      =", rosenbrock[P](plain_v^))
 
     var dual_v = Array[Dual[P], 2](fill=Dual[P].constant(0.0))
-    dual_v[0] = Dual[P](P.constant(0.5), P.one())
+    dual_v[0] = Dual[P](P(0.5), P(1.0))
     dual_v[1] = Dual[P].constant(0.5)
     var d = rosenbrock[Dual[P]](dual_v^)
     print("Dual      df/dx            =", d.deriv)
@@ -94,7 +94,7 @@ def main() raises:
     print()
 
     # Tier 1: fixed 20 Newton steps, GPU-launchable, no convergence test.
-    var tier1 = newton[P, cos_minus_x](P.constant(0.5))
+    var tier1 = newton[P, cos_minus_x](P(0.5))
     print("numax.optimize.newton  (tier 1, fixed 20 steps) =", tier1)
 
     # Tier 2: the same mathematics, iterating until the step is tiny, and
@@ -145,7 +145,7 @@ def main() raises:
     # df/dx of Rosenbrock at (0.5, 0.5) is
     #   -2*(1 - x) - 400*x*(y - x*x) = -1.0 - 200*0.25 = -51.0
     comptime analytic = -51.0
-    var exact = Float64(g.grad[0].v)
+    var exact = Float64(g.grad[0])
     print("analytic          :", analytic)
     print("forward-mode AD   :", exact, " error:", abs(exact - analytic))
     print()

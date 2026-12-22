@@ -19,7 +19,6 @@ from std.testing import (
 
 from max.gpu.host import DeviceContext
 
-from numax import Plain
 from numax.core.tensor import Static, to_array
 from numax.core.tensor import transpose
 from numax.linalg import eigvals as tensor_eigvals
@@ -46,7 +45,7 @@ from numax.linalg import eigvals
 from numax.signal import convolve
 
 comptime dtype = DType.float64
-comptime P = Plain[DType.float64, 1]
+comptime P = Float64
 
 
 # --- toeplitz ---------------------------------------------------------------
@@ -157,8 +156,8 @@ def test_companion_eigenvalues_are_the_polynomial_roots() raises:
     var found_two = False
     var found_three = False
     for i in range(3):
-        var re = roots[i].re.v
-        assert_true(abs(roots[i].im.v) < 1e-6, "the roots are real")
+        var re = roots[i].re
+        assert_true(abs(roots[i].im) < 1e-6, "the roots are real")
         if abs(re - 1.0) < 1e-6:
             found_one = True
         if abs(re - 2.0) < 1e-6:
@@ -246,18 +245,18 @@ def test_convolution_matrix_times_a_vector_is_a_convolution() raises:
     var v = Static[dtype, 4]([2.0, 0.0, -1.0, 5.0], ctx)
     var got = matvec(c, v).to_host()
 
-    var a_arr = Array[P, 3](fill=P.constant(0.0))
+    var a_arr = Array[P, 3](fill=P(0.0))
     var a_values = [1.0, -2.0, 3.0]
     for i in range(3):
-        a_arr[i] = P.constant(a_values[i])
-    var v_arr = Array[P, 4](fill=P.constant(0.0))
+        a_arr[i] = P(a_values[i])
+    var v_arr = Array[P, 4](fill=P(0.0))
     var v_values = [2.0, 0.0, -1.0, 5.0]
     for i in range(4):
-        v_arr[i] = P.constant(v_values[i])
+        v_arr[i] = P(v_values[i])
     var want = convolve[P, 3, 4](a_arr, v_arr)
 
     for i in range(6):
-        assert_almost_equal(Float64(got[i]), want[i].v, atol=1e-12)
+        assert_almost_equal(Float64(got[i]), want[i], atol=1e-12)
 
 
 def main() raises:
@@ -459,8 +458,8 @@ def test_fiedler_companion_has_the_polynomial_roots_as_eigenvalues() raises:
     var values = eigvals[P, 3](to_array[P](fc))
     var found = List[Float64]()
     for i in range(3):
-        assert_almost_equal(Float64(values[i].im.v), 0.0, atol=1e-8)
-        found.append(Float64(values[i].re.v))
+        assert_almost_equal(Float64(values[i].im), 0.0, atol=1e-8)
+        found.append(Float64(values[i].re))
     for expected in [1.0, 2.0, 3.0]:
         var matched = False
         for got in found:

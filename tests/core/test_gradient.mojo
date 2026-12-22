@@ -1,8 +1,8 @@
 """Tests for `numax.Gradient` against closed-form partial derivatives.
 
-`comptime InnerT = Plain[dtype, width]` and `comptime G2 = Gradient[InnerT,
+`comptime InnerT = SIMD[dtype, width]` and `comptime G2 = Gradient[InnerT,
 2]` give two-variable gradients a fixed shape without every test spelling
-out `Gradient[Plain[dtype, width], 2]`. Every test seeds via `variable`'s
+out `Gradient[SIMD[dtype, width], 2]`. Every test seeds via `variable`'s
 `Float64` overload (`G2.variable(2.0, 0)`) rather than building an `Inner`
 by hand first -- `test_variable_float64_overload_matches_inner_overload`
 below is the one test checking that overload directly against the other.
@@ -12,11 +12,11 @@ from std.math import cos
 from std.math import sin
 from std.testing import TestSuite, assert_almost_equal
 
-from numax import Gradient, Plain
+from numax import Gradient
 
 comptime dtype = DType.float64
 comptime width = 1
-comptime InnerT = Plain[dtype, width]
+comptime InnerT = SIMD[dtype, width]
 comptime G2 = Gradient[InnerT, 2]
 
 
@@ -30,31 +30,31 @@ def var_y(y: Float64) -> G2:
 
 def test_one_has_zero_gradient() raises:
     var one = G2.one()
-    assert_almost_equal(one.value.v, SIMD[dtype, width](1))
-    assert_almost_equal(one.grad[0].v, SIMD[dtype, width](0))
-    assert_almost_equal(one.grad[1].v, SIMD[dtype, width](0))
+    assert_almost_equal(one.value, SIMD[dtype, width](1))
+    assert_almost_equal(one.grad[0], SIMD[dtype, width](0))
+    assert_almost_equal(one.grad[1], SIMD[dtype, width](0))
 
 
 def test_variable_is_one_hot() raises:
     var x = var_x(5)
     var y = var_y(7)
-    assert_almost_equal(x.value.v, SIMD[dtype, width](5))
-    assert_almost_equal(x.grad[0].v, SIMD[dtype, width](1))
-    assert_almost_equal(x.grad[1].v, SIMD[dtype, width](0))
-    assert_almost_equal(y.value.v, SIMD[dtype, width](7))
-    assert_almost_equal(y.grad[0].v, SIMD[dtype, width](0))
-    assert_almost_equal(y.grad[1].v, SIMD[dtype, width](1))
+    assert_almost_equal(x.value, SIMD[dtype, width](5))
+    assert_almost_equal(x.grad[0], SIMD[dtype, width](1))
+    assert_almost_equal(x.grad[1], SIMD[dtype, width](0))
+    assert_almost_equal(y.value, SIMD[dtype, width](7))
+    assert_almost_equal(y.grad[0], SIMD[dtype, width](0))
+    assert_almost_equal(y.grad[1], SIMD[dtype, width](1))
 
 
 def test_variable_float64_overload_matches_inner_overload() raises:
-    # G2.variable(2.0, 0) (the Float64 convenience overload) should be
-    # identical to seeding the Inner-typed overload with Inner.constant(2.0)
+    # G2.seed(2.0, 0) (the Float64 convenience constructor) should be
+    # identical to seeding the Inner-typed `variable` with `InnerT(2.0)`
     # by hand.
-    var from_literal = G2.variable(2.0, 0)
-    var from_inner = G2.variable(InnerT.constant(2.0), 0)
-    assert_almost_equal(from_literal.value.v, from_inner.value.v)
-    assert_almost_equal(from_literal.grad[0].v, from_inner.grad[0].v)
-    assert_almost_equal(from_literal.grad[1].v, from_inner.grad[1].v)
+    var from_literal = G2.seed(2.0, 0)
+    var from_inner = G2.variable(InnerT(2.0), 0)
+    assert_almost_equal(from_literal.value, from_inner.value)
+    assert_almost_equal(from_literal.grad[0], from_inner.grad[0])
+    assert_almost_equal(from_literal.grad[1], from_inner.grad[1])
 
 
 def test_add_sums_gradients() raises:
@@ -62,9 +62,9 @@ def test_add_sums_gradients() raises:
     var x = var_x(3)
     var y = var_y(4)
     var f = x + y + y
-    assert_almost_equal(f.value.v, SIMD[dtype, width](11))
-    assert_almost_equal(f.grad[0].v, SIMD[dtype, width](1))
-    assert_almost_equal(f.grad[1].v, SIMD[dtype, width](2))
+    assert_almost_equal(f.value, SIMD[dtype, width](11))
+    assert_almost_equal(f.grad[0], SIMD[dtype, width](1))
+    assert_almost_equal(f.grad[1], SIMD[dtype, width](2))
 
 
 def test_mul_is_multivariable_product_rule() raises:
@@ -72,18 +72,18 @@ def test_mul_is_multivariable_product_rule() raises:
     var x = var_x(2)
     var y = var_y(3)
     var f = x * y
-    assert_almost_equal(f.value.v, SIMD[dtype, width](6))
-    assert_almost_equal(f.grad[0].v, SIMD[dtype, width](3))
-    assert_almost_equal(f.grad[1].v, SIMD[dtype, width](2))
+    assert_almost_equal(f.value, SIMD[dtype, width](6))
+    assert_almost_equal(f.grad[0], SIMD[dtype, width](3))
+    assert_almost_equal(f.grad[1], SIMD[dtype, width](2))
 
 
 def test_neg() raises:
     var x = var_x(2)
     var y = var_y(3)
     var f = -(x * y)
-    assert_almost_equal(f.value.v, SIMD[dtype, width](-6))
-    assert_almost_equal(f.grad[0].v, SIMD[dtype, width](-3))
-    assert_almost_equal(f.grad[1].v, SIMD[dtype, width](-2))
+    assert_almost_equal(f.value, SIMD[dtype, width](-6))
+    assert_almost_equal(f.grad[0], SIMD[dtype, width](-3))
+    assert_almost_equal(f.grad[1], SIMD[dtype, width](-2))
 
 
 def test_div_is_multivariable_quotient_rule() raises:
@@ -92,9 +92,9 @@ def test_div_is_multivariable_quotient_rule() raises:
     var x = var_x(6)
     var y = var_y(2)
     var f = x / y
-    assert_almost_equal(f.value.v, SIMD[dtype, width](3))
-    assert_almost_equal(f.grad[0].v, SIMD[dtype, width](0.5))
-    assert_almost_equal(f.grad[1].v, SIMD[dtype, width](-1.5))
+    assert_almost_equal(f.value, SIMD[dtype, width](3))
+    assert_almost_equal(f.grad[0], SIMD[dtype, width](0.5))
+    assert_almost_equal(f.grad[1], SIMD[dtype, width](-1.5))
 
 
 def test_two_variable_transcendental_kernel_matches_closed_form() raises:
@@ -112,9 +112,9 @@ def test_two_variable_transcendental_kernel_matches_closed_form() raises:
     var expected_dx = 2 * x0 * y0 + y0 * cos(x0 * y0)
     var expected_dy = x0 * x0 + x0 * cos(x0 * y0)
 
-    assert_almost_equal(f.value.v, SIMD[dtype, width](expected_value))
-    assert_almost_equal(f.grad[0].v, SIMD[dtype, width](expected_dx))
-    assert_almost_equal(f.grad[1].v, SIMD[dtype, width](expected_dy))
+    assert_almost_equal(f.value, SIMD[dtype, width](expected_value))
+    assert_almost_equal(f.grad[0], SIMD[dtype, width](expected_dx))
+    assert_almost_equal(f.grad[1], SIMD[dtype, width](expected_dy))
 
 
 def test_exp_gradient_matches_value_times_input_gradients() raises:
@@ -122,8 +122,8 @@ def test_exp_gradient_matches_value_times_input_gradients() raises:
     var x = var_x(0.5)
     var y = var_y(1.5)
     var f = (x * y).exp()
-    assert_almost_equal(f.grad[0].v, f.value.v * SIMD[dtype, width](1.5))
-    assert_almost_equal(f.grad[1].v, f.value.v * SIMD[dtype, width](0.5))
+    assert_almost_equal(f.grad[0], f.value * SIMD[dtype, width](1.5))
+    assert_almost_equal(f.grad[1], f.value * SIMD[dtype, width](0.5))
 
 
 def test_ln_undoes_exp_with_full_gradient() raises:
@@ -131,9 +131,9 @@ def test_ln_undoes_exp_with_full_gradient() raises:
     var y = var_y(1.25)
     var xy = x * y
     var f = xy.exp().ln()
-    assert_almost_equal(f.value.v, xy.value.v)
-    assert_almost_equal(f.grad[0].v, xy.grad[0].v)
-    assert_almost_equal(f.grad[1].v, xy.grad[1].v)
+    assert_almost_equal(f.value, xy.value)
+    assert_almost_equal(f.grad[0], xy.grad[0])
+    assert_almost_equal(f.grad[1], xy.grad[1])
 
 
 def test_abs_gradient_flips_sign_with_input() raises:
@@ -141,9 +141,9 @@ def test_abs_gradient_flips_sign_with_input() raises:
     var y = var_y(3)
     var f = (x * y).abs()
     # x*y = -6 < 0, so |x*y| = -(x*y): gradient is negated too.
-    assert_almost_equal(f.value.v, SIMD[dtype, width](6))
-    assert_almost_equal(f.grad[0].v, SIMD[dtype, width](-3))
-    assert_almost_equal(f.grad[1].v, SIMD[dtype, width](2))
+    assert_almost_equal(f.value, SIMD[dtype, width](6))
+    assert_almost_equal(f.grad[0], SIMD[dtype, width](-3))
+    assert_almost_equal(f.grad[1], SIMD[dtype, width](2))
 
 
 def main() raises:

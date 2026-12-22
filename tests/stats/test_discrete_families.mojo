@@ -9,14 +9,13 @@ samplers (`negative_binomial`, `hypergeometric`).
 from std.math import sqrt
 from std.testing import TestSuite, assert_almost_equal, assert_true
 
-from numax.core.plain import Plain
 from numax.stats import Generator, bernoulli, geom, hypergeom, nbinom
 
-comptime _P = Plain[DType.float64, 1]
+comptime _P = Float64
 
 
 def _v(x: _P) -> Float64:
-    return Float64(x.v[0])
+    return Float64(x[0])
 
 
 def _near(got: Float64, want: Float64) raises:

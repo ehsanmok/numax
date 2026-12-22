@@ -16,7 +16,6 @@ from std.testing import (
     assert_raises,
 )
 
-from numax import Plain
 from numax.core.tensor import Static, zeros_dyn
 from numax.core.tensor import zeros as array_zeros
 from numax.core.tensor import transpose, tril, triu
@@ -62,7 +61,7 @@ from numax.linalg import solve
 from numax.linalg import trace
 from numax.linalg.misc import NORM_FRO, NORM_INF
 
-comptime P = Plain[DType.float64, 1]
+comptime P = Float64
 
 
 def _cpu() raises -> DeviceContext.CPU:
@@ -115,7 +114,7 @@ def test_tensor_matmul_agrees_with_array_matmul() raises:
     for i in range(9):
         assert_almost_equal(
             Float64(tensor_product[i]),
-            Float64(array_product[i].v),
+            Float64(array_product[i]),
             atol=1e-12,
         )
 
@@ -673,7 +672,7 @@ def test_cholesky_agrees_with_the_array_tier() raises:
     for i in range(25):
         assert_almost_equal(
             Float64(tensor_factor[i]),
-            Float64(array_factor[i].v),
+            Float64(array_factor[i]),
             atol=1e-12,
         )
 
@@ -809,7 +808,7 @@ def test_solve_agrees_with_the_array_tier() raises:
 
     for i in range(4):
         assert_almost_equal(
-            Float64(tensor_x[i]), Float64(array_x[i].v), atol=1e-10
+            Float64(tensor_x[i]), Float64(array_x[i]), atol=1e-10
         )
 
 
@@ -877,7 +876,7 @@ def test_lu_factor_det_agrees_with_the_array_tier() raises:
     var lifted = array_zeros[P, 16]()
     for i in range(16):
         lifted[i] = P(entries[i])
-    var det = Float64(det[P, 4](lifted).v)
+    var det = Float64(det[P, 4](lifted))
 
     assert_almost_equal(tensor_det, det, atol=1e-9)
 
@@ -911,7 +910,7 @@ def test_tensor_dot_agrees_with_the_array_dot() raises:
     var x = Static[DType.float64, n](xv.copy(), ctx)
     var y = Static[DType.float64, n](yv.copy(), ctx)
 
-    var want = dot(_array_of[n](xv), _array_of[n](yv)).v
+    var want = dot(_array_of[n](xv), _array_of[n](yv))
     assert_almost_equal(dot(x, y), want, atol=1e-9)
 
 
@@ -922,8 +921,8 @@ def test_tensor_nrm2_and_asum_agree_with_the_array_versions() raises:
     var x = Static[DType.float64, n](xv.copy(), ctx)
     var arr = _array_of[n](xv)
 
-    assert_almost_equal(nrm2(x), nrm2(arr).v, atol=1e-9)
-    assert_almost_equal(asum(x), asum(arr).v, atol=1e-9)
+    assert_almost_equal(nrm2(x), nrm2(arr), atol=1e-9)
+    assert_almost_equal(asum(x), asum(arr), atol=1e-9)
 
 
 def test_tensor_axpy_agrees_with_the_array_axpy() raises:
@@ -941,7 +940,7 @@ def test_tensor_axpy_agrees_with_the_array_axpy() raises:
     var got = axpy(alpha, x, y).to_host()
     var want = axpy(P(alpha), _array_of[n](xv), _array_of[n](yv))
     for i in range(n):
-        assert_almost_equal(got[i], want[i].v, atol=1e-12)
+        assert_almost_equal(got[i], want[i], atol=1e-12)
 
 
 def test_tensor_axpy_writes_every_element_of_its_result() raises:
@@ -999,7 +998,7 @@ def test_tensor_outer_agrees_with_the_array_outer() raises:
     var got = outer(a, b).to_host()
     var want = outer(_array_of[n](av), _array_of[n](bv))
     for i in range(n * n):
-        assert_almost_equal(got[i], want[i].v, atol=1e-12)
+        assert_almost_equal(got[i], want[i], atol=1e-12)
 
 
 def test_tensor_outer_accepts_a_rectangular_result() raises:
@@ -1054,7 +1053,7 @@ def test_solve_triangular_agrees_with_forward_substitution() raises:
     var want = forward_substitution[P, 4](lifted, _array_of[4](rhs.copy()))
 
     for i in range(4):
-        assert_almost_equal(Float64(got[i]), Float64(want[i].v), atol=1e-12)
+        assert_almost_equal(Float64(got[i]), Float64(want[i]), atol=1e-12)
 
 
 def test_solve_triangular_transposed_solves_against_the_transpose() raises:
@@ -1088,7 +1087,7 @@ def test_solve_triangular_transposed_solves_against_the_transpose() raises:
     var want = back_substitution[P, 3](transposed, _array_of[3](rhs.copy()))
 
     for i in range(3):
-        assert_almost_equal(Float64(got[i]), Float64(want[i].v), atol=1e-12)
+        assert_almost_equal(Float64(got[i]), Float64(want[i]), atol=1e-12)
 
 
 def test_solve_triangular_trans_matrix_matches_the_explicit_transpose() raises:
@@ -1226,7 +1225,7 @@ def test_cholesky_solve_agrees_with_the_array_tier() raises:
     var want = cholesky_solve[P, 5](array_factor, _array_of[5](rhs.copy()))
 
     for i in range(5):
-        assert_almost_equal(Float64(got[i]), Float64(want[i].v), atol=1e-10)
+        assert_almost_equal(Float64(got[i]), Float64(want[i]), atol=1e-10)
 
 
 def test_cholesky_solve_matrix_agrees_with_the_vector_overload() raises:
@@ -1322,7 +1321,7 @@ def test_inverse_agrees_with_the_array_tier() raises:
     var want = inverse[P, 4](lifted)
 
     for i in range(16):
-        assert_almost_equal(Float64(got[i]), Float64(want[i].v), atol=1e-10)
+        assert_almost_equal(Float64(got[i]), Float64(want[i]), atol=1e-10)
 
 
 def test_tensor_det_agrees_with_the_reusable_factorization() raises:
@@ -1347,7 +1346,7 @@ def test_tensor_trace_agrees_with_the_array_trace() raises:
     var lifted = array_zeros[P, 16]()
     for i in range(16):
         lifted[i] = P(entries[i])
-    assert_almost_equal(got, Float64(trace[P, 4](lifted).v), atol=1e-12)
+    assert_almost_equal(got, Float64(trace[P, 4](lifted)), atol=1e-12)
 
 
 def test_tensor_frobenius_norm_agrees_with_the_array_norm() raises:
@@ -1359,9 +1358,7 @@ def test_tensor_frobenius_norm_agrees_with_the_array_norm() raises:
     var lifted = array_zeros[P, 16]()
     for i in range(16):
         lifted[i] = P(entries[i])
-    assert_almost_equal(
-        got, Float64(norm[P, 4, NORM_FRO](lifted).v), atol=1e-10
-    )
+    assert_almost_equal(got, Float64(norm[P, 4, NORM_FRO](lifted)), atol=1e-10)
 
 
 def test_tensor_induced_norms_agree_with_the_array_norms() raises:
@@ -1379,14 +1376,14 @@ def test_tensor_induced_norms_agree_with_the_array_norms() raises:
     var a1 = Static[DType.float64, 4, 4](entries.copy(), ctx)
     assert_almost_equal(
         Float64(norm[ord=1](a1)),
-        Float64(norm[P, 4, 1](lifted).v),
+        Float64(norm[P, 4, 1](lifted)),
         atol=1e-12,
     )
 
     var a2 = Static[DType.float64, 4, 4](entries.copy(), ctx)
     assert_almost_equal(
         Float64(norm[ord=NORM_INF](a2)),
-        Float64(norm[P, 4, NORM_INF](lifted).v),
+        Float64(norm[P, 4, NORM_INF](lifted)),
         atol=1e-12,
     )
 
@@ -1494,7 +1491,7 @@ def test_tensor_qr_agrees_with_the_array_tier_up_to_column_signs() raises:
 
     for i in range(16):
         assert_almost_equal(
-            abs(Float64(got[i])), abs(Float64(want[i].v)), atol=1e-10
+            abs(Float64(got[i])), abs(Float64(want[i])), atol=1e-10
         )
 
 
@@ -1559,7 +1556,7 @@ def test_tensor_qr_solve_agrees_with_the_array_lstsq() raises:
     var want = lstsq[P, 6, 3](lifted, lifted_rhs)
 
     for i in range(3):
-        assert_almost_equal(Float64(got[i]), Float64(want[i].v), atol=1e-10)
+        assert_almost_equal(Float64(got[i]), Float64(want[i]), atol=1e-10)
 
 
 def test_tensor_qr_block_size_does_not_change_the_answer() raises:

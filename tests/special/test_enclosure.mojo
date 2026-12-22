@@ -23,18 +23,18 @@ from std.testing import (
     assert_true,
 )
 
-from numax import Decimal, FloatLike, Plain
+from numax import Decimal, FloatLike
 from numax.core.interval import Interval
 from numax.special import erf, erfc, expi, gamma, gaussian, j0, j1, lgamma
 
-comptime P = Plain[DType.float64]
+comptime P = Float64
 comptime I = Interval[P]
 comptime scale = 6
 comptime Dc = Decimal[1, scale]
 
 
 def _interval(lo: Float64, hi: Float64) -> I:
-    return I(P.constant(lo), P.constant(hi))
+    return I(P(lo), P(hi))
 
 
 def _assert_encloses[
@@ -44,12 +44,12 @@ def _assert_encloses[
     interval -- the containment property, sampled densely so an endpoint
     swap or a dropped corner shows up."""
     var bounds = f(_interval(lo, hi))
-    var blo = bounds.lo.v[0]
-    var bhi = bounds.hi.v[0]
+    var blo = bounds.lo[0]
+    var bhi = bounds.hi[0]
     assert_true(blo <= bhi, "bounds are not ordered")
     for i in range(samples + 1):
         var x = lo + (hi - lo) * Float64(i) / Float64(samples)
-        var y = f(P.constant(x)).v[0]
+        var y = f(P(x))[0]
         assert_true(
             blo <= y and y <= bhi,
             "f(" + String(x) + ") = " + String(y) + " escaped its bounds",
@@ -66,15 +66,15 @@ def test_erf_encloses_its_range() raises:
 
 def test_erf_enclosure_is_tight_when_monotone() raises:
     var bounds = erf(_interval(0.2, 0.9))
-    assert_almost_equal(bounds.lo.v, erf(P.constant(0.2)).v)
-    assert_almost_equal(bounds.hi.v, erf(P.constant(0.9)).v)
+    assert_almost_equal(bounds.lo, erf(P(0.2)))
+    assert_almost_equal(bounds.hi, erf(P(0.9)))
 
 
 def test_erfc_encloses_and_reverses_the_endpoints() raises:
     _assert_encloses[erfc](0.2, 0.9)
     var bounds = erfc(_interval(0.2, 0.9))
-    assert_almost_equal(bounds.lo.v, erfc(P.constant(0.9)).v)
-    assert_almost_equal(bounds.hi.v, erfc(P.constant(0.2)).v)
+    assert_almost_equal(bounds.lo, erfc(P(0.9)))
+    assert_almost_equal(bounds.hi, erfc(P(0.2)))
 
 
 def test_gaussian_encloses_across_its_peak() raises:
@@ -98,11 +98,11 @@ def test_bessel_j0_and_j1_enclose_inside_the_near_branch() raises:
 
 def test_degenerate_interval_is_the_point_value() raises:
     # `[x, x]` through any of these is `[f(x), f(x)]` up to rounding.
-    var x = I.degenerate(P.constant(0.7))
-    assert_almost_equal(erf(x).lo.v, erf(P.constant(0.7)).v)
-    assert_almost_equal(erf(x).hi.v, erf(P.constant(0.7)).v)
-    assert_almost_equal(j0(x).lo.v, j0(P.constant(0.7)).v, atol=1e-12)
-    assert_almost_equal(j0(x).hi.v, j0(P.constant(0.7)).v, atol=1e-12)
+    var x = I.degenerate(P(0.7))
+    assert_almost_equal(erf(x).lo, erf(P(0.7)))
+    assert_almost_equal(erf(x).hi, erf(P(0.7)))
+    assert_almost_equal(j0(x).lo, j0(P(0.7)), atol=1e-12)
+    assert_almost_equal(j0(x).hi, j0(P(0.7)), atol=1e-12)
 
 
 def _dec(x: Float64) -> Float64:
@@ -125,24 +125,24 @@ def test_decimal_erf_agrees_with_plain_to_the_approximation() raises:
     var xs = [0.25, 0.5, 1.0, 1.75]
     for i in range(4):
         var dec = erf(Dc.constant(xs[i])).to_float64()[0]
-        var expected = erf(P.constant(xs[i])).v[0]
+        var expected = erf(P(xs[i]))[0]
         assert_almost_equal(dec, expected, atol=1e-5)
 
 
 def test_decimal_bessel_and_expi_agree_with_plain() raises:
     assert_almost_equal(
         j0(Dc.constant(1.0)).to_float64()[0],
-        j0(P.constant(1.0)).v[0],
+        j0(P(1.0))[0],
         atol=1e-5,
     )
     assert_almost_equal(
         j1(Dc.constant(2.0)).to_float64()[0],
-        j1(P.constant(2.0)).v[0],
+        j1(P(2.0))[0],
         atol=1e-5,
     )
     assert_almost_equal(
         expi(Dc.constant(1.5)).to_float64()[0],
-        expi(P.constant(1.5)).v[0],
+        expi(P(1.5))[0],
         atol=1e-5,
     )
 
@@ -156,11 +156,11 @@ def test_decimal_gamma_agrees_with_plain_to_fixed_point_precision() raises:
     var xs = [2.5, 3.0, 4.5]
     for i in range(3):
         var dec = gamma(Dc.constant(xs[i])).to_float64()[0]
-        var expected = gamma(P.constant(xs[i])).v[0]
+        var expected = gamma(P(xs[i]))[0]
         assert_almost_equal(dec, expected, rtol=1e-3)
     assert_almost_equal(
         lgamma(Dc.constant(3.0)).to_float64()[0],
-        lgamma(P.constant(3.0)).v[0],
+        lgamma(P(3.0))[0],
         atol=1e-3,
     )
 

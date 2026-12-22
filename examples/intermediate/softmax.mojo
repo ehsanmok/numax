@@ -19,7 +19,7 @@ version is the same softmax rather than merely a plausible one.
 from max.gpu.host import DeviceContext
 from std.math import exp
 
-from numax import Plain, Static, softmax
+from numax import Static, softmax
 from numax.core.functional import (
     add_combine,
     broadcast_op_rows,
@@ -33,11 +33,11 @@ comptime cols = 16
 
 
 def sub_exp_combine(a: SIMD[dtype, 1], b: SIMD[dtype, 1]) -> SIMD[dtype, 1]:
-    return (Plain[dtype](a) - Plain[dtype](b)).exp().v
+    return exp(a - b)
 
 
 def div_combine(a: SIMD[dtype, 1], b: SIMD[dtype, 1]) -> SIMD[dtype, 1]:
-    return (Plain[dtype](a) / Plain[dtype](b)).v
+    return a / b
 
 
 def fill_inputs(mut storage: List[Scalar[dtype]]):

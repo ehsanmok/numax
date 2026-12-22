@@ -15,11 +15,10 @@ from numax import (
     Dual,
     Gradient,
     Interval,
-    Plain,
     f64,
 )
 
-comptime P = Plain[f64, 1]
+comptime P = SIMD[f64, 1]
 
 
 def test_plain_prints_the_number_alone() raises:
@@ -64,10 +63,9 @@ def test_decimal_prints_the_value_not_the_scaled_integer() raises:
 
 
 def test_a_conformer_prints_the_same_value_its_field_holds() raises:
-    # The point of the conformance: `print(x)` and `print(x.v)` agree, so
-    # the field is only needed when the raw SIMD itself is wanted.
+    # A native Float64 conforms directly to FloatLike and Writable.
     var x = P(0.125)
-    assert_equal(String(x), String(x.v))
+    assert_equal(String(x), "0.125")
 
 
 def main() raises:

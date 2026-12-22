@@ -9,43 +9,51 @@ from std.math import pi
 from std.math import sin as sin_f64
 from std.testing import TestSuite, assert_almost_equal, assert_true
 
-from numax import Compensated, Decimal, Dual, Plain
+from numax import Compensated, Decimal, Dual, FloatLike
 
 comptime dtype = DType.float32
 comptime width = 1
-comptime D = Dual[Plain[dtype, width]]
+comptime D = Dual[SIMD[dtype, width]]
 
 
-def pv(x: Float64) -> Plain[dtype, width]:
-    return Plain[dtype, width].constant(x)
+def pv(x: Float64) -> SIMD[dtype, width]:
+    return SIMD[dtype, width](x)
+
+
+def _fl_sin[T: FloatLike](x: T) -> T:
+    return x.sin()
+
+
+def _fl_cos[T: FloatLike](x: T) -> T:
+    return x.cos()
 
 
 def test_plain_sin_cos_match_known_values() raises:
-    assert_almost_equal(Plain[dtype, width](0).sin().v, SIMD[dtype, width](0))
-    assert_almost_equal(Plain[dtype, width](0).cos().v, SIMD[dtype, width](1))
+    assert_almost_equal(_fl_sin(SIMD[dtype, width](0)), SIMD[dtype, width](0))
+    assert_almost_equal(_fl_cos(SIMD[dtype, width](0)), SIMD[dtype, width](1))
     assert_almost_equal(
-        pv(Float64(pi) / 2.0).sin().v, SIMD[dtype, width](1), atol=1e-6
+        _fl_sin(pv(Float64(pi) / 2.0)), SIMD[dtype, width](1), atol=1e-6
     )
-    assert_almost_equal(pv(Float64(pi)).cos().v, SIMD[dtype, width](-1))
+    assert_almost_equal(_fl_cos(pv(Float64(pi))), SIMD[dtype, width](-1))
 
 
 def test_plain_sin_squared_plus_cos_squared_is_one() raises:
     var x = pv(1.3)
-    var s = x.sin()
-    var c = x.cos()
-    assert_almost_equal(s.v * s.v + c.v * c.v, SIMD[dtype, width](1))
+    var s = _fl_sin(x)
+    var c = _fl_cos(x)
+    assert_almost_equal(s * s + c * c, SIMD[dtype, width](1))
 
 
 def test_dual_derivative_of_sin_is_cos() raises:
     var x = D(pv(0.6), pv(1))
     var s = x.sin()
-    assert_almost_equal(s.deriv.v, pv(0.6).cos().v)
+    assert_almost_equal(s.deriv, _fl_cos(pv(0.6)))
 
 
 def test_dual_derivative_of_cos_is_negative_sin() raises:
     var x = D(pv(0.6), pv(1))
     var c = x.cos()
-    assert_almost_equal(c.deriv.v, -pv(0.6).sin().v)
+    assert_almost_equal(c.deriv, -_fl_sin(pv(0.6)))
 
 
 def test_compensated_sin_beats_plain_for_large_x() raises:
@@ -55,7 +63,7 @@ def test_compensated_sin_beats_plain_for_large_x() raises:
     var x = SIMD[dtype, width](100.5)
     var reference = sin_f64(Float64(x))
 
-    var plain_err = abs(Float64(Plain[dtype, width](x).sin().v) - reference)
+    var plain_err = abs(Float64(_fl_sin(SIMD[dtype, width](x))) - reference)
 
     var c = Compensated[dtype, width](x, SIMD[dtype, width](0)).sin()
     var compensated_err = abs((Float64(c.value) + Float64(c.error)) - reference)

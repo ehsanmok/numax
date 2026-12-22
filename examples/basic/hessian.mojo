@@ -14,17 +14,17 @@ about second derivatives. This works because both are written against
 composes with whatever the other does.
 """
 
-from numax import Dual, Gradient, Plain
+from numax import Dual, Gradient
 
 comptime dtype = DType.float64
 comptime width = 1
-comptime P = Plain[dtype, width]
+comptime P = SIMD[dtype, width]
 comptime DP = Dual[P]
 comptime G = Gradient[DP, 2]
 
 
 def seed(value: Float64, direction: Float64, index: Int) -> G:
-    return G.variable(DP(P.constant(value), P.constant(direction)), index)
+    return G.variable(DP(P(value), P(direction)), index)
 
 
 def main():
@@ -42,21 +42,19 @@ def main():
     var y1 = seed(3.0, 1.0, 1)
     var f1 = x1 * x1 * y1 + (x1 * y1).sin()
 
-    print("f       =", f0.value.value.v)
-    print("df/dx   =", f0.grad[0].value.v, " (closed form: 2xy + y*cos(xy))")
-    print("df/dy   =", f0.grad[1].value.v, " (closed form: x^2 + x*cos(xy))")
+    print("f       =", f0.value.value)
+    print("df/dx   =", f0.grad[0].value, " (closed form: 2xy + y*cos(xy))")
+    print("df/dy   =", f0.grad[1].value, " (closed form: x^2 + x*cos(xy))")
     print()
     print("Hessian:")
-    print(
-        "  d2f/dx2  =", f0.grad[0].deriv.v, " (closed form: 2y - y^2*sin(xy))"
-    )
+    print("  d2f/dx2  =", f0.grad[0].deriv, " (closed form: 2y - y^2*sin(xy))")
     print(
         "  d2f/dxdy =",
-        f0.grad[1].deriv.v,
+        f0.grad[1].deriv,
         " (closed form: 2x + cos(xy) - xy*sin(xy))",
     )
-    print("  d2f/dydx =", f1.grad[0].deriv.v, " (equal to d2f/dxdy)")
-    print("  d2f/dy2  =", f1.grad[1].deriv.v, " (closed form: -x^2*sin(xy))")
+    print("  d2f/dydx =", f1.grad[0].deriv, " (equal to d2f/dxdy)")
+    print("  d2f/dy2  =", f1.grad[1].deriv, " (closed form: -x^2*sin(xy))")
     print()
 
     # A general direction gives H @ u in one pass, no matrix assembled.
@@ -64,5 +62,5 @@ def main():
     var yv = seed(3.0, -1.4, 1)
     var fv = xv * xv * yv + (xv * yv).sin()
     print("Hessian-vector product with u = (0.6, -1.4), in one pass:")
-    print("  (H @ u)[0] =", fv.grad[0].deriv.v)
-    print("  (H @ u)[1] =", fv.grad[1].deriv.v)
+    print("  (H @ u)[0] =", fv.grad[0].deriv)
+    print("  (H @ u)[1] =", fv.grad[1].deriv)

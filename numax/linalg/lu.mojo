@@ -67,7 +67,6 @@ from ..core.numeric import FloatLike
 from ._array.lu import det as _array_det
 from ._array.lu import lu as _array_lu
 from ._array.lu import PivotedLU
-from ..core.plain import Plain
 from ._array.lu import lu_factor as _array_lu_factor
 from ._array.lu import slogdet as _array_slogdet
 
@@ -804,19 +803,18 @@ def det[T: FloatLike, n: Int](a: Array[T, n * n]) -> T:
 
 def lu_factor[
     dtype: DType, n: Int
-](a: Array[Plain[dtype, 1], n * n]) -> PivotedLU[
+](a: Array[Scalar[dtype], n * n]) -> PivotedLU[
     dtype, n
 ] where dtype.is_floating_point():
-    """The `Array`-tier overload: one problem in registers, generic over
-    the `FloatLike` conformer. The algorithm and its bound are documented
-    at `numax.linalg._array.lu.lu_factor`.
+    """The `Array`-tier overload: one problem in registers. The algorithm and
+    its bound are documented at `numax.linalg._array.lu.lu_factor`.
 
     Parameters:
         dtype: The floating-point element type.
         n: The matrix order.
 
     Args:
-        a: The `n x n` matrix, row-major, at `Plain[dtype, 1]`.
+        a: The `n x n` matrix, row-major, of `Scalar[dtype]`.
 
     Returns:
         The partially pivoted factorization, as a `PivotedLU`.
@@ -826,19 +824,18 @@ def lu_factor[
 
 def slogdet[
     dtype: DType, n: Int
-](a: Array[Plain[dtype, 1], n * n]) -> Tuple[
-    Plain[dtype, 1], Plain[dtype, 1]
+](a: Array[Scalar[dtype], n * n]) -> Tuple[
+    Scalar[dtype], Scalar[dtype]
 ] where dtype.is_floating_point():
-    """The `Array`-tier overload: one problem in registers, generic over
-    the `FloatLike` conformer. The algorithm and its bound are documented
-    at `numax.linalg._array.lu.slogdet`.
+    """The `Array`-tier overload: one problem in registers. The algorithm and
+    its bound are documented at `numax.linalg._array.lu.slogdet`.
 
     Parameters:
         dtype: The floating-point element type.
         n: The matrix order.
 
     Args:
-        a: The `n x n` matrix, row-major, at `Plain[dtype, 1]`.
+        a: The `n x n` matrix, row-major, of `Scalar[dtype]`.
 
     Returns:
         The pair `(sign, ln|det(a)|)`, from a pivoted LU.

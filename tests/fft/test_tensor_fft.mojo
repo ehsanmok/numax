@@ -16,7 +16,6 @@ from std.collections import Array
 
 from numax.core.tensor import Static, copy, zeros
 from numax.core.complex import Complex
-from numax.core.plain import Plain
 from numax.fft import (
     fft,
     fft2,
@@ -36,7 +35,7 @@ from numax.fft import fft
 from numax.fft import fft2
 
 comptime dtype = DType.float64
-comptime P = Plain[dtype]
+comptime P = Scalar[dtype]
 
 
 def _cpu() raises -> DeviceContext.CPU:
@@ -238,10 +237,10 @@ def test_the_two_tiers_agree() raises:
 
     for k in range(16):
         assert_almost_equal(
-            Float64(re[k]), Float64(reference[k].re.v), atol=1e-12
+            Float64(re[k]), Float64(reference[k].re), atol=1e-12
         )
         assert_almost_equal(
-            Float64(im[k]), Float64(reference[k].im.v), atol=1e-12
+            Float64(im[k]), Float64(reference[k].im), atol=1e-12
         )
 
 
@@ -485,10 +484,10 @@ def test_the_two_tiers_agree_on_fft2() raises:
     var im = out[1].to_host()
     for i in range(16):
         assert_almost_equal(
-            Float64(re[i]), Float64(reference[i].re.v), atol=1e-12
+            Float64(re[i]), Float64(reference[i].re), atol=1e-12
         )
         assert_almost_equal(
-            Float64(im[i]), Float64(reference[i].im.v), atol=1e-12
+            Float64(im[i]), Float64(reference[i].im), atol=1e-12
         )
 
 
@@ -798,10 +797,10 @@ def _check_power_of_two[n: Int]() raises where n > 0:
         var reference = fft[P, bits](packed)
         for k in range(n):
             assert_almost_equal(
-                Float64(re[k]), Float64(reference[k].re.v), atol=1e-9
+                Float64(re[k]), Float64(reference[k].re), atol=1e-9
             )
             assert_almost_equal(
-                Float64(im[k]), Float64(reference[k].im.v), atol=1e-9
+                Float64(im[k]), Float64(reference[k].im), atol=1e-9
             )
     else:
         var stride = n // 32

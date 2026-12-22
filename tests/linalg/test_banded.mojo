@@ -21,7 +21,6 @@ from std.testing import TestSuite, assert_almost_equal, assert_true
 
 from max.gpu.host import DeviceContext
 
-from numax import Plain
 from numax.core.tensor import Static
 from numax.linalg import (
     cho_solve_banded,
@@ -38,7 +37,7 @@ from numax.linalg import (
 from numax.linalg import tridiagonal_solve
 
 comptime dtype = DType.float64
-comptime P = Plain[DType.float64, 1]
+comptime P = Float64
 
 
 def _dense_from_band(
@@ -131,19 +130,19 @@ def test_solve_banded_at_bandwidth_one_agrees_with_tridiagonal_solve() raises:
     var b = Static[dtype, n]([1.0, 2.0, 3.0, 4.0, 5.0], ctx)
     var got = solve_banded[l=1, u=1](ab, b).to_host()
 
-    var sub_a = Array[P, n](fill=P.constant(0.0))
-    var diag_a = Array[P, n](fill=P.constant(0.0))
-    var sup_a = Array[P, n](fill=P.constant(0.0))
-    var rhs_a = Array[P, n](fill=P.constant(0.0))
+    var sub_a = Array[P, n](fill=P(0.0))
+    var diag_a = Array[P, n](fill=P(0.0))
+    var sup_a = Array[P, n](fill=P(0.0))
+    var rhs_a = Array[P, n](fill=P(0.0))
     for i in range(n):
-        sub_a[i] = P.constant(sub[i])
-        diag_a[i] = P.constant(diag[i])
-        sup_a[i] = P.constant(sup[i])
-        rhs_a[i] = P.constant(rhs[i])
+        sub_a[i] = P(sub[i])
+        diag_a[i] = P(diag[i])
+        sup_a[i] = P(sup[i])
+        rhs_a[i] = P(rhs[i])
     var want = tridiagonal_solve[P, n](sub_a, diag_a, sup_a, rhs_a)
 
     for i in range(n):
-        assert_almost_equal(Float64(got[i]), want[i].v, atol=1e-10)
+        assert_almost_equal(Float64(got[i]), want[i], atol=1e-10)
 
 
 def test_solve_banded_pivots() raises:

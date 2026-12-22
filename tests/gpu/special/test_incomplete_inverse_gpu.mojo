@@ -7,7 +7,7 @@ from std.testing import TestSuite, assert_almost_equal, assert_false
 
 from max.gpu.host import DeviceContext
 
-from numax import Plain, betaincinv, gammaincinv
+from numax import betaincinv, gammaincinv
 from numax.core.functional import map
 from numax.core.tensor import Static
 
@@ -17,23 +17,23 @@ comptime n = 256
 
 def _gammaincinv[w: Int](y: SIMD[f32, w]) -> SIMD[f32, w]:
     # Shapes on both sides of `a = 1`, from the same lanes' `y`.
-    var a = Plain[f32, w](SIMD[f32, w](0.4)) + Plain[f32, w](y) * Plain[f32, w](
+    var a = SIMD[f32, w](SIMD[f32, w](0.4)) + SIMD[f32, w](y) * SIMD[f32, w](
         SIMD[f32, w](12.0)
     )
-    return gammaincinv(a, Plain[f32, w](y)).v
+    return gammaincinv(a, SIMD[f32, w](y))
 
 
 def _betaincinv[w: Int](y: SIMD[f32, w]) -> SIMD[f32, w]:
     # `a` from 0.3 to 6 and `b` the other way, so both sides of
     # `a, b >= 1` appear.
-    var py = Plain[f32, w](y)
-    var a = Plain[f32, w](SIMD[f32, w](0.3)) + py * Plain[f32, w](
+    var py = SIMD[f32, w](y)
+    var a = SIMD[f32, w](SIMD[f32, w](0.3)) + py * SIMD[f32, w](
         SIMD[f32, w](5.7)
     )
-    var b = Plain[f32, w](SIMD[f32, w](6.0)) - py * Plain[f32, w](
+    var b = SIMD[f32, w](SIMD[f32, w](6.0)) - py * SIMD[f32, w](
         SIMD[f32, w](5.5)
     )
-    return betaincinv(py, a, b).v
+    return betaincinv(py, a, b)
 
 
 def _values(ctx: DeviceContext.Optional) raises -> Static[f32, n]:

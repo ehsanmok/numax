@@ -14,37 +14,43 @@ from std.testing import (
     assert_true,
 )
 
-from numax import Compensated, Complex, Decimal, Dual, Gradient, Plain, f32
+from numax import Compensated, Complex, Decimal, Dual, FloatLike, Gradient, f32
 
 comptime dtype = DType.float64
 comptime width = 1
-comptime P = Plain[dtype, width]
+comptime P = SIMD[dtype, width]
 comptime D = Dual[P]
 comptime C = Complex[P]
 comptime G2 = Gradient[P, 2]
 
 
 def pv(x: Float64) -> P:
-    return P.constant(x)
+    return P(x)
+
+
+def _fl_sqrt[T: FloatLike](x: T) -> T:
+    return x.sqrt()
 
 
 def test_plain_matches_std_math() raises:
     for x64 in [0.0, 1e-8, 0.25, 1.0, 2.0, 1e6]:
-        assert_almost_equal(pv(x64).sqrt().v, SIMD[dtype, width](sqrt_f64(x64)))
+        assert_almost_equal(
+            _fl_sqrt(pv(x64)), SIMD[dtype, width](sqrt_f64(x64))
+        )
 
 
 def test_plain_squares_back() raises:
     for x64 in [0.3, 7.0, 1234.5]:
-        var r = pv(x64).sqrt()
-        assert_almost_equal((r * r).v, SIMD[dtype, width](x64), atol=1e-10)
+        var r = _fl_sqrt(pv(x64))
+        assert_almost_equal((r * r), SIMD[dtype, width](x64), atol=1e-10)
 
 
 def test_dual_derivative_is_one_over_two_sqrt() raises:
     for x64 in [0.5, 2.0, 9.0]:
         var r = D(pv(x64), pv(1.0)).sqrt()
-        assert_almost_equal(r.value.v, SIMD[dtype, width](sqrt_f64(x64)))
+        assert_almost_equal(r.value, SIMD[dtype, width](sqrt_f64(x64)))
         assert_almost_equal(
-            r.deriv.v,
+            r.deriv,
             SIMD[dtype, width](0.5 / sqrt_f64(x64)),
             atol=1e-12,
         )
@@ -56,7 +62,7 @@ def test_dual_chain_rule_through_a_composite() raises:
     var x = D(pv(x64), pv(1.0))
     var f = (D.one() + x * x).sqrt()
     assert_almost_equal(
-        f.deriv.v,
+        f.deriv,
         SIMD[dtype, width](x64 / sqrt_f64(1.0 + x64 * x64)),
         atol=1e-12,
     )
@@ -67,9 +73,9 @@ def test_gradient_partials() raises:
     var x = G2.variable(3.0, 0)
     var y = G2.variable(4.0, 1)
     var f = (x * x + y * y).sqrt()
-    assert_almost_equal(f.value.v, SIMD[dtype, width](5.0), atol=1e-12)
-    assert_almost_equal(f.grad[0].v, SIMD[dtype, width](0.6), atol=1e-12)
-    assert_almost_equal(f.grad[1].v, SIMD[dtype, width](0.8), atol=1e-12)
+    assert_almost_equal(f.value, SIMD[dtype, width](5.0), atol=1e-12)
+    assert_almost_equal(f.grad[0], SIMD[dtype, width](0.6), atol=1e-12)
+    assert_almost_equal(f.grad[1], SIMD[dtype, width](0.8), atol=1e-12)
 
 
 def test_compensated_squares_back_to_the_input() raises:
@@ -98,9 +104,7 @@ def test_compensated_beats_plain_float32() raises:
     var c = Compensated[f32, 1](SIMD[f32, 1](2.0), SIMD[f32, 1](0)).sqrt()
     var reference = 1.4142135623730951
     var comp_err = abs((Float64(c.value) + Float64(c.error)) - reference)
-    var plain_err = abs(
-        Float64(Plain[f32, 1].constant(2.0).sqrt().v) - reference
-    )
+    var plain_err = abs(Float64(SIMD[f32, 1](2.0).sqrt()) - reference)
     assert_true(comp_err < plain_err)
     assert_true(comp_err < 1e-14)
 
@@ -132,14 +136,14 @@ def test_decimal_non_positive_is_zero() raises:
 def test_complex_principal_square_root() raises:
     # sqrt(-4) = 2i on the principal branch.
     var r = C(pv(-4.0), pv(0.0)).sqrt()
-    assert_almost_equal(r.re.v, SIMD[dtype, width](0.0), atol=1e-12)
-    assert_almost_equal(r.im.v, SIMD[dtype, width](2.0), atol=1e-12)
+    assert_almost_equal(r.re, SIMD[dtype, width](0.0), atol=1e-12)
+    assert_almost_equal(r.im, SIMD[dtype, width](2.0), atol=1e-12)
 
     # sqrt(i) = (1+i)/sqrt(2).
     var s = C(pv(0.0), pv(1.0)).sqrt()
     var half_root2 = sqrt_f64(0.5)
-    assert_almost_equal(s.re.v, SIMD[dtype, width](half_root2), atol=1e-12)
-    assert_almost_equal(s.im.v, SIMD[dtype, width](half_root2), atol=1e-12)
+    assert_almost_equal(s.re, SIMD[dtype, width](half_root2), atol=1e-12)
+    assert_almost_equal(s.im, SIMD[dtype, width](half_root2), atol=1e-12)
 
 
 def test_complex_squares_back() raises:
@@ -147,14 +151,14 @@ def test_complex_squares_back() raises:
         var z = C(pv(pair[0]), pv(pair[1]))
         var r = z.sqrt()
         var back = r * r
-        assert_almost_equal(back.re.v, z.re.v, atol=1e-10)
-        assert_almost_equal(back.im.v, z.im.v, atol=1e-10)
+        assert_almost_equal(back.re, z.re, atol=1e-10)
+        assert_almost_equal(back.im, z.im, atol=1e-10)
 
 
 def test_complex_of_a_positive_real_is_real() raises:
     var r = C(pv(9.0), pv(0.0)).sqrt()
-    assert_almost_equal(r.re.v, SIMD[dtype, width](3.0), atol=1e-12)
-    assert_almost_equal(r.im.v, SIMD[dtype, width](0.0), atol=1e-12)
+    assert_almost_equal(r.re, SIMD[dtype, width](3.0), atol=1e-12)
+    assert_almost_equal(r.im, SIMD[dtype, width](0.0), atol=1e-12)
 
 
 def test_beats_the_exp_ln_workaround() raises:
@@ -166,8 +170,8 @@ def test_beats_the_exp_ln_workaround() raises:
     for i in range(1, 200):
         var x64 = Float64(i) * 0.37
         var reference = sqrt_f64(x64)
-        var direct = Float64(pv(x64).sqrt().v)
-        var workaround = Float64((pv(0.5) * pv(x64).ln()).exp().v)
+        var direct = Float64(pv(x64).sqrt())
+        var workaround = Float64((pv(0.5) * pv(x64).ln()).exp())
         worst_direct = max(worst_direct, abs(direct - reference))
         worst_workaround = max(worst_workaround, abs(workaround - reference))
     assert_almost_equal(worst_direct, 0.0, atol=1e-15)

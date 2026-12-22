@@ -7,19 +7,19 @@ parameter and `m = 1` -- and the identities between them: the amplitude
 from std.math import sin as _sin, sqrt as _sqrt
 from std.testing import TestSuite, assert_almost_equal
 
-from numax import Dual, Plain, ellipeinc, ellipkinc, elliprd, elliprf
+from numax import Dual, ellipeinc, ellipkinc, elliprd, elliprf
 
-comptime P = Plain[DType.float64, 1]
+comptime P = Float64
 comptime D = Dual[P]
 comptime HALF_PI = 1.5707963267948966
 
 
 def _f(phi: Float64, m: Float64) -> Float64:
-    return ellipkinc(P(phi), P(m)).v[0]
+    return ellipkinc(P(phi), P(m))[0]
 
 
 def _e(phi: Float64, m: Float64) -> Float64:
-    return ellipeinc(P(phi), P(m)).v[0]
+    return ellipeinc(P(phi), P(m))[0]
 
 
 def test_matches_scipy() raises:
@@ -52,18 +52,18 @@ def test_matches_scipy() raises:
 
 def test_carlson_forms_match_scipy() raises:
     assert_almost_equal(
-        elliprf(P(1.0), P(2.0), P(0.0)).v[0], 1.3110287771460598, rtol=2e-15
+        elliprf(P(1.0), P(2.0), P(0.0))[0], 1.3110287771460598, rtol=2e-15
     )
     assert_almost_equal(
-        elliprd(P(0.0), P(2.0), P(1.0)).v[0], 1.7972103521033884, rtol=2e-15
+        elliprd(P(0.0), P(2.0), P(1.0))[0], 1.7972103521033884, rtol=2e-15
     )
     # Arguments three hundred decades apart, which the duplication count
     # is sized for.
     assert_almost_equal(
-        elliprf(P(1e-300), P(1.0), P(1.0)).v[0], HALF_PI, rtol=2e-15
+        elliprf(P(1e-300), P(1.0), P(1.0))[0], HALF_PI, rtol=2e-15
     )
     assert_almost_equal(
-        elliprd(P(1e-300), P(1e-300), P(1.0)).v[0],
+        elliprd(P(1e-300), P(1e-300), P(1.0))[0],
         1035.2427333890003,
         rtol=2e-15,
     )
@@ -76,7 +76,7 @@ def test_special_cases() raises:
     # m = 1 below pi/2: F = atanh(sin(phi)), E = sin(phi).
     var s = _sin(0.9)
     assert_almost_equal(
-        _f(0.9, 1.0), 0.5 * P((1.0 + s) / (1.0 - s)).ln().v[0], rtol=1e-14
+        _f(0.9, 1.0), 0.5 * P((1.0 + s) / (1.0 - s)).ln()[0], rtol=1e-14
     )
     assert_almost_equal(_e(0.9, 1.0), s, rtol=1e-15)
     # Periodicity: one more half-turn adds twice the complete integral.
@@ -93,9 +93,9 @@ def test_derivative_in_phi_is_the_integrand() raises:
     var s = _sin(phi)
     var root = _sqrt(1.0 - m * s * s)
     var f = ellipkinc(D(P(phi), P(1.0)), D(P(m), P(0.0)))
-    assert_almost_equal(f.deriv.v[0], 1.0 / root, rtol=1e-14)
+    assert_almost_equal(f.deriv[0], 1.0 / root, rtol=1e-14)
     var e = ellipeinc(D(P(phi), P(1.0)), D(P(m), P(0.0)))
-    assert_almost_equal(e.deriv.v[0], root, rtol=1e-14)
+    assert_almost_equal(e.deriv[0], root, rtol=1e-14)
 
 
 def main() raises:

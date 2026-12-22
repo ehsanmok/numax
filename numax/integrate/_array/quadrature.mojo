@@ -44,13 +44,9 @@ from std.math import cos as _cos_f64
 from ...core.dual import Dual
 from ...special.legendre import legendre_p
 from ...core.numeric import FloatLike
-from ...core.plain import Plain
 from ...optimize._array.solve import newton
 
 comptime _PI = 3.14159265358979323846
-
-# The type the compile-time node solve runs at.
-comptime _CT = Plain[DType.float64, 1]
 
 
 def _legendre_p_n[n: Int, U: FloatLike](x: U) -> U:
@@ -71,9 +67,7 @@ def _gauss_legendre_nodes[n: Int]() -> Array[Float64, n]:
     var out = Array[Float64, n](fill=0.0)
     for i in range(n):
         var seed = _cos_f64(_PI * (Float64(i) + 0.75) / (Float64(n) + 0.5))
-        out[i] = Float64(
-            newton[f=_legendre_p_n[n, _], num_iters=10](_CT.constant(seed)).v
-        )
+        out[i] = newton[f=_legendre_p_n[n, _], num_iters=10](seed)
     return out^
 
 
@@ -87,8 +81,8 @@ def _gauss_legendre_weights[n: Int]() -> Array[Float64, n]:
     var out = Array[Float64, n](fill=0.0)
     for i in range(n):
         var x = nodes[i]
-        var seeded = legendre_p(n, Dual[_CT](_CT.constant(x), _CT.one()))
-        var d = Float64(seeded.deriv.v)
+        var seeded = legendre_p(n, Dual[Float64](x, 1.0))
+        var d = seeded.deriv
         out[i] = 2.0 / ((1.0 - x * x) * d * d)
     return out^
 

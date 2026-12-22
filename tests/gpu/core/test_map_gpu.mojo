@@ -6,7 +6,7 @@ from std.testing import TestSuite, assert_almost_equal, assert_false
 
 from max.gpu.host import DeviceContext
 
-from numax import Plain, gaussian
+from numax import gaussian
 from numax.core.functional import add_step, map
 from numax.core.tensor import Static
 
@@ -15,7 +15,7 @@ comptime n = 1000
 
 
 def _step[w: Int](x: SIMD[f32, w]) -> SIMD[f32, w]:
-    return gaussian(Plain[f32, w](x)).v
+    return gaussian(SIMD[f32, w](x))
 
 
 def _values(ctx: DeviceContext.Optional) raises -> Static[f32, n]:

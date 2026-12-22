@@ -15,7 +15,7 @@ The second half is the rest of `numax.special`'s tier-1 surface -- `jv`/`yv`
 at arbitrary real order, `airy`, `zeta`, `erfinv`, `exp1`/`expi`, `sici`,
 `hyp2f1`, `owens_t` -- each printed next to an identity that pins it, since
 a special function's value carries no evidence on its own. They take
-conformers, not floats: `jv(P.constant(0.5), P.constant(2.0))`, never
+conformers, not floats: `jv(P(0.5), P(2.0))`, never
 `jv(0.5, 2.0)`.
 """
 
@@ -23,7 +23,6 @@ from std.math import atan, cos, sin, sqrt
 
 from numax import (
     Dual,
-    Plain,
     airy,
     j0,
     j1,
@@ -53,7 +52,7 @@ comptime dtype = DType.float64
 comptime width = 1
 
 # The two conformers the second half spells over and over.
-comptime P = Plain[dtype, width]
+comptime P = SIMD[dtype, width]
 comptime D = Dual[P]
 
 comptime pi = 3.141592653589793
@@ -62,9 +61,9 @@ comptime pi = 3.141592653589793
 def main():
     print("--- gamma / lgamma (now valid for x <= 0 too, via reflection) ---")
     for x_raw in [0.5, 1.0, 2.0, 5.0, -0.5, -2.5, -4.3, -10.5]:
-        var x = Dual[Plain[dtype, width]](
-            Plain[dtype, width].constant(x_raw),
-            Plain[dtype, width].constant(1),
+        var x = Dual[SIMD[dtype, width]](
+            SIMD[dtype, width](x_raw),
+            SIMD[dtype, width](1),
         )
         var g = gamma(x)
         var lg = lgamma(x)
@@ -80,13 +79,13 @@ def main():
         )
 
     print("--- gammainc(a, x): regularized lower incomplete gamma ---")
-    var a = Plain[dtype, width].constant(2)
+    var a = SIMD[dtype, width](2)
     for x_raw in [0.5, 1.0, 3.0, 10.0]:
-        var x = Plain[dtype, width].constant(x_raw)
+        var x = SIMD[dtype, width](x_raw)
         print("a=2 x=", x_raw, " P(a,x)=", gammainc(a, x))
 
-    var neg_a = Plain[dtype, width].constant(-0.5)
-    var x_for_neg_a = Plain[dtype, width].constant(2.0)
+    var neg_a = SIMD[dtype, width](-0.5)
+    var x_for_neg_a = SIMD[dtype, width](2.0)
     print(
         "a=-0.5 (now valid too) x=2.0  P(a,x)=",
         gammainc(neg_a, x_for_neg_a),
@@ -97,12 +96,12 @@ def main():
         " asymptotic far branch) ---"
     )
     for x_raw in [0.0, 1.0, 2.0, 2.4048, 3.0, 5.0, 10.0, 20.0]:
-        var x = Plain[dtype, width].constant(x_raw)
+        var x = SIMD[dtype, width](x_raw)
         print("x=", x_raw, " J0(x)=", j0(x), " J1(x)=", j1(x))
 
     print("--- bessel Y0/Y1 (x > 0) ---")
     for x_raw in [0.5, 1.0, 2.0, 5.0, 10.0, 20.0]:
-        var x = Plain[dtype, width].constant(x_raw)
+        var x = SIMD[dtype, width](x_raw)
         print("x=", x_raw, " Y0(x)=", y0(x), " Y1(x)=", y1(x))
 
     print(
@@ -116,9 +115,9 @@ def main():
     # contributes, so the check would be reporting the reference's error
     # as the library's.
     for x_raw in [-0.36787944, -0.3, -0.1, 0.0, 1.0, 2.718281828459045, 10.0]:
-        var x = Dual[Plain[dtype, width]](
-            Plain[dtype, width].constant(x_raw),
-            Plain[dtype, width].constant(1),
+        var x = Dual[SIMD[dtype, width]](
+            SIMD[dtype, width](x_raw),
+            SIMD[dtype, width](1),
         )
         var w = lambertw(x)
         print(
@@ -129,14 +128,14 @@ def main():
             " W'(x)=",
             w.deriv,
             " check w*exp(w)=",
-            (w.value * w.value.exp()).v,
+            (w.value * w.value.exp()),
         )
 
     print("--- lambertw_m1, the other real branch (-1/e <= x < 0, w <= -1) ---")
     for x_raw in [-0.36787944, -0.3, -0.1, -0.01, -1e-6]:
-        var x = Dual[Plain[dtype, width]](
-            Plain[dtype, width].constant(x_raw),
-            Plain[dtype, width].constant(1),
+        var x = Dual[SIMD[dtype, width]](
+            SIMD[dtype, width](x_raw),
+            SIMD[dtype, width](1),
         )
         var w = lambertw_m1(x)
         print(
@@ -145,14 +144,14 @@ def main():
             " W_-1(x)=",
             w.value,
             " check w*exp(w)=",
-            (w.value * w.value.exp()).v,
+            (w.value * w.value.exp()),
         )
 
     print("--- elliptic_k / elliptic_e (parameter m = k^2, 0 <= m <= 1) ---")
     for m_raw in [0.0, 0.3, 0.5, 0.9, 0.99, 1.0]:
-        var m = Dual[Plain[dtype, width]](
-            Plain[dtype, width].constant(m_raw),
-            Plain[dtype, width].constant(1),
+        var m = Dual[SIMD[dtype, width]](
+            SIMD[dtype, width](m_raw),
+            SIMD[dtype, width](1),
         )
         var k = elliptic_k(m)
         var e = elliptic_e(m)
@@ -172,9 +171,9 @@ def main():
     # functions: J_{1/2}(x) = sqrt(2/(pi x)) sin(x) and
     # Y_{1/2}(x) = -sqrt(2/(pi x)) cos(x), so the closed form beside each
     # value is a check, not a restatement.
-    var half = P.constant(0.5)
+    var half = P(0.5)
     for x_raw in [1.0, 2.0, 5.0, 10.0]:
-        var x = P.constant(x_raw)
+        var x = P(x_raw)
         var scale = sqrt(2.0 / (pi * x_raw))
         print(
             "x=",
@@ -195,16 +194,16 @@ def main():
     # Temme's recurrence to near machine precision. jv is the accurate one;
     # j0/j1 are the cheap one.
     for x_raw in [1.0, 4.0, 12.0]:
-        var x = P.constant(x_raw)
+        var x = P(x_raw)
         print(
             "x=",
             x_raw,
             " jv(0,x)=",
-            jv(P.constant(0), x),
+            jv(P(0), x),
             " j0(x)=",
             j0(x),
             " jv(1,x)=",
-            jv(P.one(), x),
+            jv(P(1.0), x),
             " j1(x)=",
             j1(x),
         )
@@ -213,14 +212,12 @@ def main():
     # The order is a constant of the differentiation, so it carries a zero
     # derivative while x carries one. Nothing in numax.special.bessel spells
     # the recurrence out; it is the forward-mode chain rule reproducing it.
-    var order = D(P.constant(2.5), P.constant(0))
+    var order = D(P(2.5), P(0))
     for x_raw in [1.0, 3.0, 7.5]:
-        var x = D(P.constant(x_raw), P.one())
+        var x = D(P(x_raw), P(1.0))
         var j = jv(order, x)
-        var xp = P.constant(x_raw)
-        var recurrence = (
-            jv(P.constant(1.5), xp).v - jv(P.constant(3.5), xp).v
-        ) * 0.5
+        var xp = P(x_raw)
+        var recurrence = (jv(P(1.5), xp) - jv(P(3.5), xp)) * 0.5
         print(
             "x=",
             x_raw,
@@ -238,7 +235,7 @@ def main():
     # across the three regions the kernel blends (series, then Bessel I/K
     # above 1.5 and J/Y below -1.5).
     for x_raw in [-8.0, -5.0, -1.0, 0.0, 1.0, 5.0, 10.0]:
-        var a4 = airy(P.constant(x_raw))
+        var a4 = airy(P(x_raw))
         print(
             "x=",
             x_raw,
@@ -251,7 +248,7 @@ def main():
             " Bi'=",
             a4[3],
             " wronskian=",
-            a4[0].v * a4[3].v - a4[1].v * a4[2].v,
+            a4[0] * a4[3] - a4[1] * a4[2],
         )
 
     print("--- zeta(s): one Euler-Maclaurin sum on both sides of the pole ---")
@@ -261,24 +258,24 @@ def main():
     # a few 1e-15 rather than exactly. The sweep stops at s = -2.5, as far
     # as eight Bernoulli corrections reach.
     for s_raw in [-2.5, -2.0, -1.0, 0.0, 0.5, 2.0, 4.0, 10.0]:
-        print("s=", s_raw, " zeta(s)=", zeta(P.constant(s_raw)))
+        print("s=", s_raw, " zeta(s)=", zeta(P(s_raw)))
 
     # The Hurwitz overload is the same sum from k = 0 over (k + q)^{-s}, so
     # zeta(s, 1) is the Riemann value and zeta(s, 2) is it minus the k = 1
     # term, which is 1.
-    var s2 = P.constant(2)
+    var s2 = P(2)
     print(
         "zeta(2, 1)=",
-        zeta(s2, P.one()),
+        zeta(s2, P(1.0)),
         " zeta(2, 2)=",
-        zeta(s2, P.constant(2)),
+        zeta(s2, P(2)),
         " zeta(2) - 1=",
-        zeta(s2).v - 1.0,
+        zeta(s2) - 1.0,
     )
 
     print("--- erfinv: the inverse of erf, checked by composing them ---")
     for y_raw in [-0.999, -0.9, -0.5, 0.0, 0.5, 0.9, 0.999999]:
-        var x = erfinv(P.constant(y_raw))
+        var x = erfinv(P(y_raw))
         print("y=", y_raw, " erfinv(y)=", x, " erf(erfinv(y))=", erf(x))
 
     print(
@@ -291,7 +288,7 @@ def main():
     # relative off, which would otherwise show up here as the check
     # disagreeing with a correct derivative.
     for y_raw in [-0.5, 0.25, 0.9]:
-        var y = D(P.constant(y_raw), P.one())
+        var y = D(P(y_raw), P(1.0))
         var x = erfinv(y)
         print(
             "y=",
@@ -301,14 +298,14 @@ def main():
             " erfinv'(y)=",
             x.deriv,
             " sqrt(pi)/2 exp(x^2)=",
-            sqrt(pi) / 2.0 * (x.value * x.value).exp().v,
+            sqrt(pi) / 2.0 * (x.value * x.value).exp(),
         )
 
     print("--- exp1 / expi: the exponential integrals ---")
     # E_1 is defined for x > 0 only; Ei takes either sign, and on the
     # negative axis the two are the same function: Ei(-x) = -E_1(x).
     for x_raw in [0.5, 1.0, 2.0, 10.0]:
-        var x = P.constant(x_raw)
+        var x = P(x_raw)
         print(
             "x=",
             x_raw,
@@ -317,9 +314,9 @@ def main():
             " Ei(x)=",
             expi(x),
             " Ei(-x)=",
-            expi(P.constant(-x_raw)),
+            expi(P(-x_raw)),
             " -E_1(x)=",
-            -exp1(x).v,
+            -exp1(x),
         )
 
     print("--- sici(x) -> (Si, Ci) ---")
@@ -327,7 +324,7 @@ def main():
     # oscillations around the limit rather than monotonically, which is why
     # the tail values straddle it.
     for x_raw in [0.5, 1.0, 2.0, 10.0, 50.0, 200.0]:
-        var pair = sici(P.constant(x_raw))
+        var pair = sici(P(x_raw))
         print("x=", x_raw, " Si=", pair[0], " Ci=", pair[1])
 
     print("--- hyp2f1(a, b; c; z), inside the unit disc ---")
@@ -337,14 +334,14 @@ def main():
     # covers z >= 1, so the sweep stays inside. The logarithm is P's, for
     # the same reason the erfinv check's exponential was.
     for z_raw in [-0.9, -0.5, 0.25, 0.5, 0.9]:
-        var z = P.constant(z_raw)
+        var z = P(z_raw)
         print(
             "z=",
             z_raw,
             " 2F1(1,1;2;z)=",
-            hyp2f1(P.one(), P.one(), P.constant(2), z),
+            hyp2f1(P(1.0), P(1.0), P(2), z),
             " -ln(1-z)/z=",
-            -(P.one() - z).ln().v / z_raw,
+            -(P(1.0) - z).ln() / z_raw,
         )
 
     print("--- owens_t(h, a): the bivariate-normal orthant integral ---")
@@ -354,7 +351,7 @@ def main():
             "h=0 a=",
             a_raw,
             " T=",
-            owens_t(P.constant(0), P.constant(a_raw)),
+            owens_t(P(0), P(a_raw)),
             " atan(a)/(2 pi)=",
             atan(a_raw) / (2.0 * pi),
         )
@@ -362,12 +359,12 @@ def main():
     # T(h, 1) = Phi(h) (1 - Phi(h)) / 2 pins the h direction, with
     # Phi(h) = erfc(-h / sqrt(2)) / 2 the standard normal CDF.
     for h_raw in [0.0, 0.5, 1.0, 2.0, 4.0]:
-        var phi = 0.5 * erfc(P.constant(-h_raw / sqrt(2.0))).v
+        var phi = 0.5 * erfc(P(-h_raw / sqrt(2.0)))
         print(
             "h=",
             h_raw,
             " a=1 T=",
-            owens_t(P.constant(h_raw), P.one()),
+            owens_t(P(h_raw), P(1.0)),
             " Phi(h)(1-Phi(h))/2=",
             phi * (1.0 - phi) / 2.0,
         )

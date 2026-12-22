@@ -15,8 +15,8 @@ from std.testing import (
     assert_true,
 )
 
-from numax import Plain
 from numax.core.libm import cosh, erf, exp, exp2, log, log1p, log2
+from numax.core.numeric import FloatLike
 
 comptime F = Float64
 comptime ULP = 2.3e-16  # one ulp relative, generously: |x| * 2^-52
@@ -154,15 +154,25 @@ def test_width_four_matches_width_one_and_plain_uses_libm() raises:
     assert_equal(l[3], log(F(1e-310)))
     assert_equal(r[1], erf(F(0.85)))
     assert_equal(r[2], erf(F(-0.3404410015858561)))
-    # `Plain` routes through the same functions.
-    comptime P = Plain[DType.float64, 1]
-    assert_equal(Float64(P.constant(29.7637).exp().v), exp(F(29.7637)))
-    assert_equal(Float64(P.constant(0.7824).ln().v), log(F(0.7824)))
-    assert_equal(Float64(P.constant(0.6363).erf().v), erf(F(0.6363)))
+
+    # `SIMD` routes through the same functions via `FloatLike`.
+    def _fl_exp[T: FloatLike](x: T) -> T:
+        return x.exp()
+
+    def _fl_ln[T: FloatLike](x: T) -> T:
+        return x.ln()
+
+    def _fl_erf[T: FloatLike](x: T) -> T:
+        return x.erf()
+
+    comptime P = Float64
+    assert_equal(Float64(_fl_exp(P(29.7637))), exp(F(29.7637)))
+    assert_equal(Float64(_fl_ln(P(0.7824))), log(F(0.7824)))
+    assert_equal(Float64(_fl_erf(P(0.6363))), erf(F(0.6363)))
     # And float32 still goes to the standard library, which is fine there.
-    comptime P32 = Plain[DType.float32, 1]
+    comptime P32 = Float32
     assert_almost_equal(
-        Float64(P32.constant(1.0).exp().v), 2.718281828459045, rtol=2e-7
+        Float64(_fl_exp(P32(1.0))), 2.718281828459045, rtol=2e-7
     )
 
 

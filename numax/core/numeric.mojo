@@ -7,16 +7,33 @@ values per lane without branching. `docs/architecture.md`'s "Two tiers" has
 the boundary; every module in numax declares which side it is on.
 
 A kernel bounded on `FloatLike` names no SIMD width, no dtype, and no
-instruction set -- only the handful of operations it actually needs. The
-_type_ it gets called with then decides what you get out of it: plain SIMD
-(`Plain`), a value paired with its derivative (`Dual`), or a value carried
-to roughly double precision (`Compensated`). Swap the type, not the kernel.
+instruction set -- only the handful of operations it actually needs. Floating-
+point `SIMD[dtype, width]` (including `Float64`, `Float32`, `Float16`,
+`BFloat16`, and vectors thereof) conforms to `FloatLike` directly via Mojo
+1.3's retroactive `__extension SIMD(FloatLike)` below, so callers pass plain
+scalars and SIMD vectors straight into any tier-1 kernel with zero wrapper
+types. Swap the type to `Dual`, `Gradient`, `Compensated`, `Decimal`,
+`Complex`, or `Interval` to differentiate, widen precision, or enclose ranges
+through the exact same kernel.
 
 The trait is intentionally small: enough to build the `special` module's
 activations and any similar closed-form kernel on it, and no more. Add an
 operation here only when a kernel genuinely needs it -- every method added
 is one more thing every future `FloatLike` type must implement.
 """
+
+from std.math import (
+    ceil as _ceil,
+    copysign as _copysign,
+    cos as _cos,
+    erfc as _erfc,
+    floor as _floor,
+    sin as _sin,
+    sqrt as _sqrt,
+    trunc as _trunc,
+)
+
+from .libm import erf as _erf, exp as _exp, log as _log
 
 
 trait FloatLike(Copyable, Deinitable):
@@ -260,6 +277,125 @@ trait FloatLike(Copyable, Deinitable):
         ...
 
 
+# Retroactive `FloatLike` conformance for floating-point `SIMD` scalars
+# and vectors: `exp`, `ln`, and `erf` route through `numax.core.libm`
+# (fdlibm in SIMD form, within 1 ulp at `float64`); remaining transcendentals
+# delegate to `std.math`; arithmetic operators are inherited from `SIMD`.
+__extension SIMD(FloatLike):
+    @staticmethod
+    @always_inline
+    def one() -> Self:
+        return Self(1)
+
+    @staticmethod
+    @always_inline
+    def constant(v: Float64) -> Self:
+        return Self(v)
+
+    @always_inline
+    def exp(self) -> Self:
+        comptime if Self.dtype.is_floating_point():
+            return _exp(self)
+        else:
+            comptime assert (
+                False
+            ), "FloatLike.exp requires a floating-point SIMD dtype"
+
+    @always_inline
+    def ln(self) -> Self:
+        comptime if Self.dtype.is_floating_point():
+            return _log(self)
+        else:
+            comptime assert (
+                False
+            ), "FloatLike.ln requires a floating-point SIMD dtype"
+
+    @always_inline
+    def sqrt(self) -> Self:
+        comptime if Self.dtype.is_floating_point():
+            return _sqrt(self)
+        else:
+            comptime assert (
+                False
+            ), "FloatLike.sqrt requires a floating-point SIMD dtype"
+
+    @always_inline
+    def erf(self) -> Self:
+        comptime if Self.dtype.is_floating_point():
+            return _erf(self)
+        else:
+            comptime assert (
+                False
+            ), "FloatLike.erf requires a floating-point SIMD dtype"
+
+    @always_inline
+    def erfc(self) -> Self:
+        comptime if Self.dtype.is_floating_point():
+            return _erfc(self)
+        else:
+            comptime assert (
+                False
+            ), "FloatLike.erfc requires a floating-point SIMD dtype"
+
+    @always_inline
+    def sin(self) -> Self:
+        comptime if Self.dtype.is_floating_point():
+            return _sin(self)
+        else:
+            comptime assert (
+                False
+            ), "FloatLike.sin requires a floating-point SIMD dtype"
+
+    @always_inline
+    def cos(self) -> Self:
+        comptime if Self.dtype.is_floating_point():
+            return _cos(self)
+        else:
+            comptime assert (
+                False
+            ), "FloatLike.cos requires a floating-point SIMD dtype"
+
+    @always_inline
+    def abs(self) -> Self:
+        return self.__abs__()
+
+    @always_inline
+    def copysign(self, sign_source: Self) -> Self:
+        comptime if Self.dtype.is_floating_point():
+            return _copysign(self, sign_source)
+        else:
+            comptime assert (
+                False
+            ), "FloatLike.copysign requires a floating-point SIMD dtype"
+
+    @always_inline
+    def floor(self) -> Self:
+        comptime if Self.dtype.is_floating_point():
+            return _floor(self)
+        else:
+            comptime assert (
+                False
+            ), "FloatLike.floor requires a floating-point SIMD dtype"
+
+    @always_inline
+    def ceil(self) -> Self:
+        comptime if Self.dtype.is_floating_point():
+            return _ceil(self)
+        else:
+            comptime assert (
+                False
+            ), "FloatLike.ceil requires a floating-point SIMD dtype"
+
+    @always_inline
+    def trunc(self) -> Self:
+        comptime if Self.dtype.is_floating_point():
+            return _trunc(self)
+        else:
+            comptime assert (
+                False
+            ), "FloatLike.trunc requires a floating-point SIMD dtype"
+
+
 def max_of[T: FloatLike](a: T, b: T) -> T:
     """The larger of `a` and `b`, lane-wise and branchless, as an exact
     selection: the sign of `a - b` (read off through `copysign`) picks one
@@ -434,3 +570,14 @@ def default_erf_approx[T: FloatLike](x: T) -> T:
 
     var erf_ax = T.one() - (poly * (-(ax * ax)).exp())
     return erf_ax.copysign(x)
+
+
+def _register_simd_floatlike[T: FloatLike](x: T) -> Bool:
+    return True
+
+
+# Force Mojo 1.3 to eagerly register the `__extension SIMD(FloatLike)`
+# conformance whenever a `FloatLike`-parameterized struct is referenced,
+# so callers can write `Dual[Float64]` or `Dual[Scalar[dtype]]` from any
+# re-exporting module without first calling a `FloatLike`-generic function.
+comptime _SIMD_FLOATLIKE_READY: Bool = _register_simd_floatlike(Float64())

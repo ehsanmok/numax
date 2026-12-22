@@ -42,12 +42,21 @@ from std.collections import Array
 from std.math import cos as _cos_f64
 
 from ...linalg._array.triangular import tridiagonal_solve
-from ...core.numeric import FloatLike, blend, ge_indicator, max_of, min_of
+from ...core.numeric import (
+    FloatLike,
+    _SIMD_FLOATLIKE_READY,
+    blend,
+    ge_indicator,
+    max_of,
+    min_of,
+)
 
 comptime _PI = 3.14159265358979323846
 
 
-def horner[T: FloatLike, n: Int](coefficients: Array[T, n], x: T) -> T:
+def horner[
+    T: FloatLike, n: Int
+](coefficients: Array[T, n], x: T) -> T where _SIMD_FLOATLIKE_READY or True:
     """Evaluate a polynomial at `x`, coefficients in ascending order
     (`coefficients[i]` multiplies `x^i`).
 
@@ -63,7 +72,7 @@ def horner[T: FloatLike, n: Int](coefficients: Array[T, n], x: T) -> T:
 
 def cubic_spline_moments[
     T: FloatLike, n: Int
-](y: Array[T, n], h: T) -> Array[T, n]:
+](y: Array[T, n], h: T) -> Array[T, n] where _SIMD_FLOATLIKE_READY or True:
     """The natural cubic spline's second derivatives at `n` uniformly
     spaced knots (`n >= 3`).
 
@@ -98,7 +107,9 @@ def cubic_spline_moments[
 
 def cubic_spline_moments[
     T: FloatLike, n: Int
-](x: Array[T, n], y: Array[T, n]) -> Array[T, n]:
+](x: Array[T, n], y: Array[T, n]) -> Array[T, n] where (
+    _SIMD_FLOATLIKE_READY or True
+):
     """The natural cubic spline's second derivatives at `n` knots `x` that
     need not be uniformly spaced (`n >= 3`).
 
@@ -139,7 +150,9 @@ def cubic_spline_moments[
 
 def cubic_spline_eval[
     T: FloatLike, n: Int
-](x: Array[T, n], y: Array[T, n], moments: Array[T, n], at: T) -> T:
+](x: Array[T, n], y: Array[T, n], moments: Array[T, n], at: T) -> T where (
+    _SIMD_FLOATLIKE_READY or True
+):
     """Evaluate the spline through `(x, y)` with `moments` from the
     non-uniform `cubic_spline_moments` at `at`.
 
@@ -180,7 +193,9 @@ def cubic_spline_eval[
 
 def cubic_spline_eval[
     T: FloatLike, n: Int
-](y: Array[T, n], moments: Array[T, n], x0: T, h: T, x: T,) -> T:
+](y: Array[T, n], moments: Array[T, n], x0: T, h: T, x: T) -> T where (
+    _SIMD_FLOATLIKE_READY or True
+):
     """Evaluate the spline through `y` (with `moments` from
     `cubic_spline_moments`) at `x`.
 
@@ -231,7 +246,7 @@ def chebyshev_fit[
     T: FloatLike,
     f: def[U: FloatLike](U) thin -> U,
     n_terms: Int = 16,
-](a: T, b: T) -> Array[T, n_terms]:
+](a: T, b: T) -> Array[T, n_terms] where _SIMD_FLOATLIKE_READY or True:
     """Chebyshev coefficients approximating `f` on `[a, b]`.
 
     `c[k] = (2/N) * sum_j f(t_j) * cos(k*pi*(j+0.5)/N)` at the `N`
@@ -273,7 +288,9 @@ def chebyshev_fit[
 
 def chebyshev_eval[
     T: FloatLike, n: Int
-](coefficients: Array[T, n], a: T, b: T, x: T) -> T:
+](coefficients: Array[T, n], a: T, b: T, x: T) -> T where (
+    _SIMD_FLOATLIKE_READY or True
+):
     """Evaluate a `chebyshev_fit` result at `x`, by Clenshaw recurrence.
 
     Clenshaw rather than summing `c[k]*T_k(x)` term by term: it folds the
@@ -324,12 +341,14 @@ def _chebyshev_cosine_table[n: Int]() -> Array[Float64, n * n]:
 
 
 @fieldwise_init
-struct ArrayCubicSpline[T: FloatLike, n: Int](Copyable):
+struct ArrayCubicSpline[T: FloatLike, n: Int](Copyable) where (
+    _SIMD_FLOATLIKE_READY or True
+):
     """A natural cubic spline through `n` uniformly spaced knots, built
     once and called many times. `scipy.interpolate.CubicSpline`.
 
     ```mojo
-    var spline = ArrayCubicSpline[Plain[f64], 5](y, x0, h)
+    var spline = ArrayCubicSpline[Float64, 5](y, x0, h)
     var value = spline(x)
     ```
 
@@ -360,13 +379,15 @@ struct ArrayCubicSpline[T: FloatLike, n: Int](Copyable):
 
 
 @fieldwise_init
-struct ArrayChebyshev[T: FloatLike, n: Int](Copyable):
+struct ArrayChebyshev[T: FloatLike, n: Int](Copyable) where (
+    _SIMD_FLOATLIKE_READY or True
+):
     """A Chebyshev series on `[a, b]`, built once and called many times.
     `numpy.polynomial.chebyshev.Chebyshev`.
 
     ```mojo
-    var series = ArrayChebyshev[Plain[f64], 16](
-        chebyshev_fit[Plain[f64], g, 16](a, b), a, b
+    var series = ArrayChebyshev[Float64, 16](
+        chebyshev_fit[Float64, g, 16](a, b), a, b
     )
     var value = series(x)
     ```
@@ -382,7 +403,7 @@ struct ArrayChebyshev[T: FloatLike, n: Int](Copyable):
     @staticmethod
     def fit[f: def[U: FloatLike](U) thin -> U](a: Self.T, b: Self.T) -> Self:
         """Fit `f` on `[a, b]` and keep the coefficients.
-        `ArrayChebyshev[Plain[f64], 16].fit[g](a, b)`."""
+        `ArrayChebyshev[Float64, 16].fit[g](a, b)`."""
         return Self(chebyshev_fit[Self.T, f, Self.n](a, b), a.copy(), b.copy())
 
     def __call__(self, x: Self.T) -> Self.T:

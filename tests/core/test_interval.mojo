@@ -11,21 +11,21 @@ from std.math import cos as cos_f64
 from std.math import sin as sin_f64
 from std.testing import TestSuite, assert_almost_equal, assert_true
 
-from numax import Compensated, Dual, FloatLike, Plain
+from numax import Compensated, Dual, FloatLike
 from numax.core.interval import Interval
 from numax.core.numeric import max_of
 
 comptime dtype = DType.float64
-comptime P = Plain[dtype]
+comptime P = Scalar[dtype]
 comptime I = Interval[P]
 
 
 def _interval(lo: Float64, hi: Float64) -> I:
-    return I(P.constant(lo), P.constant(hi))
+    return I(P(lo), P(hi))
 
 
 def _contains(bounds: I, value: Float64) -> Bool:
-    return bounds.lo.v[0] <= value and value <= bounds.hi.v[0]
+    return bounds.lo[0] <= value and value <= bounds.hi[0]
 
 
 def _assert_encloses[
@@ -35,7 +35,7 @@ def _assert_encloses[
     var bounds = f(_interval(lo, hi))
     for i in range(samples + 1):
         var x = lo + (hi - lo) * Float64(i) / Float64(samples)
-        var y = f(P.constant(x)).v[0]
+        var y = f(P(x))[0]
         assert_true(
             _contains(bounds, y),
             "f(" + String(x) + ") = " + String(y) + " escaped its bounds",
@@ -60,86 +60,84 @@ def ratio[T: FloatLike](x: T) -> T:
 
 def test_addition_adds_endpoints() raises:
     var got = _interval(1.0, 2.0) + _interval(-1.0, 3.0)
-    assert_almost_equal(got.lo.v[0], 0.0)
-    assert_almost_equal(got.hi.v[0], 5.0)
+    assert_almost_equal(got.lo[0], 0.0)
+    assert_almost_equal(got.hi[0], 5.0)
 
 
 def test_negation_flips_the_interval() raises:
     var got = -_interval(1.0, 2.0)
-    assert_almost_equal(got.lo.v[0], -2.0)
-    assert_almost_equal(got.hi.v[0], -1.0)
+    assert_almost_equal(got.lo[0], -2.0)
+    assert_almost_equal(got.hi[0], -1.0)
 
 
 def test_multiplication_takes_the_extreme_corner() raises:
     # [1,2] * [-1,3] -- the minimum is 2*(-1), which a sign-naive
     # implementation multiplying lo*lo and hi*hi would miss entirely.
     var got = _interval(1.0, 2.0) * _interval(-1.0, 3.0)
-    assert_almost_equal(got.lo.v[0], -2.0)
-    assert_almost_equal(got.hi.v[0], 6.0)
+    assert_almost_equal(got.lo[0], -2.0)
+    assert_almost_equal(got.hi[0], 6.0)
 
 
 def test_multiplication_of_two_negative_intervals_is_positive() raises:
     var got = _interval(-3.0, -1.0) * _interval(-2.0, -0.5)
-    assert_almost_equal(got.lo.v[0], 0.5)
-    assert_almost_equal(got.hi.v[0], 6.0)
+    assert_almost_equal(got.lo[0], 0.5)
+    assert_almost_equal(got.hi[0], 6.0)
 
 
 def test_division_by_a_positive_interval() raises:
     var got = _interval(1.0, 2.0) / _interval(2.0, 4.0)
-    assert_almost_equal(got.lo.v[0], 0.25)
-    assert_almost_equal(got.hi.v[0], 1.0)
+    assert_almost_equal(got.lo[0], 0.25)
+    assert_almost_equal(got.hi[0], 1.0)
 
 
 def test_monotone_functions_map_endpoints() raises:
     var e = _interval(1.0, 2.0).exp()
-    assert_almost_equal(e.lo.v[0], 2.718281828459045)
-    assert_almost_equal(e.hi.v[0], 7.38905609893065)
+    assert_almost_equal(e.lo[0], 2.718281828459045)
+    assert_almost_equal(e.hi[0], 7.38905609893065)
 
     var l = _interval(1.0, 8.0).ln()
-    assert_almost_equal(l.lo.v[0], 0.0)
-    assert_almost_equal(l.hi.v[0], 2.0794415416798357)
+    assert_almost_equal(l.lo[0], 0.0)
+    assert_almost_equal(l.hi[0], 2.0794415416798357)
 
     var s = _interval(4.0, 9.0).sqrt()
-    assert_almost_equal(s.lo.v[0], 2.0)
-    assert_almost_equal(s.hi.v[0], 3.0)
+    assert_almost_equal(s.lo[0], 2.0)
+    assert_almost_equal(s.hi[0], 3.0)
 
 
 def test_erfc_swaps_endpoints_because_it_decreases() raises:
     var bounds = _interval(0.0, 1.0).erfc()
-    assert_true(
-        bounds.lo.v[0] < bounds.hi.v[0], "erfc bounds came back inverted"
-    )
-    assert_almost_equal(bounds.hi.v[0], 1.0)
-    assert_almost_equal(bounds.lo.v[0], 0.15729920705028513)
+    assert_true(bounds.lo[0] < bounds.hi[0], "erfc bounds came back inverted")
+    assert_almost_equal(bounds.hi[0], 1.0)
+    assert_almost_equal(bounds.lo[0], 0.15729920705028513)
 
 
 def test_abs_of_a_straddling_interval_reaches_zero() raises:
     var straddling = _interval(-1.0, 3.0).abs()
-    assert_almost_equal(straddling.lo.v[0], 0.0)
-    assert_almost_equal(straddling.hi.v[0], 3.0)
+    assert_almost_equal(straddling.lo[0], 0.0)
+    assert_almost_equal(straddling.hi[0], 3.0)
 
     var positive = _interval(2.0, 5.0).abs()
-    assert_almost_equal(positive.lo.v[0], 2.0)
-    assert_almost_equal(positive.hi.v[0], 5.0)
+    assert_almost_equal(positive.lo[0], 2.0)
+    assert_almost_equal(positive.hi[0], 5.0)
 
     var negative = _interval(-5.0, -2.0).abs()
-    assert_almost_equal(negative.lo.v[0], 2.0)
-    assert_almost_equal(negative.hi.v[0], 5.0)
+    assert_almost_equal(negative.lo[0], 2.0)
+    assert_almost_equal(negative.hi[0], 5.0)
 
 
 def test_copysign_covers_both_signs_when_the_source_straddles() raises:
     var magnitude = _interval(1.0, 2.0)
     var from_positive = magnitude.copysign(_interval(1.0, 2.0))
-    assert_almost_equal(from_positive.lo.v[0], 1.0)
-    assert_almost_equal(from_positive.hi.v[0], 2.0)
+    assert_almost_equal(from_positive.lo[0], 1.0)
+    assert_almost_equal(from_positive.hi[0], 2.0)
 
     var from_negative = magnitude.copysign(_interval(-2.0, -1.0))
-    assert_almost_equal(from_negative.lo.v[0], -2.0)
-    assert_almost_equal(from_negative.hi.v[0], -1.0)
+    assert_almost_equal(from_negative.lo[0], -2.0)
+    assert_almost_equal(from_negative.hi[0], -1.0)
 
     var from_both = magnitude.copysign(_interval(-1.0, 3.0))
-    assert_almost_equal(from_both.lo.v[0], -2.0)
-    assert_almost_equal(from_both.hi.v[0], 2.0)
+    assert_almost_equal(from_both.lo[0], -2.0)
+    assert_almost_equal(from_both.hi[0], 2.0)
 
 
 def test_enclosure_holds_for_sampled_kernels() raises:
@@ -157,8 +155,8 @@ def test_the_dependency_problem_is_real_and_documented() raises:
     # because a future "improvement" that tightened it would have to be a
     # square() special case rather than a change to __mul__.
     var loose = square(_interval(-1.0, 2.0))
-    assert_almost_equal(loose.lo.v[0], -2.0)
-    assert_almost_equal(loose.hi.v[0], 4.0)
+    assert_almost_equal(loose.lo[0], -2.0)
+    assert_almost_equal(loose.hi[0], 4.0)
 
 
 def test_splitting_the_input_tightens_the_bound() raises:
@@ -171,10 +169,10 @@ def test_splitting_the_input_tightens_the_bound() raises:
         var a = -1.0 + 3.0 * Float64(i) / Float64(pieces)
         var b = -1.0 + 3.0 * Float64(i + 1) / Float64(pieces)
         var piece = square(_interval(a, b))
-        if piece.lo.v[0] < lo_bound:
-            lo_bound = piece.lo.v[0]
-        if piece.hi.v[0] > hi_bound:
-            hi_bound = piece.hi.v[0]
+        if piece.lo[0] < lo_bound:
+            lo_bound = piece.lo[0]
+        if piece.hi[0] > hi_bound:
+            hi_bound = piece.hi[0]
     assert_true(lo_bound > -0.01, "subdivision failed to tighten the low end")
     assert_almost_equal(hi_bound, 4.0)
 
@@ -186,24 +184,24 @@ def test_sin_tightly_encloses_a_range_containing_the_peak() raises:
     # [0, pi/2] contains sin's peak at pi/2, so the tight enclosure is
     # [sin(0), 1] = [0, 1] -- not the trivial [-1, 1].
     var s = _interval(0.0, _PI / 2.0).sin()
-    assert_almost_equal(s.lo.v[0], 0.0, atol=1e-12)
-    assert_almost_equal(s.hi.v[0], 1.0, atol=1e-12)
+    assert_almost_equal(s.lo[0], 0.0, atol=1e-12)
+    assert_almost_equal(s.hi[0], 1.0, atol=1e-12)
 
 
 def test_sin_tightly_encloses_a_range_containing_the_trough() raises:
     # [pi, 3*pi/2] contains sin's trough at 3*pi/2, so the tight enclosure
     # is [-1, sin(pi)] = [-1, 0].
     var s = _interval(_PI, 3.0 * _PI / 2.0).sin()
-    assert_almost_equal(s.lo.v[0], -1.0, atol=1e-12)
-    assert_almost_equal(s.hi.v[0], 0.0, atol=1e-12)
+    assert_almost_equal(s.lo[0], -1.0, atol=1e-12)
+    assert_almost_equal(s.hi[0], 0.0, atol=1e-12)
 
 
 def test_sin_falls_back_to_the_trivial_enclosure_when_it_spans_both() raises:
     # A wide interval spanning many periods contains both a peak and a
     # trough, so [-1, 1] is the correct (and now the only sound) answer.
     var s = _interval(0.0, 100.0 * _PI).sin()
-    assert_almost_equal(s.lo.v[0], -1.0, atol=1e-12)
-    assert_almost_equal(s.hi.v[0], 1.0, atol=1e-12)
+    assert_almost_equal(s.lo[0], -1.0, atol=1e-12)
+    assert_almost_equal(s.hi[0], 1.0, atol=1e-12)
 
 
 def test_sin_is_tight_on_a_monotone_piece() raises:
@@ -211,28 +209,28 @@ def test_sin_is_tight_on_a_monotone_piece() raises:
     # the tight enclosure is exactly the two endpoint values -- no [-1, 1]
     # looseness left at all.
     var s = _interval(0.1, 0.2).sin()
-    assert_almost_equal(s.lo.v[0], sin_f64(0.1), atol=1e-12)
-    assert_almost_equal(s.hi.v[0], sin_f64(0.2), atol=1e-12)
+    assert_almost_equal(s.lo[0], sin_f64(0.1), atol=1e-12)
+    assert_almost_equal(s.hi[0], sin_f64(0.2), atol=1e-12)
 
 
 def test_cos_tightly_encloses_a_range_containing_the_peak() raises:
     # cos's peak is at 0; [-0.1, 0.1] contains it.
     var c = _interval(-0.1, 0.1).cos()
-    assert_almost_equal(c.hi.v[0], 1.0, atol=1e-12)
-    assert_almost_equal(c.lo.v[0], cos_f64(0.1), atol=1e-12)
+    assert_almost_equal(c.hi[0], 1.0, atol=1e-12)
+    assert_almost_equal(c.lo[0], cos_f64(0.1), atol=1e-12)
 
 
 def test_cos_tightly_encloses_a_range_containing_the_trough() raises:
     # cos's trough is at pi; [pi - 0.1, pi + 0.1] contains it.
     var c = _interval(_PI - 0.1, _PI + 0.1).cos()
-    assert_almost_equal(c.lo.v[0], -1.0, atol=1e-12)
-    assert_almost_equal(c.hi.v[0], cos_f64(_PI - 0.1), atol=1e-12)
+    assert_almost_equal(c.lo[0], -1.0, atol=1e-12)
+    assert_almost_equal(c.hi[0], cos_f64(_PI - 0.1), atol=1e-12)
 
 
 def test_cos_falls_back_to_the_trivial_enclosure_when_it_spans_both() raises:
     var c = _interval(0.0, 100.0 * _PI).cos()
-    assert_almost_equal(c.lo.v[0], -1.0, atol=1e-12)
-    assert_almost_equal(c.hi.v[0], 1.0, atol=1e-12)
+    assert_almost_equal(c.lo[0], -1.0, atol=1e-12)
+    assert_almost_equal(c.hi[0], 1.0, atol=1e-12)
 
 
 def test_copysign_treats_a_source_ending_at_zero_as_non_positive() raises:
@@ -242,8 +240,8 @@ def test_copysign_treats_a_source_ending_at_zero_as_non_positive() raises:
     # looked like it straddled zero and both signs came back.
     var magnitude = _interval(2.0, 3.0)
     var from_non_positive = magnitude.copysign(_interval(-0.1, 0.0))
-    assert_almost_equal(from_non_positive.lo.v, P.constant(-3.0).v)
-    assert_almost_equal(from_non_positive.hi.v, P.constant(-2.0).v)
+    assert_almost_equal(from_non_positive.lo, P(-3.0))
+    assert_almost_equal(from_non_positive.hi, P(-2.0))
 
 
 def test_max_of_an_interval_ending_at_the_threshold_is_the_threshold() raises:
@@ -252,33 +250,33 @@ def test_max_of_an_interval_ending_at_the_threshold_is_the_threshold() raises:
     # `numax.special.j0` at `max_of(|x|, 3)` -- returned NaN over any
     # interval touching the branch point.
     var clamped = max_of(_interval(2.9, 3.0), I.constant(3.0))
-    assert_almost_equal(clamped.lo.v, P.constant(3.0).v)
-    assert_almost_equal(clamped.hi.v, P.constant(3.0).v)
+    assert_almost_equal(clamped.lo, P(3.0))
+    assert_almost_equal(clamped.hi, P(3.0))
     var above = max_of(_interval(3.0, 3.5), I.constant(3.0))
-    assert_almost_equal(above.lo.v, P.constant(3.0).v)
-    assert_almost_equal(above.hi.v, P.constant(3.5).v)
+    assert_almost_equal(above.lo, P(3.0))
+    assert_almost_equal(above.hi, P(3.5))
 
 
 def test_inflate_widens_both_ends() raises:
     var widened = _interval(1.0, 2.0).inflate(0.01)
-    assert_true(widened.lo.v[0] < 1.0, "lower bound did not move down")
-    assert_true(widened.hi.v[0] > 2.0, "upper bound did not move up")
+    assert_true(widened.lo[0] < 1.0, "lower bound did not move down")
+    assert_true(widened.hi[0] > 2.0, "upper bound did not move up")
     assert_true(_contains(widened, 1.0) and _contains(widened, 2.0))
 
 
 def test_degenerate_interval_behaves_like_a_scalar() raises:
-    var point = I.degenerate(P.constant(3.0))
+    var point = I.degenerate(P(3.0))
     var got = gaussian_like(point)
-    var want = gaussian_like(P.constant(3.0)).v[0]
-    assert_almost_equal(got.lo.v[0], want)
-    assert_almost_equal(got.hi.v[0], want)
-    assert_almost_equal(got.width().v[0], 0.0)
+    var want = gaussian_like(P(3.0))[0]
+    assert_almost_equal(got.lo[0], want)
+    assert_almost_equal(got.hi[0], want)
+    assert_almost_equal(got.width()[0], 0.0)
 
 
 def test_midpoint_and_width() raises:
     var span = _interval(-1.0, 4.0)
-    assert_almost_equal(span.midpoint().v[0], 1.5)
-    assert_almost_equal(span.width().v[0], 5.0)
+    assert_almost_equal(span.midpoint()[0], 1.5)
+    assert_almost_equal(span.width()[0], 5.0)
 
 
 def test_interval_nests_inside_dual() raises:
@@ -291,7 +289,7 @@ def test_interval_nests_inside_dual() raises:
 
     for i in range(21):
         var x = 0.5 + 0.5 * Float64(i) / 20.0
-        var value = gaussian_like(P.constant(x)).v[0]
+        var value = gaussian_like(P(x))[0]
         var deriv = -2.0 * x * value
         assert_true(_contains(result.value, value), "value escaped its bounds")
         assert_true(
@@ -316,7 +314,7 @@ def test_interval_over_compensated_inner() raises:
 
 
 def test_lanes_are_independent() raises:
-    comptime PW = Plain[dtype, 4]
+    comptime PW = SIMD[dtype, 4]
     comptime IW = Interval[PW]
     var lo = SIMD[dtype, 4](0)
     var hi = SIMD[dtype, 4](0)
@@ -327,8 +325,8 @@ def test_lanes_are_independent() raises:
     for lane in range(4):
         var a = Float64(lane)
         var b = a + 2.0
-        assert_almost_equal(bounds.lo.v[lane], a * a)
-        assert_almost_equal(bounds.hi.v[lane], b * b)
+        assert_almost_equal(bounds.lo[lane], a * a)
+        assert_almost_equal(bounds.hi[lane], b * b)
 
 
 def main() raises:

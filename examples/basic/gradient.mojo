@@ -11,11 +11,11 @@ plain number seeds a variable directly with no `SIMD`/`Inner`-construction
 helper needed at the call site.
 """
 
-from numax import Gradient, Plain
+from numax import Gradient
 
 comptime dtype = DType.float64
 comptime width = 1
-comptime G2 = Gradient[Plain[dtype, width], 2]
+comptime G2 = Gradient[SIMD[dtype, width], 2]
 
 
 def main():
@@ -26,6 +26,6 @@ def main():
     var y = G2.variable(3.0, 1)
     var f = x * x * y + (x * y).sin()
 
-    print("f(2, 3)     =", f.value.v)
-    print("df/dx(2, 3) =", f.grad[0].v, " (closed form: 2xy + y*cos(xy))")
-    print("df/dy(2, 3) =", f.grad[1].v, " (closed form: x^2 + x*cos(xy))")
+    print("f(2, 3)     =", f.value)
+    print("df/dx(2, 3) =", f.grad[0], " (closed form: 2xy + y*cos(xy))")
+    print("df/dy(2, 3) =", f.grad[1], " (closed form: x^2 + x*cos(xy))")

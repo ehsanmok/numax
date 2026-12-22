@@ -22,13 +22,13 @@ from std.testing import (
 
 from max.gpu.host import DeviceContext
 
-from numax import FloatLike, Plain
+from numax import FloatLike
 from numax.core.tensor import Static
 from numax.integrate import dopri5, rk4_system, solve_ivp
 from numax.integrate import rk4_system
 
 comptime dtype = DType.float64
-comptime P = Plain[dtype, 1]
+comptime P = SIMD[dtype, 1]
 
 
 def oscillator(
@@ -80,15 +80,11 @@ def test_rk4_system_agrees_with_the_array_tier_component_by_component() raises:
     var y0 = Static[dtype, 2]([1.0, 0.0], ctx)
     var here = rk4_system[f=oscillator, num_steps=50](0.0, y0, 1.5).to_host()
 
-    var start = Array[P, 2](fill=P.constant(0.0))
-    start[0] = P.constant(1.0)
-    var there = rk4_system[P, 2, array_oscillator, 50](
-        P.constant(0.0), start, P.constant(1.5)
-    )
+    var start = Array[P, 2](fill=P(0.0))
+    start[0] = P(1.0)
+    var there = rk4_system[P, 2, array_oscillator, 50](P(0.0), start, P(1.5))
     for i in range(2):
-        assert_almost_equal(
-            Float64(here[i]), Float64(there[i].v[0]), atol=1e-14
-        )
+        assert_almost_equal(Float64(here[i]), Float64(there[i][0]), atol=1e-14)
 
 
 def test_rk4_system_is_fourth_order() raises:

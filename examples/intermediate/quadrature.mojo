@@ -26,7 +26,6 @@ from std.math import sin as sin_f64
 from numax import (
     Dual,
     FloatLike,
-    Plain,
     chebyshev_t,
     hermite_h,
     laguerre_l,
@@ -38,16 +37,16 @@ from numax.optimize import newton
 
 comptime dtype = DType.float64
 comptime width = 1
-comptime P = Plain[dtype, width]
+comptime P = SIMD[dtype, width]
 comptime D = Dual[P]
 
 
 def pv(x: Float64) -> P:
-    return P.constant(x)
+    return P(x)
 
 
 def show(x: P) -> Float64:
-    return Float64(x.v)
+    return Float64(x)
 
 
 def cos_minus_x[U: FloatLike](x: U) -> U:

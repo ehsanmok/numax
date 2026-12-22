@@ -91,7 +91,6 @@ from .advanced import _f64_expm_pade13
 from ..core.complex import Complex
 from ..core.numeric import FloatLike
 from ..core.ops import add, multiply, subtract
-from ..core.plain import Plain
 
 from .blas import matmul
 from .eigen import schur
@@ -448,7 +447,7 @@ def _complex_block[
     """`f` of a `2 x 2` Schur block with a complex pair `mu +- i nu`: `B =
     mu I + nu J` with `J^2 = -I`, so `f(B) = Re f(lambda) I + Im f(lambda) J`
     with `f` evaluated once over `Complex[Plain]`."""
-    comptime P = Plain[dtype, 1]
+    comptime P = Scalar[dtype]
     var a = block[0]
     var b = block[1]
     var c = block[2]
@@ -456,9 +455,9 @@ def _complex_block[
     var mu = (a + d) / Scalar[dtype](2)
     var disc = (a - d) * (a - d) + Scalar[dtype](4) * b * c
     var nu = _sqrt(-disc) / Scalar[dtype](2)
-    var value = f[Complex[P]](Complex[P](P(mu), P(nu)))
-    var re = value.re.v[0]
-    var im = value.im.v[0]
+    var value = f[Complex[P]](Complex[P](mu, nu))
+    var re = value.re
+    var im = value.im
     var ratio = im / nu
     var out = List[Scalar[dtype]](capacity=4)
     out.append(re + ratio * (a - mu))
@@ -474,7 +473,7 @@ def _funm_host[
     Scalar[dtype]
 ] where dtype.is_floating_point():
     """The block Parlett recurrence over the real Schur form `t`."""
-    comptime P = Plain[dtype, 1]
+    comptime P = Scalar[dtype]
     var starts = _block_starts(t, n)
     var m = len(starts)
     var sizes = List[Int](capacity=m)
@@ -485,7 +484,7 @@ def _funm_host[
     for k in range(m):
         var i0 = starts[k]
         if sizes[k] == 1:
-            out[i0 * n + i0] = f[P](P(t[i0 * n + i0])).v[0]
+            out[i0 * n + i0] = f[P](t[i0 * n + i0])
         else:
             _put(
                 out,

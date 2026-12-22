@@ -12,13 +12,12 @@ from std.testing import TestSuite, assert_almost_equal, assert_equal
 
 from max.gpu.host import DeviceContext
 
-from numax import Plain
 from numax.core.tensor import Static, linspace, zeros
 from numax.core.ops import add
 from numax.stats import beta, binom, chi2, expon, f, gamma, norm, poisson, t
 
 comptime dtype = DType.float64
-comptime P = Plain[dtype, 1]
+comptime P = SIMD[dtype, 1]
 
 
 def _ramp[n: Int](lo: Float64, hi: Float64) raises -> Static[dtype, n]:
@@ -31,7 +30,7 @@ def test_norm_cdf_over_a_tensor_is_the_scalar_kernel_per_element() raises:
     var got = norm.cdf(xs, Scalar[dtype](0.5), Scalar[dtype](1.3)).to_host()
     var source = xs.to_host()
     for i in range(n):
-        var want = norm.cdf(P(source[i]), P(0.5), P(1.3)).v[0]
+        var want = norm.cdf(P(source[i]), P(0.5), P(1.3))[0]
         assert_almost_equal(got[i], want, atol=1e-15)
 
 
@@ -48,10 +47,10 @@ def test_norm_pdf_and_ppf_over_a_tensor_match_the_scalar_kernels() raises:
     var p_host = ps.to_host()
     for i in range(n):
         assert_almost_equal(
-            density[i], norm.pdf(P(x_host[i]), P(0.0), P(2.0)).v[0], atol=1e-15
+            density[i], norm.pdf(P(x_host[i]), P(0.0), P(2.0))[0], atol=1e-15
         )
         assert_almost_equal(
-            quantile[i], norm.ppf(P(p_host[i]), P(0.0), P(2.0)).v[0], atol=1e-13
+            quantile[i], norm.ppf(P(p_host[i]), P(0.0), P(2.0))[0], atol=1e-13
         )
 
 
@@ -67,16 +66,12 @@ def test_every_one_parameter_family_matches_its_scalar_kernel() raises:
     var po = poisson.pmf(xs, Scalar[dtype](2.5)).to_host()
     for i in range(n):
         assert_almost_equal(
-            e[i], expon.cdf(P(x_host[i]), P(0.7)).v[0], atol=1e-15
+            e[i], expon.cdf(P(x_host[i]), P(0.7))[0], atol=1e-15
         )
+        assert_almost_equal(c[i], chi2.pdf(P(x_host[i]), P(3.0))[0], atol=1e-15)
+        assert_almost_equal(s_[i], t.cdf(P(x_host[i]), P(10.0))[0], atol=1e-15)
         assert_almost_equal(
-            c[i], chi2.pdf(P(x_host[i]), P(3.0)).v[0], atol=1e-15
-        )
-        assert_almost_equal(
-            s_[i], t.cdf(P(x_host[i]), P(10.0)).v[0], atol=1e-15
-        )
-        assert_almost_equal(
-            po[i], poisson.pmf(P(x_host[i]), P(2.5)).v[0], atol=1e-15
+            po[i], poisson.pmf(P(x_host[i]), P(2.5))[0], atol=1e-15
         )
 
 
@@ -94,16 +89,16 @@ def test_every_two_parameter_family_matches_its_scalar_kernel() raises:
     var bi = binom.cdf(ks, Scalar[dtype](10.0), Scalar[dtype](0.3)).to_host()
     for i in range(n):
         assert_almost_equal(
-            g[i], gamma.cdf(P(x_host[i]), P(3.0), P(1.5)).v[0], atol=1e-15
+            g[i], gamma.cdf(P(x_host[i]), P(3.0), P(1.5))[0], atol=1e-15
         )
         assert_almost_equal(
-            b[i], beta.pdf(P(x_host[i]), P(2.0), P(3.0)).v[0], atol=1e-15
+            b[i], beta.pdf(P(x_host[i]), P(2.0), P(3.0))[0], atol=1e-15
         )
         assert_almost_equal(
-            ff[i], f.cdf(P(x_host[i]), P(5.0), P(10.0)).v[0], atol=1e-15
+            ff[i], f.cdf(P(x_host[i]), P(5.0), P(10.0))[0], atol=1e-15
         )
         assert_almost_equal(
-            bi[i], binom.cdf(P(k_host[i]), P(10.0), P(0.3)).v[0], atol=1e-15
+            bi[i], binom.cdf(P(k_host[i]), P(10.0), P(0.3))[0], atol=1e-15
         )
 
 
@@ -142,7 +137,7 @@ def test_a_run_time_shaped_tensor_goes_through_the_same_driver() raises:
     var source = dyn.to_host()
     for i in range(6):
         assert_almost_equal(
-            out[i], norm.cdf(P(source[i]), P(0.0), P(1.0)).v[0], atol=1e-15
+            out[i], norm.cdf(P(source[i]), P(0.0), P(1.0))[0], atol=1e-15
         )
 
 
@@ -155,7 +150,7 @@ def test_the_tensor_form_covers_a_length_that_does_not_divide_the_width() raises
     var source = xs.to_host()
     for i in range(n):
         assert_almost_equal(
-            got[i], norm.cdf(P(source[i]), P(0.3), P(0.8)).v[0], atol=1e-15
+            got[i], norm.cdf(P(source[i]), P(0.3), P(0.8))[0], atol=1e-15
         )
 
 

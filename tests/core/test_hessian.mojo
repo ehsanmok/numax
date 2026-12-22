@@ -27,11 +27,11 @@ closed-form Hessian of `f(x,y) = x^2*y + sin(x*y)`:
 from std.math import cos, sin
 from std.testing import TestSuite, assert_almost_equal
 
-from numax import Dual, Gradient, Plain
+from numax import Dual, Gradient
 
 comptime dtype = DType.float64
 comptime width = 1
-comptime P = Plain[dtype, width]
+comptime P = SIMD[dtype, width]
 
 # Gradient on the outside, Dual on the inside.
 comptime DP = Dual[P]
@@ -59,7 +59,7 @@ def f_yy(x: Float64, y: Float64) -> Float64:
 
 def seed_gd(value: Float64, direction: Float64, index: Int) -> GD2:
     """Variable `index` at `value`, carrying direction component `u_index`."""
-    return GD2.variable(DP(P.constant(value), P.constant(direction)), index)
+    return GD2.variable(DP(P(value), P(direction)), index)
 
 
 def seed_dg(value: Float64, direction: Float64, index: Int) -> DG2:
@@ -75,10 +75,10 @@ def test_hessian_first_column_gradient_outside() raises:
     var f = x * x * y + (x * y).sin()
 
     assert_almost_equal(
-        f.grad[0].deriv.v, SIMD[dtype, width](f_xx(X0, Y0)), atol=1e-10
+        f.grad[0].deriv, SIMD[dtype, width](f_xx(X0, Y0)), atol=1e-10
     )
     assert_almost_equal(
-        f.grad[1].deriv.v, SIMD[dtype, width](f_xy(X0, Y0)), atol=1e-10
+        f.grad[1].deriv, SIMD[dtype, width](f_xy(X0, Y0)), atol=1e-10
     )
 
 
@@ -89,10 +89,10 @@ def test_hessian_second_column_gradient_outside() raises:
     var f = x * x * y + (x * y).sin()
 
     assert_almost_equal(
-        f.grad[0].deriv.v, SIMD[dtype, width](f_xy(X0, Y0)), atol=1e-10
+        f.grad[0].deriv, SIMD[dtype, width](f_xy(X0, Y0)), atol=1e-10
     )
     assert_almost_equal(
-        f.grad[1].deriv.v, SIMD[dtype, width](f_yy(X0, Y0)), atol=1e-10
+        f.grad[1].deriv, SIMD[dtype, width](f_yy(X0, Y0)), atol=1e-10
     )
 
 
@@ -107,14 +107,14 @@ def test_first_derivatives_still_come_out_of_the_nested_type() raises:
     var fy = X0 * X0 + X0 * cos(X0 * Y0)
 
     assert_almost_equal(
-        f.value.value.v,
+        f.value.value,
         SIMD[dtype, width](X0 * X0 * Y0 + sin(X0 * Y0)),
         atol=1e-12,
     )
-    assert_almost_equal(f.grad[0].value.v, SIMD[dtype, width](fx), atol=1e-12)
-    assert_almost_equal(f.grad[1].value.v, SIMD[dtype, width](fy), atol=1e-12)
+    assert_almost_equal(f.grad[0].value, SIMD[dtype, width](fx), atol=1e-12)
+    assert_almost_equal(f.grad[1].value, SIMD[dtype, width](fy), atol=1e-12)
     # u = e_0 picks df/dx out as the directional derivative.
-    assert_almost_equal(f.value.deriv.v, SIMD[dtype, width](fx), atol=1e-12)
+    assert_almost_equal(f.value.deriv, SIMD[dtype, width](fx), atol=1e-12)
 
 
 def test_mirror_nesting_order_agrees() raises:
@@ -125,10 +125,10 @@ def test_mirror_nesting_order_agrees() raises:
     var f = x * x * y + (x * y).sin()
 
     assert_almost_equal(
-        f.deriv.grad[0].v, SIMD[dtype, width](f_xx(X0, Y0)), atol=1e-10
+        f.deriv.grad[0], SIMD[dtype, width](f_xx(X0, Y0)), atol=1e-10
     )
     assert_almost_equal(
-        f.deriv.grad[1].v, SIMD[dtype, width](f_xy(X0, Y0)), atol=1e-10
+        f.deriv.grad[1], SIMD[dtype, width](f_xy(X0, Y0)), atol=1e-10
     )
 
 
@@ -144,7 +144,7 @@ def test_hessian_is_symmetric_across_both_orders() raises:
     var yb = seed_dg(Y0, 0.0, 1)
     var fb = xb * xb * yb + (xb * yb).sin()
 
-    assert_almost_equal(fa.grad[0].deriv.v, fb.deriv.grad[1].v, atol=1e-10)
+    assert_almost_equal(fa.grad[0].deriv, fb.deriv.grad[1], atol=1e-10)
 
 
 def test_hessian_vector_product_without_forming_the_matrix() raises:
@@ -156,12 +156,12 @@ def test_hessian_vector_product_without_forming_the_matrix() raises:
     var f = x * x * y + (x * y).sin()
 
     assert_almost_equal(
-        f.grad[0].deriv.v,
+        f.grad[0].deriv,
         SIMD[dtype, width](f_xx(X0, Y0) * u0 + f_xy(X0, Y0) * u1),
         atol=1e-10,
     )
     assert_almost_equal(
-        f.grad[1].deriv.v,
+        f.grad[1].deriv,
         SIMD[dtype, width](f_xy(X0, Y0) * u0 + f_yy(X0, Y0) * u1),
         atol=1e-10,
     )
@@ -176,10 +176,10 @@ def test_second_derivative_through_a_transcendental_chain() raises:
 
     var e = 2.718281828459045 ** (1.5 * 0.7)
     assert_almost_equal(
-        g.grad[0].deriv.v, SIMD[dtype, width](0.7 * 0.7 * e), atol=1e-10
+        g.grad[0].deriv, SIMD[dtype, width](0.7 * 0.7 * e), atol=1e-10
     )
     assert_almost_equal(
-        g.grad[1].deriv.v,
+        g.grad[1].deriv,
         SIMD[dtype, width]((1.0 + 1.5 * 0.7) * e),
         atol=1e-10,
     )

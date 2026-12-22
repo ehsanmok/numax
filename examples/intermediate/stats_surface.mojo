@@ -29,7 +29,6 @@ from std.math import sin
 
 from max.gpu.host import DeviceContext
 
-from numax import Plain
 from numax.core.tensor import Static
 from numax.stats import (
     corrcoef,
@@ -46,7 +45,7 @@ from numax.stats import (
 )
 
 comptime dtype = DType.float64
-comptime P = Plain[dtype]
+comptime P = Scalar[dtype]
 comptime n = 256
 
 
@@ -85,11 +84,11 @@ def main() raises:
     # logsf, ppf, isf.
     print(
         "  norm.ppf(0.975)  =",
-        norm.ppf(P.constant(0.975), P.constant(0.0), P.one()).v,
+        norm.ppf(P(0.975), P(0.0), P(1.0)),
     )
     print(
         "  norm.sf(1.96)    =",
-        norm.sf(P.constant(1.96), P.constant(0.0), P.one()).v,
+        norm.sf(P(1.96), P(0.0), P(1.0)),
     )
 
     print()

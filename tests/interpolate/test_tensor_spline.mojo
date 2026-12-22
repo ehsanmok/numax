@@ -21,11 +21,10 @@ from numax.interpolate import (
 )
 from numax.interpolate import cubic_spline_eval
 from numax.interpolate import cubic_spline_moments
-from numax import Plain
 from std.collections import Array
 
 comptime dtype = DType.float64
-comptime P = Plain[dtype]
+comptime P = Scalar[dtype]
 
 
 def _cpu() raises -> DeviceContext.CPU:
@@ -428,7 +427,7 @@ def test_array_tier_non_uniform_moments_agree_with_the_tensor_natural_spline() r
         0.0,
     ]
     for i in range(5):
-        assert_almost_equal(Float64(moments[i].v), expected[i], atol=1e-11)
+        assert_almost_equal(Float64(moments[i]), expected[i], atol=1e-11)
 
     var x = _from[5](knots)
     var y = _from[5](samples)
@@ -439,7 +438,7 @@ def test_array_tier_non_uniform_moments_agree_with_the_tensor_natural_spline() r
     for i in range(8):
         var array_value = cubic_spline_eval[P, 5](xa, ya, moments, P(inside[i]))
         assert_almost_equal(
-            Float64(array_value.v), Float64(tensor_values[i]), atol=1e-11
+            Float64(array_value), Float64(tensor_values[i]), atol=1e-11
         )
 
 

@@ -10,7 +10,7 @@ what naming a kink saves.
 from std.math import atan, cos as cos_f64, exp, pi, sqrt
 from std.testing import TestSuite, assert_almost_equal, assert_true
 
-from numax import FloatLike, Plain
+from numax import FloatLike
 from numax.integrate import (
     dblquad,
     fixed_quad,
@@ -22,7 +22,7 @@ from numax.integrate import (
 from numax.integrate import dopri5
 from numax.integrate import gauss_legendre
 
-comptime P = Plain[DType.float64, 1]
+comptime P = Float64
 
 # The kink location, as an exactly-representable float that bisection can
 # never land on: 1/3 in binary is non-terminating, so every subdivision
@@ -168,9 +168,7 @@ def test_adaptive_beats_the_fixed_rule_on_a_peak() raises:
     finds it.
     """
     var truth = 200.0 * atan(50.0)
-    var fixed = Float64(
-        gauss_legendre[P, peaked, 8](P.constant(0.0), P.constant(1.0)).v
-    )
+    var fixed = Float64(gauss_legendre[P, peaked, 8](P(0.0), P(1.0)))
     var adaptive = quad[peaked](0.0, 1.0)
 
     var fixed_error = abs(fixed - truth)
@@ -189,9 +187,7 @@ def test_fixed_rule_wins_on_a_smooth_integrand() raises:
     least three panel evaluations to establish that. Same answer, less
     work -- which is why `numax.integrate` keeps its place.
     """
-    var fixed = Float64(
-        gauss_legendre[P, cubic, 8](P.constant(0.0), P.constant(1.0)).v
-    )
+    var fixed = Float64(gauss_legendre[P, cubic, 8](P(0.0), P(1.0)))
     var adaptive = quad[cubic](0.0, 1.0)
     assert_almost_equal(fixed, 0.25, atol=1e-15)
     assert_almost_equal(adaptive.value, 0.25, atol=1e-14)
@@ -342,11 +338,7 @@ def test_solve_ivp_beats_fixed_steps_on_a_transient() raises:
     assert_true(adaptive.converged)
 
     # A fixed-step run with a comparable number of stages.
-    var fixed = Float64(
-        dopri5[P, stiff_transient, 40](
-            P.constant(0.0), P.constant(0.0), P.constant(3.0)
-        ).v
-    )
+    var fixed = Float64(dopri5[P, stiff_transient, 40](P(0.0), P(0.0), P(3.0)))
 
     # Take a very finely resolved adaptive run as the reference.
     var reference = solve_ivp[stiff_transient](
@@ -363,11 +355,7 @@ def test_solve_ivp_agrees_with_a_well_resolved_fixed_step_run() raises:
     # agree -- which pins the shared `dopri5_step` against itself under
     # two different drivers.
     var adaptive = solve_ivp[decay](0.0, 1.0, 2.0, rtol=1e-12, atol=1e-14)
-    var fixed = Float64(
-        dopri5[P, decay, 2000](
-            P.constant(0.0), P.constant(1.0), P.constant(2.0)
-        ).v
-    )
+    var fixed = Float64(dopri5[P, decay, 2000](P(0.0), P(1.0), P(2.0)))
     assert_almost_equal(adaptive.y, fixed, atol=1e-11)
 
 

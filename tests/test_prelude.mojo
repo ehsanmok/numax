@@ -20,7 +20,7 @@ from numax.prelude import *
 from numax.linalg import det
 
 comptime dtype = DType.float64
-comptime P = Plain[dtype]
+comptime P = Scalar[dtype]
 
 
 def test_the_builtins_survive_a_star_import() raises:
@@ -53,8 +53,8 @@ def test_elementwise_and_logic_are_reachable() raises:
 
 
 def test_the_conformers_are_reachable() raises:
-    var d = gaussian(Dual[P](P(0.5), P.one()))
-    assert_almost_equal(d.value.v, Scalar[dtype](0.7788007830714049))
+    var d = gaussian(Dual[P](P(0.5), P(1.0)))
+    assert_almost_equal(d.value, Scalar[dtype](0.7788007830714049))
 
 
 def test_linalg_and_the_bridge_are_reachable() raises:
@@ -69,7 +69,7 @@ def test_linalg_and_the_bridge_are_reachable() raises:
     )
 
     var lifted = to_array[P](i3)
-    assert_almost_equal(det[P, 3](lifted).v, Scalar[dtype](1.0))
+    assert_almost_equal(det[P, 3](lifted), Scalar[dtype](1.0))
 
 
 def test_the_norm_selectors_are_reachable() raises:

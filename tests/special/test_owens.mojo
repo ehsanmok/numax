@@ -5,21 +5,21 @@ symmetries and the closed forms at `a = 1` and `h = 0`."""
 from std.math import atan as _atan, erfc as _erfc
 from std.testing import TestSuite, assert_almost_equal
 
-from numax import Dual, Plain
+from numax import Dual
 from numax.special import owens_t
 
 comptime dtype = DType.float64
-comptime P = Plain[dtype, 1]
+comptime P = SIMD[dtype, 1]
 comptime D = Dual[P]
 comptime PI = 3.141592653589793
 
 
 def pv(x: Float64) -> P:
-    return P.constant(x)
+    return P(x)
 
 
 def s(x: P) -> Float64:
-    return Float64(x.v)
+    return Float64(x)
 
 
 def phi(h: Float64) -> Float64:
@@ -82,7 +82,7 @@ def test_owens_t_symmetries_and_closed_forms() raises:
 
 def test_owens_t_differentiates_in_h() raises:
     var d = owens_t(D(pv(1.2), pv(1.0)), D(pv(0.7), pv(0.0)))
-    assert_almost_equal(Float64(d.deriv.v), -0.0581676184975172, rtol=1e-11)
+    assert_almost_equal(Float64(d.deriv), -0.0581676184975172, rtol=1e-11)
 
 
 def main() raises:

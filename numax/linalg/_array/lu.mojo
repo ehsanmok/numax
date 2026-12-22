@@ -16,7 +16,6 @@ from std.collections import Array
 from std.math import log as _log_f64
 
 from ...core.numeric import FloatLike, guard_nonzero
-from ...core.plain import Plain
 
 from ..common import _ARRAY_MAX_N, _PIVOT_FLOOR, _zeros
 from .triangular import back_substitution, forward_substitution
@@ -77,7 +76,7 @@ struct PivotedLU[dtype: DType, n: Int](Movable where dtype.is_floating_point()):
     finite and wrong. `cond` on the original matrix is the check.
     """
 
-    var factored: Array[Plain[Self.dtype, 1], Self.n * Self.n]
+    var factored: Array[Scalar[Self.dtype], Self.n * Self.n]
     """`L` below the diagonal (its own diagonal an implicit `1`) and `U` on
     and above it, packed the way `lu` packs them."""
 
@@ -90,10 +89,8 @@ struct PivotedLU[dtype: DType, n: Int](Movable where dtype.is_floating_point()):
     """
 
     def solve(
-        self, b: Array[Plain[Self.dtype, 1], Self.n]
-    ) -> Array[
-        Plain[Self.dtype, 1], Self.n
-    ] where Self.dtype.is_floating_point():
+        self, b: Array[Scalar[Self.dtype], Self.n]
+    ) -> Array[Scalar[Self.dtype], Self.n] where Self.dtype.is_floating_point():
         """Solve `A @ x = b`, reusing this factorization.
 
         Permutes `b` the way the factorization permuted `A`'s rows, then
@@ -101,15 +98,15 @@ struct PivotedLU[dtype: DType, n: Int](Movable where dtype.is_floating_point()):
         right-hand sides against one matrix is what the split into a
         factorization and a solve is for.
         """
-        var permuted = _zeros[Plain[Self.dtype, 1], Self.n]()
+        var permuted = _zeros[Scalar[Self.dtype], Self.n]()
         for i in range(Self.n):
-            permuted[i] = b[self.permutation[i]].copy()
+            permuted[i] = b[self.permutation[i]]
         var y = forward_substitution[
-            Plain[Self.dtype, 1], Self.n, unit_diagonal=True
+            Scalar[Self.dtype], Self.n, unit_diagonal=True
         ](self.factored, permuted)
-        return back_substitution[Plain[Self.dtype, 1], Self.n](self.factored, y)
+        return back_substitution[Scalar[Self.dtype], Self.n](self.factored, y)
 
-    def det(self) -> Plain[Self.dtype, 1] where Self.dtype.is_floating_point():
+    def det(self) -> Scalar[Self.dtype] where Self.dtype.is_floating_point():
         """The determinant: the product of `U`'s diagonal, signed by the
         permutation.
 
@@ -117,15 +114,15 @@ struct PivotedLU[dtype: DType, n: Int](Movable where dtype.is_floating_point()):
         cannot -- the exchange matrix comes out as `-1` where the unpivoted
         route returns approximately zero.
         """
-        var product = Plain[Self.dtype, 1].constant(Float64(self.sign))
+        var product = Scalar[Self.dtype](self.sign)
         for i in range(Self.n):
             product = product * self.factored[i * Self.n + i]
-        return product^
+        return product
 
     def slogdet(
         self,
     ) -> Tuple[
-        Plain[Self.dtype, 1], Plain[Self.dtype, 1]
+        Scalar[Self.dtype], Scalar[Self.dtype]
     ] where Self.dtype.is_floating_point():
         """`(sign, ln|det(A)|)`. `numpy.linalg.slogdet`.
 
@@ -144,27 +141,27 @@ struct PivotedLU[dtype: DType, n: Int](Movable where dtype.is_floating_point()):
         var sign = Float64(self.sign)
         var total = 0.0
         for i in range(Self.n):
-            var entry = self.factored[i * Self.n + i].v
+            var entry = self.factored[i * Self.n + i]
             if entry == 0:
                 # `ln(0)` *is* the answer here, and spelling it that way
                 # avoids `Float64("-inf")`, which parses a string and so
                 # raises -- in a method that otherwise cannot.
                 return (
-                    Plain[Self.dtype, 1].constant(0.0),
-                    Plain[Self.dtype, 1].constant(_log_f64(0.0)),
+                    Scalar[Self.dtype](0.0),
+                    Scalar[Self.dtype](_log_f64(0.0)),
                 )
             if entry < 0:
                 sign = -sign
             total += _log_f64(abs(Float64(entry)))
         return (
-            Plain[Self.dtype, 1].constant(sign),
-            Plain[Self.dtype, 1].constant(total),
+            Scalar[Self.dtype](sign),
+            Scalar[Self.dtype](total),
         )
 
 
 def lu_factor[
     dtype: DType, n: Int
-](a: Array[Plain[dtype, 1], n * n]) -> PivotedLU[
+](a: Array[Scalar[dtype], n * n]) -> PivotedLU[
     dtype, n
 ] where dtype.is_floating_point():
     """**Tier 2.** Factor `A` into `L @ U` with partial pivoting.
@@ -176,9 +173,9 @@ def lu_factor[
         "numax.linalg.lu_factor: n is past the 64 the register tier"
         " compiles in reasonable time; use numax.linalg.lu_factor over a Tensor"
     )
-    var out = _zeros[Plain[dtype, 1], n * n]()
+    var out = _zeros[Scalar[dtype], n * n]()
     for i in range(n * n):
-        out[i] = a[i].copy()
+        out[i] = a[i]
 
     var permutation = Array[Int, n](fill=0)
     for i in range(n):
@@ -187,29 +184,27 @@ def lu_factor[
 
     for k in range(n):
         var best = k
-        var best_magnitude = abs(out[k * n + k].v)
+        var best_magnitude = abs(out[k * n + k])
         for i in range(k + 1, n):
-            var magnitude = abs(out[i * n + k].v)
+            var magnitude = abs(out[i * n + k])
             if magnitude > best_magnitude:
                 best = i
                 best_magnitude = magnitude
 
         if best != k:
             for j in range(n):
-                var swap = out[k * n + j].copy()
-                out[k * n + j] = out[best * n + j].copy()
-                out[best * n + j] = swap^
+                var swap = out[k * n + j]
+                out[k * n + j] = out[best * n + j]
+                out[best * n + j] = swap
             var swap_index = permutation[k]
             permutation[k] = permutation[best]
             permutation[best] = swap_index
             sign = -sign
 
-        var pivot = guard_nonzero(
-            out[k * n + k], Plain[dtype, 1].constant(_PIVOT_FLOOR)
-        )
+        var pivot = guard_nonzero(out[k * n + k], Scalar[dtype](_PIVOT_FLOOR))
         for i in range(k + 1, n):
             var factor = out[i * n + k] / pivot
-            out[i * n + k] = factor.copy()
+            out[i * n + k] = factor
             for j in range(k + 1, n):
                 out[i * n + j] = out[i * n + j] - (factor * out[k * n + j])
 
@@ -235,8 +230,8 @@ def det[T: FloatLike, n: Int](a: Array[T, n * n]) -> T:
 
 def slogdet[
     dtype: DType, n: Int
-](a: Array[Plain[dtype, 1], n * n]) -> Tuple[
-    Plain[dtype, 1], Plain[dtype, 1]
+](a: Array[Scalar[dtype], n * n]) -> Tuple[
+    Scalar[dtype], Scalar[dtype]
 ] where dtype.is_floating_point():
     """`(sign, ln|det(A)|)`. `numpy.linalg.slogdet`.
 

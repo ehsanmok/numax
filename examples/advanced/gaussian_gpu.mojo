@@ -40,7 +40,7 @@ needed at either the CPU or GPU call site.
 from max.gpu.host import DeviceContext
 from std.math import exp
 
-from numax import Compensated, Dual, Plain, Static, gaussian
+from numax import Compensated, Dual, Static, gaussian
 from numax.core.functional import map
 
 comptime dtype = DType.float32
@@ -48,13 +48,13 @@ comptime n = 4096
 
 
 def gaussian_step[w: Int](x: SIMD[dtype, w]) -> SIMD[dtype, w]:
-    return gaussian(Plain[dtype, w](x)).v
+    return gaussian(SIMD[dtype, w](x))
 
 
 def gaussian_deriv_step[w: Int](x: SIMD[dtype, w]) -> SIMD[dtype, w]:
     return gaussian(
-        Dual[Plain[dtype, w]](Plain[dtype, w](x), Plain[dtype, w](1))
-    ).deriv.v
+        Dual[SIMD[dtype, w]](SIMD[dtype, w](x), SIMD[dtype, w](1))
+    ).deriv
 
 
 def gaussian_compensated_value_step[
@@ -73,7 +73,7 @@ def weighted_step[
     dt: DType, w: Int
 ](x: SIMD[dt, w], y: SIMD[dt, w]) -> SIMD[dt, w] where dt.is_floating_point():
     """A two-input kernel for the binary `map` below: `x * y`."""
-    return (Plain[dt, w](x) * Plain[dt, w](y)).v
+    return SIMD[dt, w](x) * SIMD[dt, w](y)
 
 
 def main() raises:

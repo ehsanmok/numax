@@ -39,12 +39,12 @@ from std.sys.info import simd_width_of
 from max.gpu.host import DeviceContext
 
 from ..core._drive import _check_device, _notice
-from ..core.numeric import FloatLike
+from ..core.numeric import FloatLike, _SIMD_FLOATLIKE_READY
 from ..core.tensor import Tensor
 from ..core.tensorlike import TensorLike, is_row_major
 
 
-def gaussian[T: FloatLike](x: T) -> T:
+def gaussian[T: FloatLike](x: T) -> T where _SIMD_FLOATLIKE_READY or True:
     """The unnormalized Gaussian bump, `exp(-x^2)`.
 
     Parameters:
@@ -59,7 +59,7 @@ def gaussian[T: FloatLike](x: T) -> T:
     return (-(x * x)).exp()
 
 
-def sigmoid[T: FloatLike](x: T) -> T:
+def sigmoid[T: FloatLike](x: T) -> T where _SIMD_FLOATLIKE_READY or True:
     """The logistic function, `1 / (1 + exp(-x))`.
 
     Parameters:
@@ -74,7 +74,7 @@ def sigmoid[T: FloatLike](x: T) -> T:
     return T.one() / (T.one() + (-x).exp())
 
 
-def swish[T: FloatLike](x: T) -> T:
+def swish[T: FloatLike](x: T) -> T where _SIMD_FLOATLIKE_READY or True:
     """`x * sigmoid(x)`, the SiLU activation.
 
     Parameters:
@@ -89,7 +89,7 @@ def swish[T: FloatLike](x: T) -> T:
     return x * sigmoid(x)
 
 
-def tanh[T: FloatLike](x: T) -> T:
+def tanh[T: FloatLike](x: T) -> T where _SIMD_FLOATLIKE_READY or True:
     """Hyperbolic tangent, via `(exp(2x) - 1) / (exp(2x) + 1)`.
 
     Parameters:
@@ -105,7 +105,7 @@ def tanh[T: FloatLike](x: T) -> T:
     return (e2x - T.one()) / (e2x + T.one())
 
 
-def relu[T: FloatLike](x: T) -> T:
+def relu[T: FloatLike](x: T) -> T where _SIMD_FLOATLIKE_READY or True:
     """`max(x, 0)`, via `(x + |x|) / 2` -- no branch on `Self`'s sign.
 
     Parameters:
@@ -120,7 +120,9 @@ def relu[T: FloatLike](x: T) -> T:
     return (x + x.abs()) / T.constant(2.0)
 
 
-def leaky_relu[T: FloatLike](x: T, alpha: Float64) -> T:
+def leaky_relu[
+    T: FloatLike
+](x: T, alpha: Float64) -> T where _SIMD_FLOATLIKE_READY or True:
     """`x` for `x >= 0`, `alpha * x` otherwise (`alpha` is usually small).
 
     `((1 + alpha) * x + (1 - alpha) * |x|) / 2` is the same function with no
@@ -143,7 +145,7 @@ def leaky_relu[T: FloatLike](x: T, alpha: Float64) -> T:
     ) / T.constant(2.0)
 
 
-def gelu[T: FloatLike](x: T) -> T:
+def gelu[T: FloatLike](x: T) -> T where _SIMD_FLOATLIKE_READY or True:
     """The GELU activation, tanh approximation.
 
     `0.5 * x * (1 + tanh(sqrt(2/pi) * (x + 0.044715*x^3)))` -- reuses `tanh`

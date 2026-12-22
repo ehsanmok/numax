@@ -15,7 +15,7 @@ from std.math import atan, pi
 from std.math import exp as exp_f64
 from std.testing import TestSuite, assert_almost_equal, assert_true
 
-from numax import Dual, FloatLike, Plain
+from numax import Dual, FloatLike
 from numax.stats import (
     beta,
     binom,
@@ -30,7 +30,7 @@ from numax.stats import (
 
 comptime dtype = DType.float64
 comptime width = 1
-comptime P = Plain[dtype, width]
+comptime P = SIMD[dtype, width]
 comptime D = Dual[P]
 
 # `betainc`'s fixed 100-iteration continued fraction lands around 5e-10, so
@@ -39,11 +39,11 @@ comptime BETA_ATOL = 1e-8
 
 
 def pv(x: Float64) -> P:
-    return P.constant(x)
+    return P(x)
 
 
 def s(x: P) -> Float64:
-    return Float64(x.v)
+    return Float64(x)
 
 
 def dv(x: Float64) -> D:
@@ -60,7 +60,7 @@ def dc(x: Float64) -> D:
 
 def test_normal_cdf_at_the_mean_is_one_half() raises:
     assert_almost_equal(
-        norm.cdf(pv(3.0), pv(3.0), pv(2.0)).v,
+        norm.cdf(pv(3.0), pv(3.0), pv(2.0)),
         SIMD[dtype, width](0.5),
         atol=1e-15,
     )
@@ -627,7 +627,7 @@ def test_log_cdfs_are_the_log_of_the_cdf() raises:
 
 def test_simd_lanes_are_independent() raises:
     comptime w = 4
-    comptime PW = Plain[dtype, w]
+    comptime PW = SIMD[dtype, w]
     var x = PW(SIMD[dtype, w](-1.0, 0.0, 1.0, 2.0))
     var result = norm.cdf(x, PW.constant(0.0), PW.constant(1.0))
     var expected = SIMD[dtype, w](
@@ -638,7 +638,7 @@ def test_simd_lanes_are_independent() raises:
     )
     for lane in range(w):
         assert_almost_equal(
-            Float64(result.v[lane]), Float64(expected[lane]), atol=1e-13
+            Float64(result[lane]), Float64(expected[lane]), atol=1e-13
         )
 
 

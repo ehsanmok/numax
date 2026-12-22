@@ -12,7 +12,7 @@ from std.math import cos as _cos, sin as _sin, sqrt as _sqrt
 from numax.core.libm import exp as _exp
 from std.testing import TestSuite, assert_almost_equal
 
-from numax import Dual, Plain
+from numax import Dual
 from numax.special import (
     iv,
     ive,
@@ -27,17 +27,17 @@ from numax.special import (
 )
 
 comptime dtype = DType.float64
-comptime P = Plain[dtype, 1]
+comptime P = SIMD[dtype, 1]
 comptime D = Dual[P]
 comptime PI = 3.141592653589793
 
 
 def pv(x: Float64) -> P:
-    return P.constant(x)
+    return P(x)
 
 
 def s(x: P) -> Float64:
-    return Float64(x.v)
+    return Float64(x)
 
 
 def test_jv_matches_mpmath_across_orders_and_both_regions() raises:
@@ -241,15 +241,15 @@ def test_bessel_functions_differentiate() raises:
     I_{v+1}) / 2`, and the mpmath derivatives of `Y_1` and `K_{0.3}`, at
     `Dual`."""
     var j = jv(D(pv(2.5), pv(0.0)), D(pv(7.5), pv(1.0)))
-    assert_almost_equal(Float64(j.deriv.v), 0.035148154689586764, rtol=1e-12)
+    assert_almost_equal(Float64(j.deriv), 0.035148154689586764, rtol=1e-12)
     var i = iv(D(pv(2.5), pv(0.0)), D(pv(3.0), pv(1.0)))
-    assert_almost_equal(Float64(i.deriv.v), 1.8367005844906648, rtol=1e-12)
+    assert_almost_equal(Float64(i.deriv), 1.8367005844906648, rtol=1e-12)
     var y = yv(D(pv(1.0), pv(0.0)), D(pv(3.0), pv(1.0)))
-    assert_almost_equal(Float64(y.deriv.v), 0.26862520174885707, rtol=1e-12)
+    assert_almost_equal(Float64(y.deriv), 0.26862520174885707, rtol=1e-12)
     # Not at `x = 2` itself: that is the blend seam, where the clamps'
     # `|x - 2|` has no derivative and `Dual` reads the kink.
     var k = kv(D(pv(0.3), pv(0.0)), D(pv(2.3), pv(1.0)))
-    assert_almost_equal(Float64(k.deriv.v), -0.09706608589578762, rtol=1e-12)
+    assert_almost_equal(Float64(k.deriv), -0.09706608589578762, rtol=1e-12)
 
 
 def main() raises:

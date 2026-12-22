@@ -52,7 +52,6 @@ from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
 
 from ..core._drive import _check_device, _notice
-from ..core.plain import Plain
 from ..core.sorting import take
 from ..core.tensorlike import TensorLike
 from ..core.tensor import (
@@ -66,7 +65,6 @@ from .distributions import norm
 from .random import Generator
 from .statistics import _target
 
-comptime _P = Plain[DType.float64]
 
 comptime _INDEPENDENT = 0
 comptime _SAMPLES = 1
@@ -74,7 +72,7 @@ comptime _PAIRINGS = 2
 
 
 def _ndtr(x: Float64) -> Float64:
-    return norm.cdf(_P(x), _P(0.0), _P(1.0)).v[0]
+    return norm.cdf(x, 0.0, 1.0)
 
 
 def _ndtri(p: Float64) -> Float64:
@@ -82,7 +80,7 @@ def _ndtri(p: Float64) -> Float64:
         return -_inf[DType.float64]()
     if p >= 1.0:
         return _inf[DType.float64]()
-    return norm.ppf(_P(p), _P(0.0), _P(1.0)).v[0]
+    return norm.ppf(p, 0.0, 1.0)
 
 
 def _as_vector[T: TensorLike](x: T) raises -> Dynamic[T.dtype, 1]:

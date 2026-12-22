@@ -19,7 +19,7 @@ from max.gpu.host import DeviceContext
 from std.sys.info import simd_width_of
 from std.time import perf_counter_ns
 
-from numax import Plain, gaussian
+from numax import gaussian
 from numax.core.functional import map, map_threaded
 
 comptime dtype = DType.float32
@@ -29,7 +29,7 @@ comptime timed_iters = 10
 
 
 def gaussian_step[w: Int](x: SIMD[dtype, w]) -> SIMD[dtype, w]:
-    return gaussian(Plain[dtype, w](x)).v
+    return gaussian(SIMD[dtype, w](x))
 
 
 def run[log2n: Int](ctx: DeviceContext) raises:

@@ -5,14 +5,14 @@ derivative of order `n` being order `n + 1`."""
 
 from std.testing import TestSuite, assert_almost_equal
 
-from numax import Dual, Plain, digamma, polygamma
+from numax import Dual, digamma, polygamma
 
-comptime P = Plain[DType.float64, 1]
+comptime P = Float64
 comptime D = Dual[P]
 
 
 def _pg(n: Int, x: Float64) -> Float64:
-    return polygamma(n, P(x)).v[0]
+    return polygamma(n, P(x))[0]
 
 
 def test_matches_scipy() raises:
@@ -47,7 +47,7 @@ def test_matches_scipy() raises:
 
 
 def test_order_zero_is_digamma() raises:
-    assert_almost_equal(_pg(0, 2.5), digamma(P(2.5)).v[0], atol=0.0)
+    assert_almost_equal(_pg(0, 2.5), digamma(P(2.5))[0], atol=0.0)
 
 
 def test_recurrence_and_closed_form() raises:
@@ -61,7 +61,7 @@ def test_recurrence_and_closed_form() raises:
 
 def test_dual_derivative_is_the_next_order() raises:
     var r = polygamma(2, D(P(3.2), P(1.0)))
-    assert_almost_equal(r.deriv.v[0], _pg(3, 3.2), atol=0.0, rtol=1e-14)
+    assert_almost_equal(r.deriv[0], _pg(3, 3.2), atol=0.0, rtol=1e-14)
 
 
 def main() raises:

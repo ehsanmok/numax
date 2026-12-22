@@ -17,7 +17,7 @@ from std.testing import TestSuite, assert_almost_equal, assert_true
 
 from max.gpu.host import DeviceContext
 
-from numax import FloatLike, Plain
+from numax import FloatLike
 from numax.core.tensor import Static, transpose
 from numax.linalg import inner, kron, matmul, matrix_power
 from numax.linalg import inner
@@ -25,7 +25,7 @@ from numax.linalg import kron
 from numax.linalg import matrix_power
 
 comptime dtype = DType.float64
-comptime P = Plain[DType.float64, 1]
+comptime P = Float64
 
 
 def _a(ctx: DeviceContext) raises -> Static[dtype, 2, 3]:
@@ -88,18 +88,18 @@ def test_array_inner_agrees_with_the_tensor_tier() raises:
     var b = _square(ctx)
     var want = inner(a, b).to_host()
 
-    var aa = Array[P, 9](fill=P.constant(0.0))
+    var aa = Array[P, 9](fill=P(0.0))
     var values = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 10.0]
     for i in range(9):
-        aa[i] = P.constant(values[i])
-    var bb = Array[P, 9](fill=P.constant(0.0))
+        aa[i] = P(values[i])
+    var bb = Array[P, 9](fill=P(0.0))
     var bvalues = [2.0, -1.0, 0.0, 1.0, 3.0, 1.0, 0.0, 2.0, -2.0]
     for i in range(9):
-        bb[i] = P.constant(bvalues[i])
+        bb[i] = P(bvalues[i])
 
     var got = inner[P, 3](aa, bb)
     for i in range(9):
-        assert_almost_equal(got[i].v, Float64(want[i]), atol=1e-12)
+        assert_almost_equal(got[i], Float64(want[i]), atol=1e-12)
 
 
 # --- kron -------------------------------------------------------------------
@@ -147,17 +147,17 @@ def test_array_kron_agrees_with_the_tensor_tier() raises:
     var b = Static[dtype, 2, 2]([5.0, 6.0, 7.0, 8.0], ctx)
     var want = kron(a, b).to_host()
 
-    var aa = Array[P, 4](fill=P.constant(0.0))
-    var bb = Array[P, 4](fill=P.constant(0.0))
+    var aa = Array[P, 4](fill=P(0.0))
+    var bb = Array[P, 4](fill=P(0.0))
     var av = [1.0, 2.0, 3.0, 4.0]
     var bv = [5.0, 6.0, 7.0, 8.0]
     for i in range(4):
-        aa[i] = P.constant(av[i])
-        bb[i] = P.constant(bv[i])
+        aa[i] = P(av[i])
+        bb[i] = P(bv[i])
 
     var got = kron[P, 2, 2](aa, bb)
     for i in range(16):
-        assert_almost_equal(got[i].v, Float64(want[i]), atol=1e-12)
+        assert_almost_equal(got[i], Float64(want[i]), atol=1e-12)
 
 
 # --- matrix_power -----------------------------------------------------------
@@ -221,14 +221,14 @@ def test_array_matrix_power_agrees_with_the_tensor_tier() raises:
     var a = _square(ctx)
     var want = matrix_power[power=5](a).to_host()
 
-    var aa = Array[P, 9](fill=P.constant(0.0))
+    var aa = Array[P, 9](fill=P(0.0))
     var av = [2.0, -1.0, 0.0, 1.0, 3.0, 1.0, 0.0, 2.0, -2.0]
     for i in range(9):
-        aa[i] = P.constant(av[i])
+        aa[i] = P(av[i])
 
     var got = matrix_power[P, 3, 5](aa)
     for i in range(9):
-        assert_almost_equal(got[i].v, Float64(want[i]), atol=1e-9)
+        assert_almost_equal(got[i], Float64(want[i]), atol=1e-9)
 
 
 def main() raises:

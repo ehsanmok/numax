@@ -80,13 +80,10 @@ from ..core.rowwise import reduce_all
 from ..core.sorting import _pack_device, _sort_device, argsort, take
 from ..core.tensorlike import TensorLike, dim, is_row_major
 from ..core.tensor import Dynamic, Static, Tensor, _dyn_shape
-from ..core.plain import Plain
 from .distributions import binom, chi2, f, norm, t
 from .statistics import median as _tmedian, sum as _tsum
 from ..core.elementwise import abs as _tabs
 from .descriptive import kurtosis as _kurtosis, skew as _skew
-
-comptime _P = Plain[DType.float64]
 
 
 @fieldwise_init
@@ -196,10 +193,10 @@ def _t_pvalue(
 ) -> Float64:
     """SciPy's `_get_pvalue` for a `t` statistic."""
     if alternative == "less":
-        return Float64(t.cdf[_P](_P(statistic), _P(df)).v)
+        return Float64(t.cdf[Float64](statistic, df))
     if alternative == "greater":
-        return Float64(t.sf[_P](_P(statistic), _P(df)).v)
-    return 2.0 * Float64(t.sf[_P](_P(abs(statistic)), _P(df)).v)
+        return Float64(t.sf[Float64](statistic, df))
+    return 2.0 * Float64(t.sf[Float64](abs(statistic), df))
 
 
 def ttest_1samp[
@@ -460,9 +457,7 @@ def chisquare[
             var m = _moments_device(observed)
             var stat = m[2] / m[1]
             var dfd = Float64(m[0] - 1 - ddof)
-            return TestResult(
-                stat, Float64(chi2.sf[_P](_P(stat), _P(dfd)).v), dfd
-            )
+            return TestResult(stat, Float64(chi2.sf[Float64](stat, dfd)), dfd)
     else:
         _notice[gpu]("chisquare")
     var o = _values(observed)
@@ -472,9 +467,7 @@ def chisquare[
     for i in range(k):
         statistic += (o[i] - expected) * (o[i] - expected) / expected
     var df = Float64(k - 1 - ddof)
-    return TestResult(
-        statistic, Float64(chi2.sf[_P](_P(statistic), _P(df)).v), df
-    )
+    return TestResult(statistic, Float64(chi2.sf[Float64](statistic, df)), df)
 
 
 def chisquare[
@@ -529,9 +522,7 @@ def chisquare[
                 _tsum[gpu=True](_chi2_terms_device(observed, expected))
             )
             var dfd = Float64(observed.size() - 1 - ddof)
-            return TestResult(
-                stat, Float64(chi2.sf[_P](_P(stat), _P(dfd)).v), dfd
-            )
+            return TestResult(stat, Float64(chi2.sf[Float64](stat, dfd)), dfd)
     else:
         _notice[gpu]("chisquare")
     var o = _values(observed)
@@ -550,9 +541,7 @@ def chisquare[
     for i in range(k):
         statistic += (o[i] - e[i]) * (o[i] - e[i]) / e[i]
     var df = Float64(k - 1 - ddof)
-    return TestResult(
-        statistic, Float64(chi2.sf[_P](_P(statistic), _P(df)).v), df
-    )
+    return TestResult(statistic, Float64(chi2.sf[Float64](statistic, df)), df)
 
 
 def _binomial(n: Int, k: Int) -> Float64:
@@ -746,7 +735,7 @@ def _f_oneway_finish(
     var dfw = Float64(total_n - k)
     var statistic = (between / dfb) / (within / dfw)
     return TestResult(
-        statistic, Float64(f.sf[_P](_P(statistic), _P(dfb), _P(dfw)).v), dfb
+        statistic, Float64(f.sf[Float64](statistic, dfb, dfw)), dfb
     )
 
 
@@ -892,7 +881,7 @@ def _mannwhitneyu_finish(
     )
     var numerator = u - mu - (0.5 if use_continuity else 0.0)
     var z = numerator / sigma
-    var p = factor * Float64(norm.sf[_P](_P(z), _P(0.0), _P(1.0)).v)
+    var p = factor * Float64(norm.sf[Float64](z, 0.0, 1.0))
     return TestResult(u1, min(1.0, max(0.0, p)), 0.0)
 
 
@@ -1299,16 +1288,12 @@ def _wilcoxon_finish(
     var correction = 0.5 if use_continuity else 0.0
     if alternative == "greater":
         var z = (w_plus - mean - correction) / spread
-        return TestResult(
-            statistic, norm.sf(_P(z), _P(0.0), _P(1.0)).v[0], Float64(n)
-        )
+        return TestResult(statistic, norm.sf(z, 0.0, 1.0), Float64(n))
     if alternative == "less":
         var z = (w_plus - mean + correction) / spread
-        return TestResult(
-            statistic, norm.cdf(_P(z), _P(0.0), _P(1.0)).v[0], Float64(n)
-        )
+        return TestResult(statistic, norm.cdf(z, 0.0, 1.0), Float64(n))
     var z = ((w_plus - mean).__abs__() - correction) / spread
-    var tail = norm.sf(_P(z), _P(0.0), _P(1.0)).v[0]
+    var tail = norm.sf(z, 0.0, 1.0)
     return TestResult(statistic, min(1.0, 2.0 * tail), Float64(n))
 
 
@@ -1453,7 +1438,7 @@ def wilcoxon[
 
 
 def _chi2_tail(statistic: Float64, df: Float64) -> Float64:
-    return Float64(chi2.sf[_P](_P(statistic), _P(df)).v)
+    return Float64(chi2.sf[Float64](statistic, df))
 
 
 def _mark_device[
@@ -1772,10 +1757,10 @@ def bartlett[
 def _two_sided_normal(z: Float64, alternative: StaticString) -> Float64:
     """The standard normal tail SciPy's normality tests read."""
     if alternative == "less":
-        return Float64(norm.cdf[_P](_P(z), _P(0.0), _P(1.0)).v)
+        return Float64(norm.cdf[Float64](z, 0.0, 1.0))
     if alternative == "greater":
-        return Float64(norm.sf[_P](_P(z), _P(0.0), _P(1.0)).v)
-    return 2.0 * Float64(norm.sf[_P](_P(abs(z)), _P(0.0), _P(1.0)).v)
+        return Float64(norm.sf[Float64](z, 0.0, 1.0))
+    return 2.0 * Float64(norm.sf[Float64](abs(z), 0.0, 1.0))
 
 
 def _skew_z(b2: Float64, n: Float64) -> Float64:
@@ -2126,7 +2111,7 @@ def _binom_cdf(x: Int, n: Int, p: Float64) -> Float64:
         return 0.0
     if x >= n:
         return 1.0
-    return Float64(binom.cdf[_P](_P(Float64(x)), _P(Float64(n)), _P(p)).v)
+    return Float64(binom.cdf[Float64](Float64(x), Float64(n), p))
 
 
 def _binom_sf(x: Int, n: Int, p: Float64) -> Float64:
@@ -2134,7 +2119,7 @@ def _binom_sf(x: Int, n: Int, p: Float64) -> Float64:
         return 1.0
     if x >= n:
         return 0.0
-    return Float64(binom.sf[_P](_P(Float64(x)), _P(Float64(n)), _P(p)).v)
+    return Float64(binom.sf[Float64](Float64(x), Float64(n), p))
 
 
 def binomtest(
@@ -2434,7 +2419,7 @@ def shapiro[
     var fn_val = Float64(n)
     for i in range(n):
         var p = (Float64(i + 1) - 0.375) / (fn_val + 0.25)
-        var mi = Float64(norm.ppf[_P](_P(p), _P(0.0), _P(1.0)).v)
+        var mi = Float64(norm.ppf[Float64](p, 0.0, 1.0))
         m.append(mi)
         m_sum2 += mi * mi
 
@@ -2519,7 +2504,7 @@ def shapiro[
                 + 1.3822
             )
             var z = (y - mu) / sigma
-            pval = Float64(norm.sf[_P](_P(z), _P(0.0), _P(1.0)).v)
+            pval = Float64(norm.sf[Float64](z, 0.0, 1.0))
     else:
         var xl = _log(fn_val)
         var y = _log(1.0 - w)
@@ -2531,7 +2516,7 @@ def shapiro[
         )
         var sigma = _exp(0.0030302 * xl * xl - 0.082676 * xl - 0.4803)
         var z = (y - mu) / sigma
-        pval = Float64(norm.sf[_P](_P(z), _P(0.0), _P(1.0)).v)
+        pval = Float64(norm.sf[Float64](z, 0.0, 1.0))
 
     return TestResult(w, pval, 0.0)
 
@@ -2706,8 +2691,8 @@ def anderson[
             raise Error("anderson: sample has zero variance")
         for i in range(n):
             var z = (vals[i] - mean) / s
-            log_cdf.append(Float64(norm.logcdf[_P](_P(z), _P(0.0), _P(1.0)).v))
-            log_sf.append(Float64(norm.logsf[_P](_P(z), _P(0.0), _P(1.0)).v))
+            log_cdf.append(Float64(norm.logcdf[Float64](z, 0.0, 1.0)))
+            log_sf.append(Float64(norm.logsf[Float64](z, 0.0, 1.0)))
         var adj = 1.0 + 0.75 / fn_val + 2.25 / (fn_val * fn_val)
         var base: List[Float64] = [0.561, 0.631, 0.752, 0.873, 1.035]
         sig = [15.0, 10.0, 5.0, 2.5, 1.0]

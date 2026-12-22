@@ -15,7 +15,6 @@ from std.testing import TestSuite, assert_almost_equal, assert_equal
 from max.gpu.host import DeviceContext
 
 from numax.core.tensor import Static, to_array, transpose, zeros
-from numax.core.plain import Plain
 from numax.linalg import (
     Eigenvalues,
     cond,
@@ -44,7 +43,7 @@ from numax.linalg import eigvalsh
 from numax.linalg import svdvals
 
 comptime dtype = DType.float64
-comptime P = Plain[dtype, 1]
+comptime P = SIMD[dtype, 1]
 
 
 def _hilbert[n: Int]() raises -> Static[dtype, n, n]:
@@ -478,7 +477,7 @@ def test_eigvalsh_agrees_with_the_array_tier_as_a_multiset() raises:
     var there = eigvalsh[P, n, sweeps=20](lifted)
     var there_sorted = List[Float64](capacity=n)
     for i in range(n):
-        there_sorted.append(Float64(there[i].v[0]))
+        there_sorted.append(Float64(there[i]))
     # Selection sort; five entries.
     for i in range(n):
         for j in range(i + 1, n):
@@ -1080,7 +1079,7 @@ def test_svdvals_agrees_with_the_array_tier_as_a_multiset() raises:
     var there = svdvals[P, n, sweeps=20](lifted)
     var there_sorted = List[Float64](capacity=n)
     for i in range(n):
-        there_sorted.append(Float64(there[i].v[0]))
+        there_sorted.append(Float64(there[i]))
     for i in range(n):
         for j in range(i + 1, n):
             if there_sorted[j] > there_sorted[i]:

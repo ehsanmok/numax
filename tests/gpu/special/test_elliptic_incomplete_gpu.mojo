@@ -7,7 +7,7 @@ from std.testing import TestSuite, assert_almost_equal, assert_false
 
 from max.gpu.host import DeviceContext
 
-from numax import Plain, ellipeinc, ellipkinc, elliptic_e, elliptic_k
+from numax import ellipeinc, ellipkinc, elliptic_e, elliptic_k
 from numax.core.functional import map
 from numax.core.tensor import Static
 
@@ -15,27 +15,25 @@ comptime f32 = DType.float32
 comptime n = 256
 
 
-def _m[w: Int](phi: SIMD[f32, w]) -> Plain[f32, w]:
+def _m[w: Int](phi: SIMD[f32, w]) -> SIMD[f32, w]:
     # The parameter sweeps (-2, 0.95) as the amplitude sweeps (-6, 6).
-    return Plain[f32, w](
-        SIMD[f32, w](0.95) - (SIMD[f32, w](6.0) - phi) * 0.2458
-    )
+    return SIMD[f32, w](SIMD[f32, w](0.95) - (SIMD[f32, w](6.0) - phi) * 0.2458)
 
 
 def _f[w: Int](phi: SIMD[f32, w]) -> SIMD[f32, w]:
-    return ellipkinc(Plain[f32, w](phi), _m(phi)).v
+    return ellipkinc(SIMD[f32, w](phi), _m(phi))
 
 
 def _e[w: Int](phi: SIMD[f32, w]) -> SIMD[f32, w]:
-    return ellipeinc(Plain[f32, w](phi), _m(phi)).v
+    return ellipeinc(SIMD[f32, w](phi), _m(phi))
 
 
 def _k[w: Int](phi: SIMD[f32, w]) -> SIMD[f32, w]:
-    return elliptic_k(_m(phi)).v
+    return elliptic_k(_m(phi))
 
 
 def _ek[w: Int](phi: SIMD[f32, w]) -> SIMD[f32, w]:
-    return elliptic_e(_m(phi)).v
+    return elliptic_e(_m(phi))
 
 
 def _values(ctx: DeviceContext.Optional) raises -> Static[f32, n]:

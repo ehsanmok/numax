@@ -29,7 +29,7 @@ from max.gpu.host import DeviceContext
 from std.sys.info import simd_width_of
 from std.time import perf_counter_ns
 
-from numax import Plain, gaussian
+from numax import gaussian
 from numax.core.functional import map, map_threaded
 
 comptime dtype = DType.float32
@@ -40,18 +40,18 @@ comptime block_size = 256
 
 
 def gaussian_step[w: Int](x: SIMD[dtype, w]) -> SIMD[dtype, w]:
-    return gaussian(Plain[dtype, w](x)).v
+    return gaussian(SIMD[dtype, w](x))
 
 
 def scale_step[w: Int](x: SIMD[dtype, w]) -> SIMD[dtype, w]:
-    return (Plain[dtype, w](x) * Plain[dtype, w].constant(2.5)).v
+    return SIMD[dtype, w](x) * SIMD[dtype, w](2.5)
 
 
 def fused_step[w: Int](x: SIMD[dtype, w]) -> SIMD[dtype, w]:
     """The same two operations, composed as `FloatLike` values rather than
     as two tensor walks. This is the whole point: nothing about `map` had to
     change to fuse them."""
-    return (gaussian(Plain[dtype, w](x)) * Plain[dtype, w].constant(2.5)).v
+    return gaussian(SIMD[dtype, w](x)) * SIMD[dtype, w](2.5)
 
 
 def throughput(n: Int, ns: Float64) -> Int:

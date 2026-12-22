@@ -144,7 +144,6 @@ from ..core._drive import (
 )
 from ..core.tensorlike import TensorLike, dim, is_row_major
 from ..core.tensor import Tensor
-from ..core.plain import Plain
 from max.gpu.host import DeviceContext
 
 from ..special.beta import betainc, betaincc, betaln
@@ -152,7 +151,14 @@ from ..special.gamma import digamma, gammainc, gammaincc, lgamma
 from ..core.tensor import Static, _LayoutOf, _product
 from layout.layout import row_major
 from .random import Generator
-from ..core.numeric import FloatLike, blend, ge_indicator, max_of, min_of
+from ..core.numeric import (
+    FloatLike,
+    _SIMD_FLOATLIKE_READY,
+    blend,
+    ge_indicator,
+    max_of,
+    min_of,
+)
 
 comptime _SQRT_2 = 1.4142135623730951
 comptime _SQRT_2PI = 2.5066282746310002
@@ -283,10 +289,10 @@ def _norm_pdf_step[
     dtype, w
 ] where dtype.is_floating_point():
     return norm.pdf(
-        Plain[dtype, w](x),
-        Plain[dtype, w](SIMD[dtype, w](mu[0])),
-        Plain[dtype, w](SIMD[dtype, w](sigma[0])),
-    ).v
+        x,
+        SIMD[dtype, w](mu[0]),
+        SIMD[dtype, w](sigma[0]),
+    )
 
 
 def _norm_cdf_step[
@@ -295,10 +301,10 @@ def _norm_cdf_step[
     dtype, w
 ] where dtype.is_floating_point():
     return norm.cdf(
-        Plain[dtype, w](x),
-        Plain[dtype, w](SIMD[dtype, w](mu[0])),
-        Plain[dtype, w](SIMD[dtype, w](sigma[0])),
-    ).v
+        x,
+        SIMD[dtype, w](mu[0]),
+        SIMD[dtype, w](sigma[0]),
+    )
 
 
 def _norm_ppf_step[
@@ -307,10 +313,10 @@ def _norm_ppf_step[
     dtype, w
 ] where dtype.is_floating_point():
     return norm.ppf(
-        Plain[dtype, w](x),
-        Plain[dtype, w](SIMD[dtype, w](mu[0])),
-        Plain[dtype, w](SIMD[dtype, w](sigma[0])),
-    ).v
+        x,
+        SIMD[dtype, w](mu[0]),
+        SIMD[dtype, w](sigma[0]),
+    )
 
 
 def _gamma_pdf_step[
@@ -319,10 +325,10 @@ def _gamma_pdf_step[
     dtype, w
 ] where dtype.is_floating_point():
     return gamma.pdf(
-        Plain[dtype, w](x),
-        Plain[dtype, w](SIMD[dtype, w](shape[0])),
-        Plain[dtype, w](SIMD[dtype, w](scale[0])),
-    ).v
+        x,
+        SIMD[dtype, w](shape[0]),
+        SIMD[dtype, w](scale[0]),
+    )
 
 
 def _gamma_cdf_step[
@@ -331,10 +337,10 @@ def _gamma_cdf_step[
     dtype, w
 ] where dtype.is_floating_point():
     return gamma.cdf(
-        Plain[dtype, w](x),
-        Plain[dtype, w](SIMD[dtype, w](shape[0])),
-        Plain[dtype, w](SIMD[dtype, w](scale[0])),
-    ).v
+        x,
+        SIMD[dtype, w](shape[0]),
+        SIMD[dtype, w](scale[0]),
+    )
 
 
 def _gamma_ppf_step[
@@ -343,10 +349,10 @@ def _gamma_ppf_step[
     dtype, w
 ] where dtype.is_floating_point():
     return gamma.ppf(
-        Plain[dtype, w](x),
-        Plain[dtype, w](SIMD[dtype, w](shape[0])),
-        Plain[dtype, w](SIMD[dtype, w](scale[0])),
-    ).v
+        x,
+        SIMD[dtype, w](shape[0]),
+        SIMD[dtype, w](scale[0]),
+    )
 
 
 def _beta_pdf_step[
@@ -355,10 +361,10 @@ def _beta_pdf_step[
     dtype, w
 ] where dtype.is_floating_point():
     return beta.pdf(
-        Plain[dtype, w](x),
-        Plain[dtype, w](SIMD[dtype, w](a[0])),
-        Plain[dtype, w](SIMD[dtype, w](b[0])),
-    ).v
+        x,
+        SIMD[dtype, w](a[0]),
+        SIMD[dtype, w](b[0]),
+    )
 
 
 def _beta_cdf_step[
@@ -367,10 +373,10 @@ def _beta_cdf_step[
     dtype, w
 ] where dtype.is_floating_point():
     return beta.cdf(
-        Plain[dtype, w](x),
-        Plain[dtype, w](SIMD[dtype, w](a[0])),
-        Plain[dtype, w](SIMD[dtype, w](b[0])),
-    ).v
+        x,
+        SIMD[dtype, w](a[0]),
+        SIMD[dtype, w](b[0]),
+    )
 
 
 def _beta_ppf_step[
@@ -379,10 +385,10 @@ def _beta_ppf_step[
     dtype, w
 ] where dtype.is_floating_point():
     return beta.ppf(
-        Plain[dtype, w](x),
-        Plain[dtype, w](SIMD[dtype, w](a[0])),
-        Plain[dtype, w](SIMD[dtype, w](b[0])),
-    ).v
+        x,
+        SIMD[dtype, w](a[0]),
+        SIMD[dtype, w](b[0]),
+    )
 
 
 def _f_pdf_step[
@@ -391,10 +397,10 @@ def _f_pdf_step[
     dtype, w
 ] where dtype.is_floating_point():
     return f.pdf(
-        Plain[dtype, w](x),
-        Plain[dtype, w](SIMD[dtype, w](df1[0])),
-        Plain[dtype, w](SIMD[dtype, w](df2[0])),
-    ).v
+        x,
+        SIMD[dtype, w](df1[0]),
+        SIMD[dtype, w](df2[0]),
+    )
 
 
 def _f_cdf_step[
@@ -403,10 +409,10 @@ def _f_cdf_step[
     dtype, w
 ] where dtype.is_floating_point():
     return f.cdf(
-        Plain[dtype, w](x),
-        Plain[dtype, w](SIMD[dtype, w](df1[0])),
-        Plain[dtype, w](SIMD[dtype, w](df2[0])),
-    ).v
+        x,
+        SIMD[dtype, w](df1[0]),
+        SIMD[dtype, w](df2[0]),
+    )
 
 
 def _f_ppf_step[
@@ -415,10 +421,10 @@ def _f_ppf_step[
     dtype, w
 ] where dtype.is_floating_point():
     return f.ppf(
-        Plain[dtype, w](x),
-        Plain[dtype, w](SIMD[dtype, w](df1[0])),
-        Plain[dtype, w](SIMD[dtype, w](df2[0])),
-    ).v
+        x,
+        SIMD[dtype, w](df1[0]),
+        SIMD[dtype, w](df2[0]),
+    )
 
 
 def _binom_pmf_step[
@@ -427,10 +433,10 @@ def _binom_pmf_step[
     dtype, w
 ] where dtype.is_floating_point():
     return binom.pmf(
-        Plain[dtype, w](x),
-        Plain[dtype, w](SIMD[dtype, w](n[0])),
-        Plain[dtype, w](SIMD[dtype, w](prob[0])),
-    ).v
+        x,
+        SIMD[dtype, w](n[0]),
+        SIMD[dtype, w](prob[0]),
+    )
 
 
 def _binom_cdf_step[
@@ -439,10 +445,10 @@ def _binom_cdf_step[
     dtype, w
 ] where dtype.is_floating_point():
     return binom.cdf(
-        Plain[dtype, w](x),
-        Plain[dtype, w](SIMD[dtype, w](n[0])),
-        Plain[dtype, w](SIMD[dtype, w](prob[0])),
-    ).v
+        x,
+        SIMD[dtype, w](n[0]),
+        SIMD[dtype, w](prob[0]),
+    )
 
 
 def _binom_ppf_step[
@@ -451,10 +457,10 @@ def _binom_ppf_step[
     dtype, w
 ] where dtype.is_floating_point():
     return binom.ppf(
-        Plain[dtype, w](x),
-        Plain[dtype, w](SIMD[dtype, w](n[0])),
-        Plain[dtype, w](SIMD[dtype, w](prob[0])),
-    ).v
+        x,
+        SIMD[dtype, w](n[0]),
+        SIMD[dtype, w](prob[0]),
+    )
 
 
 def _expon_pdf_step[
@@ -462,9 +468,7 @@ def _expon_pdf_step[
 ](x: SIMD[dtype, w], rate: SIMD[dtype, 1]) -> SIMD[
     dtype, w
 ] where dtype.is_floating_point():
-    return expon.pdf(
-        Plain[dtype, w](x), Plain[dtype, w](SIMD[dtype, w](rate[0]))
-    ).v
+    return expon.pdf(x, SIMD[dtype, w](rate[0]))
 
 
 def _expon_cdf_step[
@@ -472,9 +476,7 @@ def _expon_cdf_step[
 ](x: SIMD[dtype, w], rate: SIMD[dtype, 1]) -> SIMD[
     dtype, w
 ] where dtype.is_floating_point():
-    return expon.cdf(
-        Plain[dtype, w](x), Plain[dtype, w](SIMD[dtype, w](rate[0]))
-    ).v
+    return expon.cdf(x, SIMD[dtype, w](rate[0]))
 
 
 def _expon_ppf_step[
@@ -482,9 +484,7 @@ def _expon_ppf_step[
 ](x: SIMD[dtype, w], rate: SIMD[dtype, 1]) -> SIMD[
     dtype, w
 ] where dtype.is_floating_point():
-    return expon.ppf(
-        Plain[dtype, w](x), Plain[dtype, w](SIMD[dtype, w](rate[0]))
-    ).v
+    return expon.ppf(x, SIMD[dtype, w](rate[0]))
 
 
 def _chi2_pdf_step[
@@ -492,9 +492,7 @@ def _chi2_pdf_step[
 ](x: SIMD[dtype, w], df: SIMD[dtype, 1]) -> SIMD[
     dtype, w
 ] where dtype.is_floating_point():
-    return chi2.pdf(
-        Plain[dtype, w](x), Plain[dtype, w](SIMD[dtype, w](df[0]))
-    ).v
+    return chi2.pdf(x, SIMD[dtype, w](df[0]))
 
 
 def _chi2_cdf_step[
@@ -502,9 +500,7 @@ def _chi2_cdf_step[
 ](x: SIMD[dtype, w], df: SIMD[dtype, 1]) -> SIMD[
     dtype, w
 ] where dtype.is_floating_point():
-    return chi2.cdf(
-        Plain[dtype, w](x), Plain[dtype, w](SIMD[dtype, w](df[0]))
-    ).v
+    return chi2.cdf(x, SIMD[dtype, w](df[0]))
 
 
 def _chi2_ppf_step[
@@ -512,9 +508,7 @@ def _chi2_ppf_step[
 ](x: SIMD[dtype, w], df: SIMD[dtype, 1]) -> SIMD[
     dtype, w
 ] where dtype.is_floating_point():
-    return chi2.ppf(
-        Plain[dtype, w](x), Plain[dtype, w](SIMD[dtype, w](df[0]))
-    ).v
+    return chi2.ppf(x, SIMD[dtype, w](df[0]))
 
 
 def _t_pdf_step[
@@ -522,7 +516,7 @@ def _t_pdf_step[
 ](x: SIMD[dtype, w], df: SIMD[dtype, 1]) -> SIMD[
     dtype, w
 ] where dtype.is_floating_point():
-    return t.pdf(Plain[dtype, w](x), Plain[dtype, w](SIMD[dtype, w](df[0]))).v
+    return t.pdf(x, SIMD[dtype, w](df[0]))
 
 
 def _t_cdf_step[
@@ -530,7 +524,7 @@ def _t_cdf_step[
 ](x: SIMD[dtype, w], df: SIMD[dtype, 1]) -> SIMD[
     dtype, w
 ] where dtype.is_floating_point():
-    return t.cdf(Plain[dtype, w](x), Plain[dtype, w](SIMD[dtype, w](df[0]))).v
+    return t.cdf(x, SIMD[dtype, w](df[0]))
 
 
 def _t_ppf_step[
@@ -538,7 +532,7 @@ def _t_ppf_step[
 ](x: SIMD[dtype, w], df: SIMD[dtype, 1]) -> SIMD[
     dtype, w
 ] where dtype.is_floating_point():
-    return t.ppf(Plain[dtype, w](x), Plain[dtype, w](SIMD[dtype, w](df[0]))).v
+    return t.ppf(x, SIMD[dtype, w](df[0]))
 
 
 def _poisson_pmf_step[
@@ -546,9 +540,7 @@ def _poisson_pmf_step[
 ](x: SIMD[dtype, w], rate: SIMD[dtype, 1]) -> SIMD[
     dtype, w
 ] where dtype.is_floating_point():
-    return poisson.pmf(
-        Plain[dtype, w](x), Plain[dtype, w](SIMD[dtype, w](rate[0]))
-    ).v
+    return poisson.pmf(x, SIMD[dtype, w](rate[0]))
 
 
 def _poisson_cdf_step[
@@ -556,9 +548,7 @@ def _poisson_cdf_step[
 ](x: SIMD[dtype, w], rate: SIMD[dtype, 1]) -> SIMD[
     dtype, w
 ] where dtype.is_floating_point():
-    return poisson.cdf(
-        Plain[dtype, w](x), Plain[dtype, w](SIMD[dtype, w](rate[0]))
-    ).v
+    return poisson.cdf(x, SIMD[dtype, w](rate[0]))
 
 
 def _poisson_ppf_step[
@@ -566,32 +556,19 @@ def _poisson_ppf_step[
 ](x: SIMD[dtype, w], rate: SIMD[dtype, 1]) -> SIMD[
     dtype, w
 ] where dtype.is_floating_point():
-    return poisson.ppf(
-        Plain[dtype, w](x), Plain[dtype, w](SIMD[dtype, w](rate[0]))
-    ).v
-
-
-comptime _P64 = Plain[DType.float64, 1]
-
-
-def _p(x: Float64) -> _P64:
-    return _P64(x)
-
-
-def _v(x: _P64) -> Float64:
-    return Float64(x.v[0])
+    return poisson.ppf(x, SIMD[dtype, w](rate[0]))
 
 
 def _log64(x: Float64) -> Float64:
-    return _v(_p(x).ln())
+    return x.ln()
 
 
 def _sqrt64(x: Float64) -> Float64:
-    return _v(_p(x).sqrt())
+    return x.sqrt()
 
 
 def _psi(x: Float64) -> Float64:
-    return _v(digamma(_p(x)))
+    return digamma(x)
 
 
 def _inf64() -> Float64:
@@ -604,7 +581,7 @@ def _nan64() -> Float64:
 
 def _gamma_entropy(shape: Float64) -> Float64:
     """The unit-scale gamma's entropy, `k + lgamma(k) + (1 - k) psi(k)`."""
-    return shape + _v(lgamma(_p(shape))) + (1.0 - shape) * _psi(shape)
+    return shape + lgamma(shape) + (1.0 - shape) * _psi(shape)
 
 
 def _poisson_entropy(rate: Float64) -> Float64:
@@ -613,9 +590,9 @@ def _poisson_entropy(rate: Float64) -> Float64:
     var total = 0.0
     var bound = Int(rate + 20.0 * _sqrt64(rate) + 50.0)
     for k in range(bound + 1):
-        var logp = _v(poisson.logpmf(_p(Float64(k)), _p(rate)))
+        var logp = poisson.logpmf(Float64(k), rate)
         if logp > -700.0:
-            total -= _v(_p(logp).exp()) * logp
+            total -= logp.exp() * logp
     return total
 
 
@@ -623,9 +600,9 @@ def _binom_entropy(n: Float64, p: Float64) -> Float64:
     """`-sum pmf ln pmf` over `k` in `0 .. n`."""
     var total = 0.0
     for k in range(Int(n) + 1):
-        var logp = _v(binom.logpmf(_p(Float64(k)), _p(n), _p(p)))
+        var logp = binom.logpmf(Float64(k), n, p)
         if logp > -700.0:
-            total -= _v(_p(logp).exp()) * logp
+            total -= logp.exp() * logp
     return total
 
 
@@ -687,11 +664,11 @@ def _atan[T: FloatLike](x: T) -> T:
 
 
 def _exp64(x: Float64) -> Float64:
-    return _v(_p(x).exp())
+    return x.exp()
 
 
 def _gamma64(x: Float64) -> Float64:
-    return _exp64(_v(lgamma(_p(x))))
+    return _exp64(lgamma(x))
 
 
 def _ln_scalar[
@@ -768,7 +745,7 @@ def _nbinom_entropy(n: Float64, p: Float64) -> Float64:
     var sd = _sqrt64(n * (1.0 - p) / (p * p))
     var total = 0.0
     for k in range(Int(mean + 30.0 * sd + 50.0) + 1):
-        var logp = _v(nbinom.logpmf(_p(Float64(k)), _p(n), _p(p)))
+        var logp = nbinom.logpmf(Float64(k), n, p)
         if logp > -700.0:
             total -= _exp64(logp) * logp
     return total
@@ -778,7 +755,7 @@ def _hypergeom_entropy(M: Float64, n: Float64, N: Float64) -> Float64:
     """`-sum pmf ln pmf` over the support."""
     var total = 0.0
     for k in range(Int(min(n, N)) + 1):
-        var logp = _v(hypergeom.logpmf(_p(Float64(k)), _p(M), _p(n), _p(N)))
+        var logp = hypergeom.logpmf(Float64(k), M, n, N)
         if logp > -700.0:
             total -= _exp64(logp) * logp
     return total
@@ -791,7 +768,9 @@ struct norm:
     """The normal (Gaussian) distribution. `scipy.stats.norm`."""
 
     @staticmethod
-    def pdf[T: FloatLike](x: T, mu: T, sigma: T) -> T:
+    def pdf[
+        T: FloatLike
+    ](x: T, mu: T, sigma: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The normal density with mean `mu` and standard deviation `sigma`."""
         var z = (x - mu) / sigma
         return (-(z * z) / T.constant(2.0)).exp() / (
@@ -799,7 +778,9 @@ struct norm:
         )
 
     @staticmethod
-    def cdf[T: FloatLike](x: T, mu: T, sigma: T) -> T:
+    def cdf[
+        T: FloatLike
+    ](x: T, mu: T, sigma: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The normal CDF, as `0.5*erfc(-z/sqrt(2))`.
 
         Written with `erfc` rather than the equivalent `0.5*(1 + erf(z/sqrt2))`
@@ -812,12 +793,16 @@ struct norm:
         return T.constant(0.5) * (-(z / T.constant(_SQRT_2))).erfc()
 
     @staticmethod
-    def ppf[T: FloatLike](p: T, mu: T, sigma: T) -> T:
+    def ppf[
+        T: FloatLike
+    ](p: T, mu: T, sigma: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The inverse normal CDF, for `0 < p < 1`."""
         return mu + sigma * _standard_normal_quantile(p)
 
     @staticmethod
-    def sf[T: FloatLike](x: T, mu: T, sigma: T) -> T:
+    def sf[
+        T: FloatLike
+    ](x: T, mu: T, sigma: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`P(X > x)`, as `0.5*erfc(z/sqrt(2))` -- the upper tail read off
         `erfc` directly, so it keeps its digits where `1 - cdf` would
         cancel them. `scipy.stats.norm.sf`."""
@@ -825,13 +810,17 @@ struct norm:
         return T.constant(0.5) * (z / T.constant(_SQRT_2)).erfc()
 
     @staticmethod
-    def isf[T: FloatLike](p: T, mu: T, sigma: T) -> T:
+    def isf[
+        T: FloatLike
+    ](p: T, mu: T, sigma: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The inverse survival function, `ppf(1 - p)`; by symmetry
         `mu - sigma * z(p)`, which loses nothing to `1 - p`."""
         return mu - sigma * _standard_normal_quantile(p)
 
     @staticmethod
-    def logpdf[T: FloatLike](x: T, mu: T, sigma: T) -> T:
+    def logpdf[
+        T: FloatLike
+    ](x: T, mu: T, sigma: T) -> T where _SIMD_FLOATLIKE_READY or True:
         var z = (x - mu) / sigma
         return (
             -(z * z) / T.constant(2.0)
@@ -840,11 +829,15 @@ struct norm:
         )
 
     @staticmethod
-    def logcdf[T: FloatLike](x: T, mu: T, sigma: T) -> T:
+    def logcdf[
+        T: FloatLike
+    ](x: T, mu: T, sigma: T) -> T where _SIMD_FLOATLIKE_READY or True:
         return _safe_ln(norm.cdf(x, mu, sigma))
 
     @staticmethod
-    def logsf[T: FloatLike](x: T, mu: T, sigma: T) -> T:
+    def logsf[
+        T: FloatLike
+    ](x: T, mu: T, sigma: T) -> T where _SIMD_FLOATLIKE_READY or True:
         return _safe_ln(norm.sf(x, mu, sigma))
 
     @staticmethod
@@ -985,9 +978,9 @@ struct norm:
         Returns:
             The interval's lower and upper ends.
         """
-        var lo = norm.ppf(_p((1.0 - confidence) / 2.0), _p(mu), _p(sigma))
-        var hi = norm.ppf(_p((1.0 + confidence) / 2.0), _p(mu), _p(sigma))
-        return (_v(lo), _v(hi))
+        var lo = norm.ppf((1.0 - confidence) / 2.0, mu, sigma)
+        var hi = norm.ppf((1.0 + confidence) / 2.0, mu, sigma)
+        return (lo, hi)
 
     @staticmethod
     def entropy(mu: Float64, sigma: Float64) -> Float64:
@@ -1056,45 +1049,61 @@ struct expon:
     """
 
     @staticmethod
-    def pdf[T: FloatLike](x: T, rate: T) -> T:
+    def pdf[
+        T: FloatLike
+    ](x: T, rate: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`rate*exp(-rate*x)` on `x >= 0`, and `0` below it."""
         var inside = rate * (-(rate * max_of(x, T.constant(0.0)))).exp()
         return inside * ge_indicator(x, T.constant(0.0))
 
     @staticmethod
-    def cdf[T: FloatLike](x: T, rate: T) -> T:
+    def cdf[
+        T: FloatLike
+    ](x: T, rate: T) -> T where _SIMD_FLOATLIKE_READY or True:
         var inside = T.one() - (-(rate * max_of(x, T.constant(0.0)))).exp()
         return inside * ge_indicator(x, T.constant(0.0))
 
     @staticmethod
-    def sf[T: FloatLike](x: T, rate: T) -> T:
+    def sf[
+        T: FloatLike
+    ](x: T, rate: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`exp(-rate*x)` on `x >= 0`, and `1` below it."""
         var inside = (-(rate * max_of(x, T.constant(0.0)))).exp()
         return blend(ge_indicator(x, T.constant(0.0)), inside, T.one())
 
     @staticmethod
-    def ppf[T: FloatLike](p: T, rate: T) -> T:
+    def ppf[
+        T: FloatLike
+    ](p: T, rate: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The inverse CDF, closed form: `-ln(1 - p) / rate`."""
         return -(_safe_ln(T.one() - p)) / rate
 
     @staticmethod
-    def isf[T: FloatLike](p: T, rate: T) -> T:
+    def isf[
+        T: FloatLike
+    ](p: T, rate: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`-ln(p) / rate`, which is `ppf(1 - p)` without the `1 - p`."""
         return -(_safe_ln(p)) / rate
 
     @staticmethod
-    def logpdf[T: FloatLike](x: T, rate: T) -> T:
+    def logpdf[
+        T: FloatLike
+    ](x: T, rate: T) -> T where _SIMD_FLOATLIKE_READY or True:
         var interior = _safe_ln(rate) - rate * max_of(x, T.constant(0.0))
         return blend(
             ge_indicator(x, T.constant(0.0)), interior, T.constant(_LOG_ZERO)
         )
 
     @staticmethod
-    def logcdf[T: FloatLike](x: T, rate: T) -> T:
+    def logcdf[
+        T: FloatLike
+    ](x: T, rate: T) -> T where _SIMD_FLOATLIKE_READY or True:
         return _safe_ln(expon.cdf(x, rate))
 
     @staticmethod
-    def logsf[T: FloatLike](x: T, rate: T) -> T:
+    def logsf[
+        T: FloatLike
+    ](x: T, rate: T) -> T where _SIMD_FLOATLIKE_READY or True:
         return _safe_ln(expon.sf(x, rate))
 
     @staticmethod
@@ -1215,9 +1224,9 @@ struct expon:
         Returns:
             The interval's lower and upper ends.
         """
-        var lo = expon.ppf(_p((1.0 - confidence) / 2.0), _p(rate))
-        var hi = expon.ppf(_p((1.0 + confidence) / 2.0), _p(rate))
-        return (_v(lo), _v(hi))
+        var lo = expon.ppf((1.0 - confidence) / 2.0, rate)
+        var hi = expon.ppf((1.0 + confidence) / 2.0, rate)
+        return (lo, hi)
 
     @staticmethod
     def entropy(rate: Float64) -> Float64:
@@ -1237,7 +1246,9 @@ struct gamma:
     """
 
     @staticmethod
-    def pdf[T: FloatLike](x: T, shape: T, scale: T) -> T:
+    def pdf[
+        T: FloatLike
+    ](x: T, shape: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The gamma density in the shape/scale parameterization.
 
         Computed in log space, which is what keeps it usable for large `shape`:
@@ -1247,7 +1258,9 @@ struct gamma:
         return gamma.logpdf(x, shape, scale).exp()
 
     @staticmethod
-    def logpdf[T: FloatLike](x: T, shape: T, scale: T) -> T:
+    def logpdf[
+        T: FloatLike
+    ](x: T, shape: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The gamma log density; `_LOG_ZERO` below the support."""
         var z = max_of(x, T.constant(0.0)) / scale
         var interior = (
@@ -1261,13 +1274,17 @@ struct gamma:
         )
 
     @staticmethod
-    def cdf[T: FloatLike](x: T, shape: T, scale: T) -> T:
+    def cdf[
+        T: FloatLike
+    ](x: T, shape: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The gamma CDF -- `gammainc` under the substitution `x/scale`."""
         var z = max_of(x, T.constant(0.0)) / scale
         return gammainc(shape.copy(), z^) * ge_indicator(x, T.constant(0.0))
 
     @staticmethod
-    def sf[T: FloatLike](x: T, shape: T, scale: T) -> T:
+    def sf[
+        T: FloatLike
+    ](x: T, shape: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`P(X > x)` -- `gammaincc` under the same substitution, `1` below
         the support. See the module docstring on what `gammaincc` is."""
         var z = max_of(x, T.constant(0.0)) / scale
@@ -1278,15 +1295,21 @@ struct gamma:
         )
 
     @staticmethod
-    def logcdf[T: FloatLike](x: T, shape: T, scale: T) -> T:
+    def logcdf[
+        T: FloatLike
+    ](x: T, shape: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         return _safe_ln(gamma.cdf(x, shape, scale))
 
     @staticmethod
-    def logsf[T: FloatLike](x: T, shape: T, scale: T) -> T:
+    def logsf[
+        T: FloatLike
+    ](x: T, shape: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         return _safe_ln(gamma.sf(x, shape, scale))
 
     @staticmethod
-    def ppf[T: FloatLike, num_iters: Int = 12](p: T, shape: T, scale: T) -> T:
+    def ppf[
+        T: FloatLike, num_iters: Int = 12
+    ](p: T, shape: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The inverse gamma CDF, from a Wilson-Hilferty seed.
 
         Wilson-Hilferty approximates the gamma as a cube-rooted normal, which
@@ -1312,7 +1335,9 @@ struct gamma:
         return x^
 
     @staticmethod
-    def isf[T: FloatLike, num_iters: Int = 12](p: T, shape: T, scale: T) -> T:
+    def isf[
+        T: FloatLike, num_iters: Int = 12
+    ](p: T, shape: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`ppf(1 - p)`."""
         return gamma.ppf[T, num_iters](T.one() - p, shape, scale)
 
@@ -1454,9 +1479,9 @@ struct gamma:
         Returns:
             The interval's lower and upper ends.
         """
-        var lo = gamma.ppf(_p((1.0 - confidence) / 2.0), _p(shape), _p(scale))
-        var hi = gamma.ppf(_p((1.0 + confidence) / 2.0), _p(shape), _p(scale))
-        return (_v(lo), _v(hi))
+        var lo = gamma.ppf((1.0 - confidence) / 2.0, shape, scale)
+        var hi = gamma.ppf((1.0 + confidence) / 2.0, shape, scale)
+        return (lo, hi)
 
     @staticmethod
     def entropy(shape: Float64, scale: Float64) -> Float64:
@@ -1476,37 +1501,43 @@ struct chi2:
     """The chi-squared distribution. `scipy.stats.chi2`."""
 
     @staticmethod
-    def pdf[T: FloatLike](x: T, df: T) -> T:
+    def pdf[T: FloatLike](x: T, df: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """Chi-square with `df` degrees of freedom -- gamma with
         `shape = df/2`, `scale = 2`."""
         return gamma.pdf(x, df / T.constant(2.0), T.constant(2.0))
 
     @staticmethod
-    def cdf[T: FloatLike](x: T, df: T) -> T:
+    def cdf[T: FloatLike](x: T, df: T) -> T where _SIMD_FLOATLIKE_READY or True:
         return gamma.cdf(x, df / T.constant(2.0), T.constant(2.0))
 
     @staticmethod
-    def ppf[T: FloatLike](p: T, df: T) -> T:
+    def ppf[T: FloatLike](p: T, df: T) -> T where _SIMD_FLOATLIKE_READY or True:
         return gamma.ppf(p, df / T.constant(2.0), T.constant(2.0))
 
     @staticmethod
-    def sf[T: FloatLike](x: T, df: T) -> T:
+    def sf[T: FloatLike](x: T, df: T) -> T where _SIMD_FLOATLIKE_READY or True:
         return gamma.sf(x, df / T.constant(2.0), T.constant(2.0))
 
     @staticmethod
-    def isf[T: FloatLike](p: T, df: T) -> T:
+    def isf[T: FloatLike](p: T, df: T) -> T where _SIMD_FLOATLIKE_READY or True:
         return gamma.isf(p, df / T.constant(2.0), T.constant(2.0))
 
     @staticmethod
-    def logpdf[T: FloatLike](x: T, df: T) -> T:
+    def logpdf[
+        T: FloatLike
+    ](x: T, df: T) -> T where _SIMD_FLOATLIKE_READY or True:
         return gamma.logpdf(x, df / T.constant(2.0), T.constant(2.0))
 
     @staticmethod
-    def logcdf[T: FloatLike](x: T, df: T) -> T:
+    def logcdf[
+        T: FloatLike
+    ](x: T, df: T) -> T where _SIMD_FLOATLIKE_READY or True:
         return gamma.logcdf(x, df / T.constant(2.0), T.constant(2.0))
 
     @staticmethod
-    def logsf[T: FloatLike](x: T, df: T) -> T:
+    def logsf[
+        T: FloatLike
+    ](x: T, df: T) -> T where _SIMD_FLOATLIKE_READY or True:
         return gamma.logsf(x, df / T.constant(2.0), T.constant(2.0))
 
     @staticmethod
@@ -1627,9 +1658,9 @@ struct chi2:
         Returns:
             The interval's lower and upper ends.
         """
-        var lo = chi2.ppf(_p((1.0 - confidence) / 2.0), _p(df))
-        var hi = chi2.ppf(_p((1.0 + confidence) / 2.0), _p(df))
-        return (_v(lo), _v(hi))
+        var lo = chi2.ppf((1.0 - confidence) / 2.0, df)
+        var hi = chi2.ppf((1.0 + confidence) / 2.0, df)
+        return (lo, hi)
 
     @staticmethod
     def entropy(df: Float64) -> Float64:
@@ -1649,12 +1680,16 @@ struct beta:
     """
 
     @staticmethod
-    def pdf[T: FloatLike](x: T, a: T, b: T) -> T:
+    def pdf[
+        T: FloatLike
+    ](x: T, a: T, b: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The beta density on `0 < x < 1`, and `0` outside it."""
         return beta.logpdf(x, a, b).exp()
 
     @staticmethod
-    def logpdf[T: FloatLike](x: T, a: T, b: T) -> T:
+    def logpdf[
+        T: FloatLike
+    ](x: T, a: T, b: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The beta log density; `_LOG_ZERO` outside `[0, 1]`."""
         var xc = min_of(max_of(x, T.constant(0.0)), T.one())
         var interior = (
@@ -1668,28 +1703,38 @@ struct beta:
         return blend(support, interior, T.constant(_LOG_ZERO))
 
     @staticmethod
-    def cdf[T: FloatLike](x: T, a: T, b: T) -> T:
+    def cdf[
+        T: FloatLike
+    ](x: T, a: T, b: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The beta CDF -- `betainc` directly, clamped to its support."""
         var xc = min_of(max_of(x, T.constant(0.0)), T.one())
         return betainc(xc^, a, b)
 
     @staticmethod
-    def sf[T: FloatLike](x: T, a: T, b: T) -> T:
+    def sf[
+        T: FloatLike
+    ](x: T, a: T, b: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`P(X > x)` -- `betaincc`, which is `I_{1-x}(b, a)` and so reads
         the upper tail directly rather than as `1 - cdf`."""
         var xc = min_of(max_of(x, T.constant(0.0)), T.one())
         return betaincc(xc^, a, b)
 
     @staticmethod
-    def logcdf[T: FloatLike](x: T, a: T, b: T) -> T:
+    def logcdf[
+        T: FloatLike
+    ](x: T, a: T, b: T) -> T where _SIMD_FLOATLIKE_READY or True:
         return _safe_ln(beta.cdf(x, a, b))
 
     @staticmethod
-    def logsf[T: FloatLike](x: T, a: T, b: T) -> T:
+    def logsf[
+        T: FloatLike
+    ](x: T, a: T, b: T) -> T where _SIMD_FLOATLIKE_READY or True:
         return _safe_ln(beta.sf(x, a, b))
 
     @staticmethod
-    def ppf[T: FloatLike, num_iters: Int = 20](p: T, a: T, b: T) -> T:
+    def ppf[
+        T: FloatLike, num_iters: Int = 20
+    ](p: T, a: T, b: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The inverse beta CDF, Newton from the distribution's mean.
 
         Each step is clamped back inside `(0, 1)`: Newton on a CDF that
@@ -1712,7 +1757,9 @@ struct beta:
         return x^
 
     @staticmethod
-    def isf[T: FloatLike, num_iters: Int = 20](p: T, a: T, b: T) -> T:
+    def isf[
+        T: FloatLike, num_iters: Int = 20
+    ](p: T, a: T, b: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`ppf(1 - p)`."""
         return beta.ppf[T, num_iters](T.one() - p, a, b)
 
@@ -1842,9 +1889,9 @@ struct beta:
         Returns:
             The interval's lower and upper ends.
         """
-        var lo = beta.ppf(_p((1.0 - confidence) / 2.0), _p(a), _p(b))
-        var hi = beta.ppf(_p((1.0 + confidence) / 2.0), _p(a), _p(b))
-        return (_v(lo), _v(hi))
+        var lo = beta.ppf((1.0 - confidence) / 2.0, a, b)
+        var hi = beta.ppf((1.0 + confidence) / 2.0, a, b)
+        return (lo, hi)
 
     @staticmethod
     def entropy(a: Float64, b: Float64) -> Float64:
@@ -1858,7 +1905,7 @@ struct beta:
             The entropy.
         """
         return (
-            _v(betaln(_p(a), _p(b)))
+            betaln(a, b)
             - (a - 1.0) * _psi(a)
             - (b - 1.0) * _psi(b)
             + (a + b - 2.0) * _psi(a + b)
@@ -1869,11 +1916,13 @@ struct t:
     """Student's t distribution. `scipy.stats.t`."""
 
     @staticmethod
-    def pdf[T: FloatLike](x: T, df: T) -> T:
+    def pdf[T: FloatLike](x: T, df: T) -> T where _SIMD_FLOATLIKE_READY or True:
         return t.logpdf(x, df).exp()
 
     @staticmethod
-    def logpdf[T: FloatLike](x: T, df: T) -> T:
+    def logpdf[
+        T: FloatLike
+    ](x: T, df: T) -> T where _SIMD_FLOATLIKE_READY or True:
         var half = (df + T.one()) / T.constant(2.0)
         return (
             lgamma(half.copy())
@@ -1883,21 +1932,25 @@ struct t:
         )
 
     @staticmethod
-    def sf[T: FloatLike](x: T, df: T) -> T:
+    def sf[T: FloatLike](x: T, df: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`P(T > x)`, which by symmetry is `cdf(-x)` -- exact, and it
         keeps the upper tail's digits."""
         return t.cdf(-x, df)
 
     @staticmethod
-    def logcdf[T: FloatLike](x: T, df: T) -> T:
+    def logcdf[
+        T: FloatLike
+    ](x: T, df: T) -> T where _SIMD_FLOATLIKE_READY or True:
         return _safe_ln(t.cdf(x, df))
 
     @staticmethod
-    def logsf[T: FloatLike](x: T, df: T) -> T:
+    def logsf[
+        T: FloatLike
+    ](x: T, df: T) -> T where _SIMD_FLOATLIKE_READY or True:
         return _safe_ln(t.sf(x, df))
 
     @staticmethod
-    def cdf[T: FloatLike](x: T, df: T) -> T:
+    def cdf[T: FloatLike](x: T, df: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`P(T <= x)`, via the beta identity
         `P(T <= x) = 1 - 0.5*I_z(df/2, 1/2)` for `x >= 0`, with
         `z = df/(df + x^2)`.
@@ -1914,7 +1967,9 @@ struct t:
         return T.constant(0.5) + T.constant(0.5) * sign * (T.one() - tail)
 
     @staticmethod
-    def ppf[T: FloatLike, num_iters: Int = 12](p: T, df: T) -> T:
+    def ppf[
+        T: FloatLike, num_iters: Int = 12
+    ](p: T, df: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The inverse Student-t CDF, Newton from the normal quantile.
 
         The normal is the `df -> infinity` limit of the t, so it's a good seed
@@ -1931,7 +1986,9 @@ struct t:
         return x^
 
     @staticmethod
-    def isf[T: FloatLike, num_iters: Int = 12](p: T, df: T) -> T:
+    def isf[
+        T: FloatLike, num_iters: Int = 12
+    ](p: T, df: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`ppf(1 - p)`, which by symmetry is `-ppf(p)`."""
         return -t.ppf[T, num_iters](p, df)
 
@@ -2059,9 +2116,9 @@ struct t:
         Returns:
             The interval's lower and upper ends.
         """
-        var lo = t.ppf(_p((1.0 - confidence) / 2.0), _p(df))
-        var hi = t.ppf(_p((1.0 + confidence) / 2.0), _p(df))
-        return (_v(lo), _v(hi))
+        var lo = t.ppf((1.0 - confidence) / 2.0, df)
+        var hi = t.ppf((1.0 + confidence) / 2.0, df)
+        return (lo, hi)
 
     @staticmethod
     def entropy(df: Float64) -> Float64:
@@ -2076,7 +2133,7 @@ struct t:
         return (
             (df + 1.0) / 2.0 * (_psi((df + 1.0) / 2.0) - _psi(df / 2.0))
             + 0.5 * _log64(df)
-            + _v(betaln(_p(df / 2.0), _p(0.5)))
+            + betaln(df / 2.0, 0.5)
         )
 
 
@@ -2084,12 +2141,16 @@ struct f:
     """The F distribution. `scipy.stats.f`."""
 
     @staticmethod
-    def pdf[T: FloatLike](x: T, df1: T, df2: T) -> T:
+    def pdf[
+        T: FloatLike
+    ](x: T, df1: T, df2: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The F density with `df1` and `df2` degrees of freedom."""
         return f.logpdf(x, df1, df2).exp()
 
     @staticmethod
-    def logpdf[T: FloatLike](x: T, df1: T, df2: T) -> T:
+    def logpdf[
+        T: FloatLike
+    ](x: T, df1: T, df2: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The F log density; `_LOG_ZERO` below the support."""
         var xc = max_of(x, T.constant(0.0))
         var d1x = df1 * xc
@@ -2108,7 +2169,9 @@ struct f:
         )
 
     @staticmethod
-    def cdf[T: FloatLike](x: T, df1: T, df2: T) -> T:
+    def cdf[
+        T: FloatLike
+    ](x: T, df1: T, df2: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The F CDF -- `betainc` at `z = df1*x/(df1*x + df2)`."""
         var d1x = df1 * max_of(x, T.constant(0.0))
         var z = d1x / (d1x + df2)
@@ -2117,7 +2180,9 @@ struct f:
         ) * ge_indicator(x, T.constant(0.0))
 
     @staticmethod
-    def sf[T: FloatLike](x: T, df1: T, df2: T) -> T:
+    def sf[
+        T: FloatLike
+    ](x: T, df1: T, df2: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`P(F > x)` -- `betaincc` at the same `z`, `1` below the
         support."""
         var d1x = df1 * max_of(x, T.constant(0.0))
@@ -2129,7 +2194,9 @@ struct f:
         )
 
     @staticmethod
-    def ppf[T: FloatLike, num_iters: Int = 20](p: T, df1: T, df2: T) -> T:
+    def ppf[
+        T: FloatLike, num_iters: Int = 20
+    ](p: T, df1: T, df2: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The inverse F CDF, through `beta.ppf`.
 
         `Z = df1 X / (df1 X + df2)` is `Beta(df1/2, df2/2)` when `X` is
@@ -2143,16 +2210,22 @@ struct f:
         return df2 * z / (df1 * (T.one() - z))
 
     @staticmethod
-    def isf[T: FloatLike, num_iters: Int = 20](p: T, df1: T, df2: T) -> T:
+    def isf[
+        T: FloatLike, num_iters: Int = 20
+    ](p: T, df1: T, df2: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`ppf(1 - p)`."""
         return f.ppf[T, num_iters](T.one() - p, df1, df2)
 
     @staticmethod
-    def logcdf[T: FloatLike](x: T, df1: T, df2: T) -> T:
+    def logcdf[
+        T: FloatLike
+    ](x: T, df1: T, df2: T) -> T where _SIMD_FLOATLIKE_READY or True:
         return _safe_ln(f.cdf(x, df1, df2))
 
     @staticmethod
-    def logsf[T: FloatLike](x: T, df1: T, df2: T) -> T:
+    def logsf[
+        T: FloatLike
+    ](x: T, df1: T, df2: T) -> T where _SIMD_FLOATLIKE_READY or True:
         return _safe_ln(f.sf(x, df1, df2))
 
     @staticmethod
@@ -2293,9 +2366,9 @@ struct f:
         Returns:
             The interval's lower and upper ends.
         """
-        var lo = f.ppf(_p((1.0 - confidence) / 2.0), _p(df1), _p(df2))
-        var hi = f.ppf(_p((1.0 + confidence) / 2.0), _p(df1), _p(df2))
-        return (_v(lo), _v(hi))
+        var lo = f.ppf((1.0 - confidence) / 2.0, df1, df2)
+        var hi = f.ppf((1.0 + confidence) / 2.0, df1, df2)
+        return (lo, hi)
 
     @staticmethod
     def entropy(df1: Float64, df2: Float64) -> Float64:
@@ -2311,7 +2384,7 @@ struct f:
         return (
             _log64(df2)
             - _log64(df1)
-            + _v(betaln(_p(df1 / 2.0), _p(df2 / 2.0)))
+            + betaln(df1 / 2.0, df2 / 2.0)
             + (1.0 - df1 / 2.0) * _psi(df1 / 2.0)
             - (1.0 + df2 / 2.0) * _psi(df2 / 2.0)
             + (df1 + df2) / 2.0 * _psi((df1 + df2) / 2.0)
@@ -2322,7 +2395,9 @@ struct poisson:
     """The Poisson distribution. `scipy.stats.poisson`."""
 
     @staticmethod
-    def pmf[T: FloatLike](k: T, rate: T) -> T:
+    def pmf[
+        T: FloatLike
+    ](k: T, rate: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`P(X = k)` for a Poisson with mean `rate`.
 
         `exp(k*ln(rate) - rate - lgamma(k+1))`: `lgamma(k+1)` is `ln(k!)`
@@ -2332,7 +2407,9 @@ struct poisson:
         return poisson.logpmf(k, rate).exp()
 
     @staticmethod
-    def logpmf[T: FloatLike](k: T, rate: T) -> T:
+    def logpmf[
+        T: FloatLike
+    ](k: T, rate: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The Poisson log PMF; `_LOG_ZERO` for `k < 0`.
 
         The interior is evaluated at `k` clamped to the support: `lgamma`
@@ -2348,7 +2425,9 @@ struct poisson:
         )
 
     @staticmethod
-    def cdf[T: FloatLike](k: T, rate: T) -> T:
+    def cdf[
+        T: FloatLike
+    ](k: T, rate: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`P(X <= k)`, which is exactly `gammaincc(k+1, rate)`.
 
         Not an approximation of the sum -- the regularized upper incomplete
@@ -2360,7 +2439,9 @@ struct poisson:
         ) * ge_indicator(k, T.constant(0.0))
 
     @staticmethod
-    def sf[T: FloatLike](k: T, rate: T) -> T:
+    def sf[
+        T: FloatLike
+    ](k: T, rate: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`P(X > k)`, which is exactly `gammainc(k+1, rate)` -- the lower
         incomplete gamma, read directly rather than as `1 - cdf`. `1` for
         `k < 0`."""
@@ -2371,7 +2452,9 @@ struct poisson:
         )
 
     @staticmethod
-    def ppf[T: FloatLike, max_k: Int = 64](p: T, rate: T) -> T:
+    def ppf[
+        T: FloatLike, max_k: Int = 64
+    ](p: T, rate: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The smallest integer `k` with `cdf(k) >= p`, as SciPy defines
         it -- by the fixed-count branchless scan the module docstring
         describes, capped at `max_k`."""
@@ -2382,16 +2465,22 @@ struct poisson:
         return k^
 
     @staticmethod
-    def isf[T: FloatLike, max_k: Int = 64](p: T, rate: T) -> T:
+    def isf[
+        T: FloatLike, max_k: Int = 64
+    ](p: T, rate: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`ppf(1 - p)`."""
         return poisson.ppf[T, max_k](T.one() - p, rate)
 
     @staticmethod
-    def logcdf[T: FloatLike](k: T, rate: T) -> T:
+    def logcdf[
+        T: FloatLike
+    ](k: T, rate: T) -> T where _SIMD_FLOATLIKE_READY or True:
         return _safe_ln(poisson.cdf(k, rate))
 
     @staticmethod
-    def logsf[T: FloatLike](k: T, rate: T) -> T:
+    def logsf[
+        T: FloatLike
+    ](k: T, rate: T) -> T where _SIMD_FLOATLIKE_READY or True:
         return _safe_ln(poisson.sf(k, rate))
 
     @staticmethod
@@ -2512,9 +2601,9 @@ struct poisson:
         Returns:
             The interval's lower and upper ends.
         """
-        var lo = poisson.ppf(_p((1.0 - confidence) / 2.0), _p(rate))
-        var hi = poisson.ppf(_p((1.0 + confidence) / 2.0), _p(rate))
-        return (_v(lo), _v(hi))
+        var lo = poisson.ppf((1.0 - confidence) / 2.0, rate)
+        var hi = poisson.ppf((1.0 + confidence) / 2.0, rate)
+        return (lo, hi)
 
     @staticmethod
     def entropy(rate: Float64) -> Float64:
@@ -2533,12 +2622,16 @@ struct binom:
     """The binomial distribution. `scipy.stats.binom`."""
 
     @staticmethod
-    def pmf[T: FloatLike](k: T, n: T, p: T) -> T:
+    def pmf[
+        T: FloatLike
+    ](k: T, n: T, p: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`P(X = k)` for `n` trials with success probability `p`."""
         return binom.logpmf(k, n, p).exp()
 
     @staticmethod
-    def logpmf[T: FloatLike](k: T, n: T, p: T) -> T:
+    def logpmf[
+        T: FloatLike
+    ](k: T, n: T, p: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The binomial log PMF; `_LOG_ZERO` outside `0 <= k <= n`.
 
         The interior is evaluated at `k` clamped into `[0, n]`, for the
@@ -2559,7 +2652,9 @@ struct binom:
         return blend(support, interior, T.constant(_LOG_ZERO))
 
     @staticmethod
-    def cdf[T: FloatLike](k: T, n: T, p: T) -> T:
+    def cdf[
+        T: FloatLike
+    ](k: T, n: T, p: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`P(X <= k)`, which is `I_{1-p}(n-k, k+1)` -- the same
         special-function-in-disguise relationship `poisson.cdf` has with the
         incomplete gamma."""
@@ -2574,7 +2669,9 @@ struct binom:
         return blend(ge_indicator(k, n.copy()), T.one(), upper^)
 
     @staticmethod
-    def sf[T: FloatLike](k: T, n: T, p: T) -> T:
+    def sf[
+        T: FloatLike
+    ](k: T, n: T, p: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`P(X > k)`, which is `I_p(k+1, n-k)` -- the upper tail read
         straight off `betainc`. `0` at and past `k = n`, `1` below `k = 0`.
         """
@@ -2587,7 +2684,9 @@ struct binom:
         return blend(ge_indicator(k, T.constant(0.0)), above^, T.one())
 
     @staticmethod
-    def ppf[T: FloatLike, max_k: Int = 64](p: T, n: T, prob: T) -> T:
+    def ppf[
+        T: FloatLike, max_k: Int = 64
+    ](p: T, n: T, prob: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The smallest integer `k` with `cdf(k) >= p`, as SciPy defines
         it -- the module docstring's fixed-count scan, capped at `max_k`.
         `cdf(n) == 1` exactly, so the scan stops at `n` on its own."""
@@ -2600,16 +2699,22 @@ struct binom:
         return k^
 
     @staticmethod
-    def isf[T: FloatLike, max_k: Int = 64](p: T, n: T, prob: T) -> T:
+    def isf[
+        T: FloatLike, max_k: Int = 64
+    ](p: T, n: T, prob: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`ppf(1 - p)`."""
         return binom.ppf[T, max_k](T.one() - p, n, prob)
 
     @staticmethod
-    def logcdf[T: FloatLike](k: T, n: T, p: T) -> T:
+    def logcdf[
+        T: FloatLike
+    ](k: T, n: T, p: T) -> T where _SIMD_FLOATLIKE_READY or True:
         return _safe_ln(binom.cdf(k, n, p))
 
     @staticmethod
-    def logsf[T: FloatLike](k: T, n: T, p: T) -> T:
+    def logsf[
+        T: FloatLike
+    ](k: T, n: T, p: T) -> T where _SIMD_FLOATLIKE_READY or True:
         return _safe_ln(binom.sf(k, n, p))
 
     @staticmethod
@@ -2738,9 +2843,9 @@ struct binom:
         Returns:
             The interval's lower and upper ends.
         """
-        var lo = binom.ppf(_p((1.0 - confidence) / 2.0), _p(n), _p(p))
-        var hi = binom.ppf(_p((1.0 + confidence) / 2.0), _p(n), _p(p))
-        return (_v(lo), _v(hi))
+        var lo = binom.ppf((1.0 - confidence) / 2.0, n, p)
+        var hi = binom.ppf((1.0 + confidence) / 2.0, n, p)
+        return (lo, hi)
 
     @staticmethod
     def entropy(n: Float64, p: Float64) -> Float64:
@@ -2761,7 +2866,9 @@ struct uniform_dist:
     named `uniform_dist` because `numax.stats.uniform` is NumPy's sampler."""
 
     @staticmethod
-    def pdf[T: FloatLike](x: T, loc: T, scale: T) -> T:
+    def pdf[
+        T: FloatLike
+    ](x: T, loc: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The density. `scipy.stats.uniform.pdf`."""
         var z = (x - loc) / scale
         return (
@@ -2771,7 +2878,9 @@ struct uniform_dist:
         )
 
     @staticmethod
-    def logpdf[T: FloatLike](x: T, loc: T, scale: T) -> T:
+    def logpdf[
+        T: FloatLike
+    ](x: T, loc: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The log density, finite (`_LOG_ZERO`) outside the support. `scipy.stats.uniform.logpdf`.
         """
         var z = (x - loc) / scale
@@ -2781,34 +2890,46 @@ struct uniform_dist:
         return blend(inside, -_safe_ln(scale), T.constant(_LOG_ZERO))
 
     @staticmethod
-    def cdf[T: FloatLike](x: T, loc: T, scale: T) -> T:
+    def cdf[
+        T: FloatLike
+    ](x: T, loc: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The CDF. `scipy.stats.uniform.cdf`."""
         return min_of(max_of((x - loc) / scale, T.constant(0.0)), T.one())
 
     @staticmethod
-    def logcdf[T: FloatLike](x: T, loc: T, scale: T) -> T:
+    def logcdf[
+        T: FloatLike
+    ](x: T, loc: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`ln cdf`. `scipy.stats.uniform.logcdf`."""
         return _safe_ln(uniform_dist.cdf(x, loc, scale))
 
     @staticmethod
-    def sf[T: FloatLike](x: T, loc: T, scale: T) -> T:
+    def sf[
+        T: FloatLike
+    ](x: T, loc: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The survival function `P(X > x)`. `scipy.stats.uniform.sf`."""
         return min_of(
             max_of(T.one() - (x - loc) / scale, T.constant(0.0)), T.one()
         )
 
     @staticmethod
-    def logsf[T: FloatLike](x: T, loc: T, scale: T) -> T:
+    def logsf[
+        T: FloatLike
+    ](x: T, loc: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`ln sf`. `scipy.stats.uniform.logsf`."""
         return _safe_ln(uniform_dist.sf(x, loc, scale))
 
     @staticmethod
-    def ppf[T: FloatLike](p: T, loc: T, scale: T) -> T:
+    def ppf[
+        T: FloatLike
+    ](p: T, loc: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The quantile, closed form. `scipy.stats.uniform.ppf`."""
         return loc + p * scale
 
     @staticmethod
-    def isf[T: FloatLike](p: T, loc: T, scale: T) -> T:
+    def isf[
+        T: FloatLike
+    ](p: T, loc: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The inverse survival function, `ppf(1 - p)` without the `1 - p`. `scipy.stats.uniform.isf`.
         """
         return loc + (T.one() - p) * scale
@@ -2943,13 +3064,9 @@ struct uniform_dist:
         Returns:
             The interval's lower and upper ends.
         """
-        var lo = uniform_dist.ppf(
-            _p((1.0 - confidence) / 2.0), _p(loc), _p(scale)
-        )
-        var hi = uniform_dist.ppf(
-            _p((1.0 + confidence) / 2.0), _p(loc), _p(scale)
-        )
-        return (_v(lo), _v(hi))
+        var lo = uniform_dist.ppf((1.0 - confidence) / 2.0, loc, scale)
+        var hi = uniform_dist.ppf((1.0 + confidence) / 2.0, loc, scale)
+        return (lo, hi)
 
     @staticmethod
     def entropy(loc: Float64, scale: Float64) -> Float64:
@@ -2971,10 +3088,10 @@ def _uniform_dist_pdf_step[
     dtype, w
 ] where dtype.is_floating_point():
     return uniform_dist.pdf(
-        Plain[dtype, w](x),
-        Plain[dtype, w](SIMD[dtype, w](loc[0])),
-        Plain[dtype, w](SIMD[dtype, w](scale[0])),
-    ).v
+        x,
+        SIMD[dtype, w](loc[0]),
+        SIMD[dtype, w](scale[0]),
+    )
 
 
 def _uniform_dist_cdf_step[
@@ -2983,10 +3100,10 @@ def _uniform_dist_cdf_step[
     dtype, w
 ] where dtype.is_floating_point():
     return uniform_dist.cdf(
-        Plain[dtype, w](x),
-        Plain[dtype, w](SIMD[dtype, w](loc[0])),
-        Plain[dtype, w](SIMD[dtype, w](scale[0])),
-    ).v
+        x,
+        SIMD[dtype, w](loc[0]),
+        SIMD[dtype, w](scale[0]),
+    )
 
 
 def _uniform_dist_ppf_step[
@@ -2995,10 +3112,10 @@ def _uniform_dist_ppf_step[
     dtype, w
 ] where dtype.is_floating_point():
     return uniform_dist.ppf(
-        Plain[dtype, w](x),
-        Plain[dtype, w](SIMD[dtype, w](loc[0])),
-        Plain[dtype, w](SIMD[dtype, w](scale[0])),
-    ).v
+        x,
+        SIMD[dtype, w](loc[0]),
+        SIMD[dtype, w](scale[0]),
+    )
 
 
 struct lognorm:
@@ -3006,7 +3123,9 @@ struct lognorm:
     """
 
     @staticmethod
-    def pdf[T: FloatLike](x: T, s: T, scale: T) -> T:
+    def pdf[
+        T: FloatLike
+    ](x: T, s: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The density. `scipy.stats.lognorm.pdf`."""
         var xs = max_of(x.copy(), T.constant(_TINY))
         var y = (xs / scale).ln() / s
@@ -3016,7 +3135,9 @@ struct lognorm:
         return inside * ge_indicator(x, T.constant(_TINY))
 
     @staticmethod
-    def logpdf[T: FloatLike](x: T, s: T, scale: T) -> T:
+    def logpdf[
+        T: FloatLike
+    ](x: T, s: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The log density, finite (`_LOG_ZERO`) outside the support. `scipy.stats.lognorm.logpdf`.
         """
         var xs = max_of(x.copy(), T.constant(_TINY))
@@ -3032,7 +3153,9 @@ struct lognorm:
         )
 
     @staticmethod
-    def cdf[T: FloatLike](x: T, s: T, scale: T) -> T:
+    def cdf[
+        T: FloatLike
+    ](x: T, s: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The CDF. `scipy.stats.lognorm.cdf`."""
         var y = (max_of(x.copy(), T.constant(_TINY)) / scale).ln() / s
         return (
@@ -3042,12 +3165,16 @@ struct lognorm:
         )
 
     @staticmethod
-    def logcdf[T: FloatLike](x: T, s: T, scale: T) -> T:
+    def logcdf[
+        T: FloatLike
+    ](x: T, s: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`ln cdf`. `scipy.stats.lognorm.logcdf`."""
         return _safe_ln(lognorm.cdf(x, s, scale))
 
     @staticmethod
-    def sf[T: FloatLike](x: T, s: T, scale: T) -> T:
+    def sf[
+        T: FloatLike
+    ](x: T, s: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The survival function `P(X > x)`. `scipy.stats.lognorm.sf`."""
         var y = (max_of(x.copy(), T.constant(_TINY)) / scale).ln() / s
         return blend(
@@ -3057,17 +3184,23 @@ struct lognorm:
         )
 
     @staticmethod
-    def logsf[T: FloatLike](x: T, s: T, scale: T) -> T:
+    def logsf[
+        T: FloatLike
+    ](x: T, s: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`ln sf`. `scipy.stats.lognorm.logsf`."""
         return _safe_ln(lognorm.sf(x, s, scale))
 
     @staticmethod
-    def ppf[T: FloatLike](p: T, s: T, scale: T) -> T:
+    def ppf[
+        T: FloatLike
+    ](p: T, s: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The quantile, closed form. `scipy.stats.lognorm.ppf`."""
         return scale * (s * _standard_normal_quantile(p)).exp()
 
     @staticmethod
-    def isf[T: FloatLike](p: T, s: T, scale: T) -> T:
+    def isf[
+        T: FloatLike
+    ](p: T, s: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The inverse survival function, `ppf(1 - p)` without the `1 - p`. `scipy.stats.lognorm.isf`.
         """
         return scale * (-(s * _standard_normal_quantile(p))).exp()
@@ -3196,9 +3329,9 @@ struct lognorm:
         Returns:
             The interval's lower and upper ends.
         """
-        var lo = lognorm.ppf(_p((1.0 - confidence) / 2.0), _p(s), _p(scale))
-        var hi = lognorm.ppf(_p((1.0 + confidence) / 2.0), _p(s), _p(scale))
-        return (_v(lo), _v(hi))
+        var lo = lognorm.ppf((1.0 - confidence) / 2.0, s, scale)
+        var hi = lognorm.ppf((1.0 + confidence) / 2.0, s, scale)
+        return (lo, hi)
 
     @staticmethod
     def entropy(s: Float64, scale: Float64) -> Float64:
@@ -3220,10 +3353,10 @@ def _lognorm_pdf_step[
     dtype, w
 ] where dtype.is_floating_point():
     return lognorm.pdf(
-        Plain[dtype, w](x),
-        Plain[dtype, w](SIMD[dtype, w](s[0])),
-        Plain[dtype, w](SIMD[dtype, w](scale[0])),
-    ).v
+        x,
+        SIMD[dtype, w](s[0]),
+        SIMD[dtype, w](scale[0]),
+    )
 
 
 def _lognorm_cdf_step[
@@ -3232,10 +3365,10 @@ def _lognorm_cdf_step[
     dtype, w
 ] where dtype.is_floating_point():
     return lognorm.cdf(
-        Plain[dtype, w](x),
-        Plain[dtype, w](SIMD[dtype, w](s[0])),
-        Plain[dtype, w](SIMD[dtype, w](scale[0])),
-    ).v
+        x,
+        SIMD[dtype, w](s[0]),
+        SIMD[dtype, w](scale[0]),
+    )
 
 
 def _lognorm_ppf_step[
@@ -3244,10 +3377,10 @@ def _lognorm_ppf_step[
     dtype, w
 ] where dtype.is_floating_point():
     return lognorm.ppf(
-        Plain[dtype, w](x),
-        Plain[dtype, w](SIMD[dtype, w](s[0])),
-        Plain[dtype, w](SIMD[dtype, w](scale[0])),
-    ).v
+        x,
+        SIMD[dtype, w](s[0]),
+        SIMD[dtype, w](scale[0]),
+    )
 
 
 struct weibull_min:
@@ -3255,7 +3388,9 @@ struct weibull_min:
     """
 
     @staticmethod
-    def pdf[T: FloatLike](x: T, c: T, scale: T) -> T:
+    def pdf[
+        T: FloatLike
+    ](x: T, c: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The density. `scipy.stats.weibull_min.pdf`."""
         var z = max_of(x.copy(), T.constant(0.0)) / scale
         var u = _pow(z.copy(), c.copy())
@@ -3263,7 +3398,9 @@ struct weibull_min:
         return inside * ge_indicator(x, T.constant(0.0))
 
     @staticmethod
-    def logpdf[T: FloatLike](x: T, c: T, scale: T) -> T:
+    def logpdf[
+        T: FloatLike
+    ](x: T, c: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The log density, finite (`_LOG_ZERO`) outside the support. `scipy.stats.weibull_min.logpdf`.
         """
         var z = max_of(x.copy(), T.constant(0.0)) / scale
@@ -3277,34 +3414,46 @@ struct weibull_min:
         )
 
     @staticmethod
-    def cdf[T: FloatLike](x: T, c: T, scale: T) -> T:
+    def cdf[
+        T: FloatLike
+    ](x: T, c: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The CDF. `scipy.stats.weibull_min.cdf`."""
         var z = max_of(x, T.constant(0.0)) / scale
         return -_expm1(-_pow(z, c.copy()))
 
     @staticmethod
-    def logcdf[T: FloatLike](x: T, c: T, scale: T) -> T:
+    def logcdf[
+        T: FloatLike
+    ](x: T, c: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`ln cdf`. `scipy.stats.weibull_min.logcdf`."""
         return _safe_ln(weibull_min.cdf(x, c, scale))
 
     @staticmethod
-    def sf[T: FloatLike](x: T, c: T, scale: T) -> T:
+    def sf[
+        T: FloatLike
+    ](x: T, c: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The survival function `P(X > x)`. `scipy.stats.weibull_min.sf`."""
         var z = max_of(x, T.constant(0.0)) / scale
         return (-_pow(z, c.copy())).exp()
 
     @staticmethod
-    def logsf[T: FloatLike](x: T, c: T, scale: T) -> T:
+    def logsf[
+        T: FloatLike
+    ](x: T, c: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`ln sf`. `scipy.stats.weibull_min.logsf`."""
         return _safe_ln(weibull_min.sf(x, c, scale))
 
     @staticmethod
-    def ppf[T: FloatLike](p: T, c: T, scale: T) -> T:
+    def ppf[
+        T: FloatLike
+    ](p: T, c: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The quantile, closed form. `scipy.stats.weibull_min.ppf`."""
         return scale * _pow(-_log1p(-p), T.one() / c)
 
     @staticmethod
-    def isf[T: FloatLike](p: T, c: T, scale: T) -> T:
+    def isf[
+        T: FloatLike
+    ](p: T, c: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The inverse survival function, `ppf(1 - p)` without the `1 - p`. `scipy.stats.weibull_min.isf`.
         """
         return scale * _pow(-_safe_ln(p), T.one() / c)
@@ -3453,9 +3602,9 @@ struct weibull_min:
         Returns:
             The interval's lower and upper ends.
         """
-        var lo = weibull_min.ppf(_p((1.0 - confidence) / 2.0), _p(c), _p(scale))
-        var hi = weibull_min.ppf(_p((1.0 + confidence) / 2.0), _p(c), _p(scale))
-        return (_v(lo), _v(hi))
+        var lo = weibull_min.ppf((1.0 - confidence) / 2.0, c, scale)
+        var hi = weibull_min.ppf((1.0 + confidence) / 2.0, c, scale)
+        return (lo, hi)
 
     @staticmethod
     def entropy(c: Float64, scale: Float64) -> Float64:
@@ -3477,10 +3626,10 @@ def _weibull_min_pdf_step[
     dtype, w
 ] where dtype.is_floating_point():
     return weibull_min.pdf(
-        Plain[dtype, w](x),
-        Plain[dtype, w](SIMD[dtype, w](c[0])),
-        Plain[dtype, w](SIMD[dtype, w](scale[0])),
-    ).v
+        x,
+        SIMD[dtype, w](c[0]),
+        SIMD[dtype, w](scale[0]),
+    )
 
 
 def _weibull_min_cdf_step[
@@ -3489,10 +3638,10 @@ def _weibull_min_cdf_step[
     dtype, w
 ] where dtype.is_floating_point():
     return weibull_min.cdf(
-        Plain[dtype, w](x),
-        Plain[dtype, w](SIMD[dtype, w](c[0])),
-        Plain[dtype, w](SIMD[dtype, w](scale[0])),
-    ).v
+        x,
+        SIMD[dtype, w](c[0]),
+        SIMD[dtype, w](scale[0]),
+    )
 
 
 def _weibull_min_ppf_step[
@@ -3501,56 +3650,72 @@ def _weibull_min_ppf_step[
     dtype, w
 ] where dtype.is_floating_point():
     return weibull_min.ppf(
-        Plain[dtype, w](x),
-        Plain[dtype, w](SIMD[dtype, w](c[0])),
-        Plain[dtype, w](SIMD[dtype, w](scale[0])),
-    ).v
+        x,
+        SIMD[dtype, w](c[0]),
+        SIMD[dtype, w](scale[0]),
+    )
 
 
 struct cauchy:
     """The Cauchy (Lorentz) distribution. `scipy.stats.cauchy`."""
 
     @staticmethod
-    def pdf[T: FloatLike](x: T, loc: T, scale: T) -> T:
+    def pdf[
+        T: FloatLike
+    ](x: T, loc: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The density. `scipy.stats.cauchy.pdf`."""
         var z = (x - loc) / scale
         return T.one() / (T.constant(_PI) * scale * (T.one() + z * z))
 
     @staticmethod
-    def logpdf[T: FloatLike](x: T, loc: T, scale: T) -> T:
+    def logpdf[
+        T: FloatLike
+    ](x: T, loc: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The log density, finite (`_LOG_ZERO`) outside the support. `scipy.stats.cauchy.logpdf`.
         """
         var z = (x - loc) / scale
         return -_safe_ln(T.constant(_PI) * scale) - (T.one() + z * z).ln()
 
     @staticmethod
-    def cdf[T: FloatLike](x: T, loc: T, scale: T) -> T:
+    def cdf[
+        T: FloatLike
+    ](x: T, loc: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The CDF. `scipy.stats.cauchy.cdf`."""
         return T.constant(0.5) + _atan((x - loc) / scale) / T.constant(_PI)
 
     @staticmethod
-    def logcdf[T: FloatLike](x: T, loc: T, scale: T) -> T:
+    def logcdf[
+        T: FloatLike
+    ](x: T, loc: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`ln cdf`. `scipy.stats.cauchy.logcdf`."""
         return _safe_ln(cauchy.cdf(x, loc, scale))
 
     @staticmethod
-    def sf[T: FloatLike](x: T, loc: T, scale: T) -> T:
+    def sf[
+        T: FloatLike
+    ](x: T, loc: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The survival function `P(X > x)`. `scipy.stats.cauchy.sf`."""
         return T.constant(0.5) - _atan((x - loc) / scale) / T.constant(_PI)
 
     @staticmethod
-    def logsf[T: FloatLike](x: T, loc: T, scale: T) -> T:
+    def logsf[
+        T: FloatLike
+    ](x: T, loc: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`ln sf`. `scipy.stats.cauchy.logsf`."""
         return _safe_ln(cauchy.sf(x, loc, scale))
 
     @staticmethod
-    def ppf[T: FloatLike](p: T, loc: T, scale: T) -> T:
+    def ppf[
+        T: FloatLike
+    ](p: T, loc: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The quantile, closed form. `scipy.stats.cauchy.ppf`."""
         var angle = T.constant(_PI) * (p - T.constant(0.5))
         return loc + scale * angle.sin() / angle.cos()
 
     @staticmethod
-    def isf[T: FloatLike](p: T, loc: T, scale: T) -> T:
+    def isf[
+        T: FloatLike
+    ](p: T, loc: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The inverse survival function, `ppf(1 - p)` without the `1 - p`. `scipy.stats.cauchy.isf`.
         """
         var angle = T.constant(_PI) * (p - T.constant(0.5))
@@ -3690,9 +3855,9 @@ struct cauchy:
         Returns:
             The interval's lower and upper ends.
         """
-        var lo = cauchy.ppf(_p((1.0 - confidence) / 2.0), _p(loc), _p(scale))
-        var hi = cauchy.ppf(_p((1.0 + confidence) / 2.0), _p(loc), _p(scale))
-        return (_v(lo), _v(hi))
+        var lo = cauchy.ppf((1.0 - confidence) / 2.0, loc, scale)
+        var hi = cauchy.ppf((1.0 + confidence) / 2.0, loc, scale)
+        return (lo, hi)
 
     @staticmethod
     def entropy(loc: Float64, scale: Float64) -> Float64:
@@ -3714,10 +3879,10 @@ def _cauchy_pdf_step[
     dtype, w
 ] where dtype.is_floating_point():
     return cauchy.pdf(
-        Plain[dtype, w](x),
-        Plain[dtype, w](SIMD[dtype, w](loc[0])),
-        Plain[dtype, w](SIMD[dtype, w](scale[0])),
-    ).v
+        x,
+        SIMD[dtype, w](loc[0]),
+        SIMD[dtype, w](scale[0]),
+    )
 
 
 def _cauchy_cdf_step[
@@ -3726,10 +3891,10 @@ def _cauchy_cdf_step[
     dtype, w
 ] where dtype.is_floating_point():
     return cauchy.cdf(
-        Plain[dtype, w](x),
-        Plain[dtype, w](SIMD[dtype, w](loc[0])),
-        Plain[dtype, w](SIMD[dtype, w](scale[0])),
-    ).v
+        x,
+        SIMD[dtype, w](loc[0]),
+        SIMD[dtype, w](scale[0]),
+    )
 
 
 def _cauchy_ppf_step[
@@ -3738,30 +3903,36 @@ def _cauchy_ppf_step[
     dtype, w
 ] where dtype.is_floating_point():
     return cauchy.ppf(
-        Plain[dtype, w](x),
-        Plain[dtype, w](SIMD[dtype, w](loc[0])),
-        Plain[dtype, w](SIMD[dtype, w](scale[0])),
-    ).v
+        x,
+        SIMD[dtype, w](loc[0]),
+        SIMD[dtype, w](scale[0]),
+    )
 
 
 struct laplace:
     """The Laplace (double exponential) distribution. `scipy.stats.laplace`."""
 
     @staticmethod
-    def pdf[T: FloatLike](x: T, loc: T, scale: T) -> T:
+    def pdf[
+        T: FloatLike
+    ](x: T, loc: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The density. `scipy.stats.laplace.pdf`."""
         var z = (x - loc) / scale
         return (-(z.abs())).exp() / (T.constant(2.0) * scale)
 
     @staticmethod
-    def logpdf[T: FloatLike](x: T, loc: T, scale: T) -> T:
+    def logpdf[
+        T: FloatLike
+    ](x: T, loc: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The log density, finite (`_LOG_ZERO`) outside the support. `scipy.stats.laplace.logpdf`.
         """
         var z = (x - loc) / scale
         return -_safe_ln(T.constant(2.0) * scale) - z.abs()
 
     @staticmethod
-    def cdf[T: FloatLike](x: T, loc: T, scale: T) -> T:
+    def cdf[
+        T: FloatLike
+    ](x: T, loc: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The CDF. `scipy.stats.laplace.cdf`."""
         var z = (x - loc) / scale
         var half = T.constant(0.5) * (-(z.abs())).exp()
@@ -3770,12 +3941,16 @@ struct laplace:
         )
 
     @staticmethod
-    def logcdf[T: FloatLike](x: T, loc: T, scale: T) -> T:
+    def logcdf[
+        T: FloatLike
+    ](x: T, loc: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`ln cdf`. `scipy.stats.laplace.logcdf`."""
         return _safe_ln(laplace.cdf(x, loc, scale))
 
     @staticmethod
-    def sf[T: FloatLike](x: T, loc: T, scale: T) -> T:
+    def sf[
+        T: FloatLike
+    ](x: T, loc: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The survival function `P(X > x)`. `scipy.stats.laplace.sf`."""
         var z = (x - loc) / scale
         var half = T.constant(0.5) * (-(z.abs())).exp()
@@ -3784,19 +3959,25 @@ struct laplace:
         )
 
     @staticmethod
-    def logsf[T: FloatLike](x: T, loc: T, scale: T) -> T:
+    def logsf[
+        T: FloatLike
+    ](x: T, loc: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`ln sf`. `scipy.stats.laplace.logsf`."""
         return _safe_ln(laplace.sf(x, loc, scale))
 
     @staticmethod
-    def ppf[T: FloatLike](p: T, loc: T, scale: T) -> T:
+    def ppf[
+        T: FloatLike
+    ](p: T, loc: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The quantile, closed form. `scipy.stats.laplace.ppf`."""
         var low = loc + scale * _safe_ln(T.constant(2.0) * p)
         var high = loc - scale * _safe_ln(T.constant(2.0) * (T.one() - p))
         return blend(ge_indicator(p, T.constant(0.5)), high, low)
 
     @staticmethod
-    def isf[T: FloatLike](p: T, loc: T, scale: T) -> T:
+    def isf[
+        T: FloatLike
+    ](p: T, loc: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The inverse survival function, `ppf(1 - p)` without the `1 - p`. `scipy.stats.laplace.isf`.
         """
         return laplace.ppf(T.one() - p, loc, scale)
@@ -3935,9 +4116,9 @@ struct laplace:
         Returns:
             The interval's lower and upper ends.
         """
-        var lo = laplace.ppf(_p((1.0 - confidence) / 2.0), _p(loc), _p(scale))
-        var hi = laplace.ppf(_p((1.0 + confidence) / 2.0), _p(loc), _p(scale))
-        return (_v(lo), _v(hi))
+        var lo = laplace.ppf((1.0 - confidence) / 2.0, loc, scale)
+        var hi = laplace.ppf((1.0 + confidence) / 2.0, loc, scale)
+        return (lo, hi)
 
     @staticmethod
     def entropy(loc: Float64, scale: Float64) -> Float64:
@@ -3959,10 +4140,10 @@ def _laplace_pdf_step[
     dtype, w
 ] where dtype.is_floating_point():
     return laplace.pdf(
-        Plain[dtype, w](x),
-        Plain[dtype, w](SIMD[dtype, w](loc[0])),
-        Plain[dtype, w](SIMD[dtype, w](scale[0])),
-    ).v
+        x,
+        SIMD[dtype, w](loc[0]),
+        SIMD[dtype, w](scale[0]),
+    )
 
 
 def _laplace_cdf_step[
@@ -3971,10 +4152,10 @@ def _laplace_cdf_step[
     dtype, w
 ] where dtype.is_floating_point():
     return laplace.cdf(
-        Plain[dtype, w](x),
-        Plain[dtype, w](SIMD[dtype, w](loc[0])),
-        Plain[dtype, w](SIMD[dtype, w](scale[0])),
-    ).v
+        x,
+        SIMD[dtype, w](loc[0]),
+        SIMD[dtype, w](scale[0]),
+    )
 
 
 def _laplace_ppf_step[
@@ -3983,10 +4164,10 @@ def _laplace_ppf_step[
     dtype, w
 ] where dtype.is_floating_point():
     return laplace.ppf(
-        Plain[dtype, w](x),
-        Plain[dtype, w](SIMD[dtype, w](loc[0])),
-        Plain[dtype, w](SIMD[dtype, w](scale[0])),
-    ).v
+        x,
+        SIMD[dtype, w](loc[0]),
+        SIMD[dtype, w](scale[0]),
+    )
 
 
 struct rayleigh:
@@ -3994,7 +4175,9 @@ struct rayleigh:
     """
 
     @staticmethod
-    def pdf[T: FloatLike](x: T, scale: T) -> T:
+    def pdf[
+        T: FloatLike
+    ](x: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The density. `scipy.stats.rayleigh.pdf`."""
         var z = max_of(x.copy(), T.constant(0.0)) / scale
         return (
@@ -4005,7 +4188,9 @@ struct rayleigh:
         )
 
     @staticmethod
-    def logpdf[T: FloatLike](x: T, scale: T) -> T:
+    def logpdf[
+        T: FloatLike
+    ](x: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The log density, finite (`_LOG_ZERO`) outside the support. `scipy.stats.rayleigh.logpdf`.
         """
         var z = max_of(x.copy(), T.constant(0.0)) / scale
@@ -4017,34 +4202,46 @@ struct rayleigh:
         )
 
     @staticmethod
-    def cdf[T: FloatLike](x: T, scale: T) -> T:
+    def cdf[
+        T: FloatLike
+    ](x: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The CDF. `scipy.stats.rayleigh.cdf`."""
         var z = max_of(x, T.constant(0.0)) / scale
         return -_expm1(-(z * z) / T.constant(2.0))
 
     @staticmethod
-    def logcdf[T: FloatLike](x: T, scale: T) -> T:
+    def logcdf[
+        T: FloatLike
+    ](x: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`ln cdf`. `scipy.stats.rayleigh.logcdf`."""
         return _safe_ln(rayleigh.cdf(x, scale))
 
     @staticmethod
-    def sf[T: FloatLike](x: T, scale: T) -> T:
+    def sf[
+        T: FloatLike
+    ](x: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The survival function `P(X > x)`. `scipy.stats.rayleigh.sf`."""
         var z = max_of(x, T.constant(0.0)) / scale
         return (-(z * z) / T.constant(2.0)).exp()
 
     @staticmethod
-    def logsf[T: FloatLike](x: T, scale: T) -> T:
+    def logsf[
+        T: FloatLike
+    ](x: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`ln sf`. `scipy.stats.rayleigh.logsf`."""
         return _safe_ln(rayleigh.sf(x, scale))
 
     @staticmethod
-    def ppf[T: FloatLike](p: T, scale: T) -> T:
+    def ppf[
+        T: FloatLike
+    ](p: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The quantile, closed form. `scipy.stats.rayleigh.ppf`."""
         return scale * (T.constant(-2.0) * _log1p(-p)).sqrt()
 
     @staticmethod
-    def isf[T: FloatLike](p: T, scale: T) -> T:
+    def isf[
+        T: FloatLike
+    ](p: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The inverse survival function, `ppf(1 - p)` without the `1 - p`. `scipy.stats.rayleigh.isf`.
         """
         return scale * (T.constant(-2.0) * _safe_ln(p)).sqrt()
@@ -4177,9 +4374,9 @@ struct rayleigh:
         Returns:
             The interval's lower and upper ends.
         """
-        var lo = rayleigh.ppf(_p((1.0 - confidence) / 2.0), _p(scale))
-        var hi = rayleigh.ppf(_p((1.0 + confidence) / 2.0), _p(scale))
-        return (_v(lo), _v(hi))
+        var lo = rayleigh.ppf((1.0 - confidence) / 2.0, scale)
+        var hi = rayleigh.ppf((1.0 + confidence) / 2.0, scale)
+        return (lo, hi)
 
     @staticmethod
     def entropy(scale: Float64) -> Float64:
@@ -4199,9 +4396,7 @@ def _rayleigh_pdf_step[
 ](x: SIMD[dtype, w], scale: SIMD[dtype, 1]) -> SIMD[
     dtype, w
 ] where dtype.is_floating_point():
-    return rayleigh.pdf(
-        Plain[dtype, w](x), Plain[dtype, w](SIMD[dtype, w](scale[0]))
-    ).v
+    return rayleigh.pdf(x, SIMD[dtype, w](scale[0]))
 
 
 def _rayleigh_cdf_step[
@@ -4209,9 +4404,7 @@ def _rayleigh_cdf_step[
 ](x: SIMD[dtype, w], scale: SIMD[dtype, 1]) -> SIMD[
     dtype, w
 ] where dtype.is_floating_point():
-    return rayleigh.cdf(
-        Plain[dtype, w](x), Plain[dtype, w](SIMD[dtype, w](scale[0]))
-    ).v
+    return rayleigh.cdf(x, SIMD[dtype, w](scale[0]))
 
 
 def _rayleigh_ppf_step[
@@ -4219,23 +4412,25 @@ def _rayleigh_ppf_step[
 ](x: SIMD[dtype, w], scale: SIMD[dtype, 1]) -> SIMD[
     dtype, w
 ] where dtype.is_floating_point():
-    return rayleigh.ppf(
-        Plain[dtype, w](x), Plain[dtype, w](SIMD[dtype, w](scale[0]))
-    ).v
+    return rayleigh.ppf(x, SIMD[dtype, w](scale[0]))
 
 
 struct logistic:
     """The logistic distribution. `scipy.stats.logistic`."""
 
     @staticmethod
-    def pdf[T: FloatLike](x: T, loc: T, scale: T) -> T:
+    def pdf[
+        T: FloatLike
+    ](x: T, loc: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The density. `scipy.stats.logistic.pdf`."""
         var z = (x - loc) / scale
         var e = (-(z.abs())).exp()
         return e.copy() / (scale * (T.one() + e.copy()) * (T.one() + e))
 
     @staticmethod
-    def logpdf[T: FloatLike](x: T, loc: T, scale: T) -> T:
+    def logpdf[
+        T: FloatLike
+    ](x: T, loc: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The log density, finite (`_LOG_ZERO`) outside the support. `scipy.stats.logistic.logpdf`.
         """
         var z = (x - loc) / scale
@@ -4246,7 +4441,9 @@ struct logistic:
         )
 
     @staticmethod
-    def cdf[T: FloatLike](x: T, loc: T, scale: T) -> T:
+    def cdf[
+        T: FloatLike
+    ](x: T, loc: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The CDF. `scipy.stats.logistic.cdf`."""
         var z = (x - loc) / scale
         var e = (-(z.abs())).exp()
@@ -4257,27 +4454,37 @@ struct logistic:
         )
 
     @staticmethod
-    def logcdf[T: FloatLike](x: T, loc: T, scale: T) -> T:
+    def logcdf[
+        T: FloatLike
+    ](x: T, loc: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`ln cdf`. `scipy.stats.logistic.logcdf`."""
         return _safe_ln(logistic.cdf(x, loc, scale))
 
     @staticmethod
-    def sf[T: FloatLike](x: T, loc: T, scale: T) -> T:
+    def sf[
+        T: FloatLike
+    ](x: T, loc: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The survival function `P(X > x)`. `scipy.stats.logistic.sf`."""
         return logistic.cdf(-(x - loc) + loc, loc, scale)
 
     @staticmethod
-    def logsf[T: FloatLike](x: T, loc: T, scale: T) -> T:
+    def logsf[
+        T: FloatLike
+    ](x: T, loc: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`ln sf`. `scipy.stats.logistic.logsf`."""
         return _safe_ln(logistic.sf(x, loc, scale))
 
     @staticmethod
-    def ppf[T: FloatLike](p: T, loc: T, scale: T) -> T:
+    def ppf[
+        T: FloatLike
+    ](p: T, loc: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The quantile, closed form. `scipy.stats.logistic.ppf`."""
         return loc + scale * (_safe_ln(p) - _log1p(-p))
 
     @staticmethod
-    def isf[T: FloatLike](p: T, loc: T, scale: T) -> T:
+    def isf[
+        T: FloatLike
+    ](p: T, loc: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The inverse survival function, `ppf(1 - p)` without the `1 - p`. `scipy.stats.logistic.isf`.
         """
         return loc + scale * (_log1p(-p) - _safe_ln(p))
@@ -4416,9 +4623,9 @@ struct logistic:
         Returns:
             The interval's lower and upper ends.
         """
-        var lo = logistic.ppf(_p((1.0 - confidence) / 2.0), _p(loc), _p(scale))
-        var hi = logistic.ppf(_p((1.0 + confidence) / 2.0), _p(loc), _p(scale))
-        return (_v(lo), _v(hi))
+        var lo = logistic.ppf((1.0 - confidence) / 2.0, loc, scale)
+        var hi = logistic.ppf((1.0 + confidence) / 2.0, loc, scale)
+        return (lo, hi)
 
     @staticmethod
     def entropy(loc: Float64, scale: Float64) -> Float64:
@@ -4440,10 +4647,10 @@ def _logistic_pdf_step[
     dtype, w
 ] where dtype.is_floating_point():
     return logistic.pdf(
-        Plain[dtype, w](x),
-        Plain[dtype, w](SIMD[dtype, w](loc[0])),
-        Plain[dtype, w](SIMD[dtype, w](scale[0])),
-    ).v
+        x,
+        SIMD[dtype, w](loc[0]),
+        SIMD[dtype, w](scale[0]),
+    )
 
 
 def _logistic_cdf_step[
@@ -4452,10 +4659,10 @@ def _logistic_cdf_step[
     dtype, w
 ] where dtype.is_floating_point():
     return logistic.cdf(
-        Plain[dtype, w](x),
-        Plain[dtype, w](SIMD[dtype, w](loc[0])),
-        Plain[dtype, w](SIMD[dtype, w](scale[0])),
-    ).v
+        x,
+        SIMD[dtype, w](loc[0]),
+        SIMD[dtype, w](scale[0]),
+    )
 
 
 def _logistic_ppf_step[
@@ -4464,10 +4671,10 @@ def _logistic_ppf_step[
     dtype, w
 ] where dtype.is_floating_point():
     return logistic.ppf(
-        Plain[dtype, w](x),
-        Plain[dtype, w](SIMD[dtype, w](loc[0])),
-        Plain[dtype, w](SIMD[dtype, w](scale[0])),
-    ).v
+        x,
+        SIMD[dtype, w](loc[0]),
+        SIMD[dtype, w](scale[0]),
+    )
 
 
 struct pareto:
@@ -4475,7 +4682,9 @@ struct pareto:
     """
 
     @staticmethod
-    def pdf[T: FloatLike](x: T, b: T, scale: T) -> T:
+    def pdf[
+        T: FloatLike
+    ](x: T, b: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The density. `scipy.stats.pareto.pdf`."""
         var y = max_of(x.copy() / scale, T.one())
         return (
@@ -4486,7 +4695,9 @@ struct pareto:
         )
 
     @staticmethod
-    def logpdf[T: FloatLike](x: T, b: T, scale: T) -> T:
+    def logpdf[
+        T: FloatLike
+    ](x: T, b: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The log density, finite (`_LOG_ZERO`) outside the support. `scipy.stats.pareto.logpdf`.
         """
         var y = max_of(x.copy() / scale, T.one())
@@ -4496,34 +4707,46 @@ struct pareto:
         )
 
     @staticmethod
-    def cdf[T: FloatLike](x: T, b: T, scale: T) -> T:
+    def cdf[
+        T: FloatLike
+    ](x: T, b: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The CDF. `scipy.stats.pareto.cdf`."""
         var y = max_of(x / scale, T.one())
         return T.one() - _pow(y, -b)
 
     @staticmethod
-    def logcdf[T: FloatLike](x: T, b: T, scale: T) -> T:
+    def logcdf[
+        T: FloatLike
+    ](x: T, b: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`ln cdf`. `scipy.stats.pareto.logcdf`."""
         return _safe_ln(pareto.cdf(x, b, scale))
 
     @staticmethod
-    def sf[T: FloatLike](x: T, b: T, scale: T) -> T:
+    def sf[
+        T: FloatLike
+    ](x: T, b: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The survival function `P(X > x)`. `scipy.stats.pareto.sf`."""
         var y = max_of(x / scale, T.one())
         return _pow(y, -b)
 
     @staticmethod
-    def logsf[T: FloatLike](x: T, b: T, scale: T) -> T:
+    def logsf[
+        T: FloatLike
+    ](x: T, b: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`ln sf`. `scipy.stats.pareto.logsf`."""
         return _safe_ln(pareto.sf(x, b, scale))
 
     @staticmethod
-    def ppf[T: FloatLike](p: T, b: T, scale: T) -> T:
+    def ppf[
+        T: FloatLike
+    ](p: T, b: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The quantile, closed form. `scipy.stats.pareto.ppf`."""
         return scale * _pow(T.one() - p, -(T.one() / b))
 
     @staticmethod
-    def isf[T: FloatLike](p: T, b: T, scale: T) -> T:
+    def isf[
+        T: FloatLike
+    ](p: T, b: T, scale: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The inverse survival function, `ppf(1 - p)` without the `1 - p`. `scipy.stats.pareto.isf`.
         """
         return scale * _pow(p, -(T.one() / b))
@@ -4665,9 +4888,9 @@ struct pareto:
         Returns:
             The interval's lower and upper ends.
         """
-        var lo = pareto.ppf(_p((1.0 - confidence) / 2.0), _p(b), _p(scale))
-        var hi = pareto.ppf(_p((1.0 + confidence) / 2.0), _p(b), _p(scale))
-        return (_v(lo), _v(hi))
+        var lo = pareto.ppf((1.0 - confidence) / 2.0, b, scale)
+        var hi = pareto.ppf((1.0 + confidence) / 2.0, b, scale)
+        return (lo, hi)
 
     @staticmethod
     def entropy(b: Float64, scale: Float64) -> Float64:
@@ -4689,10 +4912,10 @@ def _pareto_pdf_step[
     dtype, w
 ] where dtype.is_floating_point():
     return pareto.pdf(
-        Plain[dtype, w](x),
-        Plain[dtype, w](SIMD[dtype, w](b[0])),
-        Plain[dtype, w](SIMD[dtype, w](scale[0])),
-    ).v
+        x,
+        SIMD[dtype, w](b[0]),
+        SIMD[dtype, w](scale[0]),
+    )
 
 
 def _pareto_cdf_step[
@@ -4701,10 +4924,10 @@ def _pareto_cdf_step[
     dtype, w
 ] where dtype.is_floating_point():
     return pareto.cdf(
-        Plain[dtype, w](x),
-        Plain[dtype, w](SIMD[dtype, w](b[0])),
-        Plain[dtype, w](SIMD[dtype, w](scale[0])),
-    ).v
+        x,
+        SIMD[dtype, w](b[0]),
+        SIMD[dtype, w](scale[0]),
+    )
 
 
 def _pareto_ppf_step[
@@ -4713,10 +4936,10 @@ def _pareto_ppf_step[
     dtype, w
 ] where dtype.is_floating_point():
     return pareto.ppf(
-        Plain[dtype, w](x),
-        Plain[dtype, w](SIMD[dtype, w](b[0])),
-        Plain[dtype, w](SIMD[dtype, w](scale[0])),
-    ).v
+        x,
+        SIMD[dtype, w](b[0]),
+        SIMD[dtype, w](scale[0]),
+    )
 
 
 struct bernoulli:
@@ -4724,12 +4947,14 @@ struct bernoulli:
     `scipy.stats.bernoulli`."""
 
     @staticmethod
-    def pmf[T: FloatLike](k: T, p: T) -> T:
+    def pmf[T: FloatLike](k: T, p: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`p` at `k = 1`, `1 - p` at `k = 0`, and `0` elsewhere."""
         return bernoulli.logpmf(k, p).exp()
 
     @staticmethod
-    def logpmf[T: FloatLike](k: T, p: T) -> T:
+    def logpmf[
+        T: FloatLike
+    ](k: T, p: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`k ln p + (1 - k) ln(1 - p)` on `{0, 1}`; `_LOG_ZERO` elsewhere."""
         # `0 - k`, not `-k`: at `k = 0` the negation is `-0.0`, which the
         # sign-reading indicator counts as below zero.
@@ -4745,14 +4970,14 @@ struct bernoulli:
         return blend(at_zero + at_one, inside, T.constant(_LOG_ZERO))
 
     @staticmethod
-    def cdf[T: FloatLike](k: T, p: T) -> T:
+    def cdf[T: FloatLike](k: T, p: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`0` below 0, `1 - p` on `[0, 1)`, `1` from 1."""
         return ge_indicator(k.copy(), T.constant(0.0)) * (
             T.one() - p * (T.one() - ge_indicator(k, T.one()))
         )
 
     @staticmethod
-    def sf[T: FloatLike](k: T, p: T) -> T:
+    def sf[T: FloatLike](k: T, p: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`1` below 0, `p` on `[0, 1)`, `0` from 1."""
         return blend(
             ge_indicator(k.copy(), T.constant(0.0)),
@@ -4761,21 +4986,25 @@ struct bernoulli:
         )
 
     @staticmethod
-    def logcdf[T: FloatLike](k: T, p: T) -> T:
+    def logcdf[
+        T: FloatLike
+    ](k: T, p: T) -> T where _SIMD_FLOATLIKE_READY or True:
         return _safe_ln(bernoulli.cdf(k, p))
 
     @staticmethod
-    def logsf[T: FloatLike](k: T, p: T) -> T:
+    def logsf[
+        T: FloatLike
+    ](k: T, p: T) -> T where _SIMD_FLOATLIKE_READY or True:
         return _safe_ln(bernoulli.sf(k, p))
 
     @staticmethod
-    def ppf[T: FloatLike](q: T, p: T) -> T:
+    def ppf[T: FloatLike](q: T, p: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The smallest `k` with `cdf(k) >= q`: `0` while `q <= 1 - p`, else
         `1`."""
         return T.one() - ge_indicator(T.one() - p, q)
 
     @staticmethod
-    def isf[T: FloatLike](q: T, p: T) -> T:
+    def isf[T: FloatLike](q: T, p: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`ppf(1 - q)`."""
         return bernoulli.ppf(T.one() - q, p)
 
@@ -4896,9 +5125,9 @@ struct bernoulli:
         Returns:
             The interval's lower and upper ends.
         """
-        var lo = bernoulli.ppf(_p((1.0 - confidence) / 2.0), _p(p))
-        var hi = bernoulli.ppf(_p((1.0 + confidence) / 2.0), _p(p))
-        return (_v(lo), _v(hi))
+        var lo = bernoulli.ppf((1.0 - confidence) / 2.0, p)
+        var hi = bernoulli.ppf((1.0 + confidence) / 2.0, p)
+        return (lo, hi)
 
     @staticmethod
     def entropy(p: Float64) -> Float64:
@@ -4918,9 +5147,7 @@ def _bernoulli_pmf_step[
 ](x: SIMD[dtype, w], p: SIMD[dtype, 1]) -> SIMD[
     dtype, w
 ] where dtype.is_floating_point():
-    return bernoulli.pmf(
-        Plain[dtype, w](x), Plain[dtype, w](SIMD[dtype, w](p[0]))
-    ).v
+    return bernoulli.pmf(x, SIMD[dtype, w](p[0]))
 
 
 def _bernoulli_cdf_step[
@@ -4928,9 +5155,7 @@ def _bernoulli_cdf_step[
 ](x: SIMD[dtype, w], p: SIMD[dtype, 1]) -> SIMD[
     dtype, w
 ] where dtype.is_floating_point():
-    return bernoulli.cdf(
-        Plain[dtype, w](x), Plain[dtype, w](SIMD[dtype, w](p[0]))
-    ).v
+    return bernoulli.cdf(x, SIMD[dtype, w](p[0]))
 
 
 def _bernoulli_ppf_step[
@@ -4938,9 +5163,7 @@ def _bernoulli_ppf_step[
 ](x: SIMD[dtype, w], p: SIMD[dtype, 1]) -> SIMD[
     dtype, w
 ] where dtype.is_floating_point():
-    return bernoulli.ppf(
-        Plain[dtype, w](x), Plain[dtype, w](SIMD[dtype, w](p[0]))
-    ).v
+    return bernoulli.ppf(x, SIMD[dtype, w](p[0]))
 
 
 struct geom:
@@ -4948,39 +5171,45 @@ struct geom:
     success, on `k = 1, 2, ...`. `scipy.stats.geom`."""
 
     @staticmethod
-    def pmf[T: FloatLike](k: T, p: T) -> T:
+    def pmf[T: FloatLike](k: T, p: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`(1 - p)^(k-1) p` for `k >= 1`."""
         return geom.logpmf(k, p).exp()
 
     @staticmethod
-    def logpmf[T: FloatLike](k: T, p: T) -> T:
+    def logpmf[
+        T: FloatLike
+    ](k: T, p: T) -> T where _SIMD_FLOATLIKE_READY or True:
         var kc = max_of(k.copy(), T.one())
         var inside = (kc - T.one()) * _log1p(-p.copy()) + _safe_ln(p)
         return blend(ge_indicator(k, T.one()), inside, T.constant(_LOG_ZERO))
 
     @staticmethod
-    def cdf[T: FloatLike](k: T, p: T) -> T:
+    def cdf[T: FloatLike](k: T, p: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`1 - (1 - p)^floor(k)` for `k >= 1`, read through `expm1` so a
         small `p` keeps its digits."""
         var kc = max_of(k.copy(), T.one()).floor()
         return -_expm1(kc * _log1p(-p)) * ge_indicator(k, T.one())
 
     @staticmethod
-    def sf[T: FloatLike](k: T, p: T) -> T:
+    def sf[T: FloatLike](k: T, p: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`(1 - p)^floor(k)` for `k >= 1`, and `1` below."""
         var kc = max_of(k.copy(), T.one()).floor()
         return blend(ge_indicator(k, T.one()), (kc * _log1p(-p)).exp(), T.one())
 
     @staticmethod
-    def logcdf[T: FloatLike](k: T, p: T) -> T:
+    def logcdf[
+        T: FloatLike
+    ](k: T, p: T) -> T where _SIMD_FLOATLIKE_READY or True:
         return _safe_ln(geom.cdf(k, p))
 
     @staticmethod
-    def logsf[T: FloatLike](k: T, p: T) -> T:
+    def logsf[
+        T: FloatLike
+    ](k: T, p: T) -> T where _SIMD_FLOATLIKE_READY or True:
         return _safe_ln(geom.sf(k, p))
 
     @staticmethod
-    def ppf[T: FloatLike](q: T, p: T) -> T:
+    def ppf[T: FloatLike](q: T, p: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """SciPy's: `ceil(log1p(-q) / log1p(-p))`, stepped back by one where
         the CDF one below already reaches `q`."""
         var vals = (_log1p(-q.copy()) / _log1p(-p.copy())).ceil()
@@ -4991,7 +5220,7 @@ struct geom:
         return max_of(vals - step_back, T.one())
 
     @staticmethod
-    def isf[T: FloatLike](q: T, p: T) -> T:
+    def isf[T: FloatLike](q: T, p: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`ppf(1 - q)`."""
         return geom.ppf(T.one() - q, p)
 
@@ -5122,9 +5351,9 @@ struct geom:
         Returns:
             The interval's lower and upper ends.
         """
-        var lo = geom.ppf(_p((1.0 - confidence) / 2.0), _p(p))
-        var hi = geom.ppf(_p((1.0 + confidence) / 2.0), _p(p))
-        return (_v(lo), _v(hi))
+        var lo = geom.ppf((1.0 - confidence) / 2.0, p)
+        var hi = geom.ppf((1.0 + confidence) / 2.0, p)
+        return (lo, hi)
 
     @staticmethod
     def entropy(p: Float64) -> Float64:
@@ -5144,7 +5373,7 @@ def _geom_pmf_step[
 ](x: SIMD[dtype, w], p: SIMD[dtype, 1]) -> SIMD[
     dtype, w
 ] where dtype.is_floating_point():
-    return geom.pmf(Plain[dtype, w](x), Plain[dtype, w](SIMD[dtype, w](p[0]))).v
+    return geom.pmf(x, SIMD[dtype, w](p[0]))
 
 
 def _geom_cdf_step[
@@ -5152,7 +5381,7 @@ def _geom_cdf_step[
 ](x: SIMD[dtype, w], p: SIMD[dtype, 1]) -> SIMD[
     dtype, w
 ] where dtype.is_floating_point():
-    return geom.cdf(Plain[dtype, w](x), Plain[dtype, w](SIMD[dtype, w](p[0]))).v
+    return geom.cdf(x, SIMD[dtype, w](p[0]))
 
 
 def _geom_ppf_step[
@@ -5160,7 +5389,7 @@ def _geom_ppf_step[
 ](x: SIMD[dtype, w], p: SIMD[dtype, 1]) -> SIMD[
     dtype, w
 ] where dtype.is_floating_point():
-    return geom.ppf(Plain[dtype, w](x), Plain[dtype, w](SIMD[dtype, w](p[0]))).v
+    return geom.ppf(x, SIMD[dtype, w](p[0]))
 
 
 struct nbinom:
@@ -5169,12 +5398,16 @@ struct nbinom:
     `scipy.stats.nbinom`."""
 
     @staticmethod
-    def pmf[T: FloatLike](k: T, n: T, p: T) -> T:
+    def pmf[
+        T: FloatLike
+    ](k: T, n: T, p: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`C(k + n - 1, k) p^n (1 - p)^k`, through `lgamma`."""
         return nbinom.logpmf(k, n, p).exp()
 
     @staticmethod
-    def logpmf[T: FloatLike](k: T, n: T, p: T) -> T:
+    def logpmf[
+        T: FloatLike
+    ](k: T, n: T, p: T) -> T where _SIMD_FLOATLIKE_READY or True:
         var kc = max_of(k.copy(), T.constant(0.0))
         var inside = (
             lgamma(kc.copy() + n.copy())
@@ -5188,7 +5421,9 @@ struct nbinom:
         )
 
     @staticmethod
-    def cdf[T: FloatLike](k: T, n: T, p: T) -> T:
+    def cdf[
+        T: FloatLike
+    ](k: T, n: T, p: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`I_p(n, floor(k) + 1)`, the regularized incomplete beta, which is
         the partial sum exactly."""
         var kc = max_of(k.copy(), T.constant(0.0)).floor()
@@ -5197,7 +5432,9 @@ struct nbinom:
         )
 
     @staticmethod
-    def sf[T: FloatLike](k: T, n: T, p: T) -> T:
+    def sf[
+        T: FloatLike
+    ](k: T, n: T, p: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`1 - I_p(n, floor(k) + 1)`, read off `betaincc`."""
         var kc = max_of(k.copy(), T.constant(0.0)).floor()
         return blend(
@@ -5207,15 +5444,21 @@ struct nbinom:
         )
 
     @staticmethod
-    def logcdf[T: FloatLike](k: T, n: T, p: T) -> T:
+    def logcdf[
+        T: FloatLike
+    ](k: T, n: T, p: T) -> T where _SIMD_FLOATLIKE_READY or True:
         return _safe_ln(nbinom.cdf(k, n, p))
 
     @staticmethod
-    def logsf[T: FloatLike](k: T, n: T, p: T) -> T:
+    def logsf[
+        T: FloatLike
+    ](k: T, n: T, p: T) -> T where _SIMD_FLOATLIKE_READY or True:
         return _safe_ln(nbinom.sf(k, n, p))
 
     @staticmethod
-    def ppf[T: FloatLike, max_k: Int = 64](q: T, n: T, p: T) -> T:
+    def ppf[
+        T: FloatLike, max_k: Int = 64
+    ](q: T, n: T, p: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The smallest integer `k` with `cdf(k) >= q`, by the fixed-count
         branchless scan `poisson.ppf` uses, capped at `max_k`."""
         var k = T.constant(0.0)
@@ -5227,7 +5470,9 @@ struct nbinom:
         return k^
 
     @staticmethod
-    def isf[T: FloatLike, max_k: Int = 64](q: T, n: T, p: T) -> T:
+    def isf[
+        T: FloatLike, max_k: Int = 64
+    ](q: T, n: T, p: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`ppf(1 - q)`."""
         return nbinom.ppf[T, max_k](T.one() - q, n, p)
 
@@ -5356,9 +5601,9 @@ struct nbinom:
         Returns:
             The interval's lower and upper ends.
         """
-        var lo = nbinom.ppf(_p((1.0 - confidence) / 2.0), _p(n), _p(p))
-        var hi = nbinom.ppf(_p((1.0 + confidence) / 2.0), _p(n), _p(p))
-        return (_v(lo), _v(hi))
+        var lo = nbinom.ppf((1.0 - confidence) / 2.0, n, p)
+        var hi = nbinom.ppf((1.0 + confidence) / 2.0, n, p)
+        return (lo, hi)
 
     @staticmethod
     def entropy(n: Float64, p: Float64) -> Float64:
@@ -5380,10 +5625,10 @@ def _nbinom_pmf_step[
     dtype, w
 ] where dtype.is_floating_point():
     return nbinom.pmf(
-        Plain[dtype, w](x),
-        Plain[dtype, w](SIMD[dtype, w](n[0])),
-        Plain[dtype, w](SIMD[dtype, w](p[0])),
-    ).v
+        x,
+        SIMD[dtype, w](n[0]),
+        SIMD[dtype, w](p[0]),
+    )
 
 
 def _nbinom_cdf_step[
@@ -5392,10 +5637,10 @@ def _nbinom_cdf_step[
     dtype, w
 ] where dtype.is_floating_point():
     return nbinom.cdf(
-        Plain[dtype, w](x),
-        Plain[dtype, w](SIMD[dtype, w](n[0])),
-        Plain[dtype, w](SIMD[dtype, w](p[0])),
-    ).v
+        x,
+        SIMD[dtype, w](n[0]),
+        SIMD[dtype, w](p[0]),
+    )
 
 
 def _nbinom_ppf_step[
@@ -5404,10 +5649,10 @@ def _nbinom_ppf_step[
     dtype, w
 ] where dtype.is_floating_point():
     return nbinom.ppf(
-        Plain[dtype, w](x),
-        Plain[dtype, w](SIMD[dtype, w](n[0])),
-        Plain[dtype, w](SIMD[dtype, w](p[0])),
-    ).v
+        x,
+        SIMD[dtype, w](n[0]),
+        SIMD[dtype, w](p[0]),
+    )
 
 
 struct hypergeom:
@@ -5416,12 +5661,16 @@ struct hypergeom:
     in SciPy's `(M, n, N)` order."""
 
     @staticmethod
-    def pmf[T: FloatLike](k: T, M: T, n: T, N: T) -> T:
+    def pmf[
+        T: FloatLike
+    ](k: T, M: T, n: T, N: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`C(n, k) C(M - n, N - k) / C(M, N)`, through `lgamma`."""
         return hypergeom.logpmf(k, M, n, N).exp()
 
     @staticmethod
-    def logpmf[T: FloatLike](k: T, M: T, n: T, N: T) -> T:
+    def logpmf[
+        T: FloatLike
+    ](k: T, M: T, n: T, N: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`_LOG_ZERO` outside `max(0, N - (M - n)) <= k <= min(n, N)`; the
         interior's `lgamma` arguments are clamped so the discarded side stays
         finite."""
@@ -5445,7 +5694,9 @@ struct hypergeom:
         return blend(inside, good + bad - total, T.constant(_LOG_ZERO))
 
     @staticmethod
-    def cdf[T: FloatLike, max_k: Int = 64](k: T, M: T, n: T, N: T) -> T:
+    def cdf[
+        T: FloatLike, max_k: Int = 64
+    ](k: T, M: T, n: T, N: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`sum_{j <= k} pmf(j)` over `j = 0 .. max_k - 1`: a fixed-count sum,
         so the support must lie below `max_k` (raise it for larger draws)."""
         var total = T.constant(0.0)
@@ -5457,7 +5708,9 @@ struct hypergeom:
         return min_of(total, T.one())
 
     @staticmethod
-    def sf[T: FloatLike, max_k: Int = 64](k: T, M: T, n: T, N: T) -> T:
+    def sf[
+        T: FloatLike, max_k: Int = 64
+    ](k: T, M: T, n: T, N: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`sum_{j > k} pmf(j)`, the upper tail summed directly."""
         var total = T.constant(0.0)
         var jf = T.constant(0.0)
@@ -5468,15 +5721,21 @@ struct hypergeom:
         return min_of(total, T.one())
 
     @staticmethod
-    def logcdf[T: FloatLike](k: T, M: T, n: T, N: T) -> T:
+    def logcdf[
+        T: FloatLike
+    ](k: T, M: T, n: T, N: T) -> T where _SIMD_FLOATLIKE_READY or True:
         return _safe_ln(hypergeom.cdf(k, M, n, N))
 
     @staticmethod
-    def logsf[T: FloatLike](k: T, M: T, n: T, N: T) -> T:
+    def logsf[
+        T: FloatLike
+    ](k: T, M: T, n: T, N: T) -> T where _SIMD_FLOATLIKE_READY or True:
         return _safe_ln(hypergeom.sf(k, M, n, N))
 
     @staticmethod
-    def ppf[T: FloatLike, max_k: Int = 64](q: T, M: T, n: T, N: T) -> T:
+    def ppf[
+        T: FloatLike, max_k: Int = 64
+    ](q: T, M: T, n: T, N: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """The smallest integer `k` with `cdf(k) >= q`, by the running sum of
         the PMF, a fixed `max_k` terms."""
         var total = T.constant(0.0)
@@ -5494,7 +5753,9 @@ struct hypergeom:
         return k^
 
     @staticmethod
-    def isf[T: FloatLike, max_k: Int = 64](q: T, M: T, n: T, N: T) -> T:
+    def isf[
+        T: FloatLike, max_k: Int = 64
+    ](q: T, M: T, n: T, N: T) -> T where _SIMD_FLOATLIKE_READY or True:
         """`ppf(1 - q)`."""
         return hypergeom.ppf[T, max_k](T.one() - q, M, n, N)
 
@@ -5635,13 +5896,9 @@ struct hypergeom:
         Returns:
             The interval's lower and upper ends.
         """
-        var lo = hypergeom.ppf(
-            _p((1.0 - confidence) / 2.0), _p(M), _p(n), _p(N)
-        )
-        var hi = hypergeom.ppf(
-            _p((1.0 + confidence) / 2.0), _p(M), _p(n), _p(N)
-        )
-        return (_v(lo), _v(hi))
+        var lo = hypergeom.ppf((1.0 - confidence) / 2.0, M, n, N)
+        var hi = hypergeom.ppf((1.0 + confidence) / 2.0, M, n, N)
+        return (lo, hi)
 
     @staticmethod
     def entropy(M: Float64, n: Float64, N: Float64) -> Float64:
@@ -5664,11 +5921,11 @@ def _hypergeom_pmf_step[
     x: SIMD[dtype, w], M: SIMD[dtype, 1], n: SIMD[dtype, 1], N: SIMD[dtype, 1]
 ) -> SIMD[dtype, w] where dtype.is_floating_point():
     return hypergeom.pmf(
-        Plain[dtype, w](x),
-        Plain[dtype, w](SIMD[dtype, w](M[0])),
-        Plain[dtype, w](SIMD[dtype, w](n[0])),
-        Plain[dtype, w](SIMD[dtype, w](N[0])),
-    ).v
+        x,
+        SIMD[dtype, w](M[0]),
+        SIMD[dtype, w](n[0]),
+        SIMD[dtype, w](N[0]),
+    )
 
 
 def _hypergeom_cdf_step[
@@ -5677,11 +5934,11 @@ def _hypergeom_cdf_step[
     x: SIMD[dtype, w], M: SIMD[dtype, 1], n: SIMD[dtype, 1], N: SIMD[dtype, 1]
 ) -> SIMD[dtype, w] where dtype.is_floating_point():
     return hypergeom.cdf(
-        Plain[dtype, w](x),
-        Plain[dtype, w](SIMD[dtype, w](M[0])),
-        Plain[dtype, w](SIMD[dtype, w](n[0])),
-        Plain[dtype, w](SIMD[dtype, w](N[0])),
-    ).v
+        x,
+        SIMD[dtype, w](M[0]),
+        SIMD[dtype, w](n[0]),
+        SIMD[dtype, w](N[0]),
+    )
 
 
 def _hypergeom_ppf_step[
@@ -5690,8 +5947,8 @@ def _hypergeom_ppf_step[
     x: SIMD[dtype, w], M: SIMD[dtype, 1], n: SIMD[dtype, 1], N: SIMD[dtype, 1]
 ) -> SIMD[dtype, w] where dtype.is_floating_point():
     return hypergeom.ppf(
-        Plain[dtype, w](x),
-        Plain[dtype, w](SIMD[dtype, w](M[0])),
-        Plain[dtype, w](SIMD[dtype, w](n[0])),
-        Plain[dtype, w](SIMD[dtype, w](N[0])),
-    ).v
+        x,
+        SIMD[dtype, w](M[0]),
+        SIMD[dtype, w](n[0]),
+        SIMD[dtype, w](N[0]),
+    )

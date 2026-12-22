@@ -23,13 +23,12 @@ from std.testing import (
 
 from max.gpu.host import DeviceContext
 
-from numax import Plain
 from numax.core.tensor import Static
 from numax.linalg import det, lu_factor, slogdet
 from numax.linalg import slogdet
 
 comptime dtype = DType.float64
-comptime P = Plain[DType.float64, 1]
+comptime P = Float64
 
 
 def _m(ctx: DeviceContext) raises -> Static[dtype, 3, 3]:
@@ -47,9 +46,9 @@ def _singular(ctx: DeviceContext) raises -> Static[dtype, 3, 3]:
 
 
 def _as_array(values: Array[Float64, 9]) -> Array[P, 9]:
-    var out = Array[P, 9](fill=P.constant(0.0))
+    var out = Array[P, 9](fill=P(0.0))
     for i in range(9):
-        out[i] = P.constant(values[i])
+        out[i] = P(values[i])
     return out^
 
 
@@ -124,15 +123,15 @@ def test_the_two_tiers_agree() raises:
     var values = [2.0, -1.0, 0.0, 1.0, 3.0, 1.0, 0.0, 2.0, -2.0]
     var got = slogdet[DType.float64, 3](_as_array(values))
 
-    assert_almost_equal(got[0].v, Float64(want[0]), atol=0.0)
-    assert_almost_equal(got[1].v, Float64(want[1]), atol=1e-9)
+    assert_almost_equal(got[0], Float64(want[0]), atol=0.0)
+    assert_almost_equal(got[1], Float64(want[1]), atol=1e-9)
 
 
 def test_the_array_tier_reports_a_singular_matrix_too() raises:
     var values = [1.0, 2.0, 3.0, 2.0, 4.0, 6.0, 7.0, 8.0, 10.0]
     var got = slogdet[DType.float64, 3](_as_array(values))
-    assert_equal(got[0].v, 0.0)
-    assert_true(got[1].v < -1e300)
+    assert_equal(got[0], 0.0)
+    assert_true(got[1] < -1e300)
 
 
 def test_the_factor_can_be_reused_for_both() raises:

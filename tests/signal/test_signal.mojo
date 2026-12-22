@@ -11,7 +11,7 @@ from std.collections import Array
 from std.math import cos
 from std.testing import TestSuite, assert_almost_equal, assert_true
 
-from numax import Complex, Dual, FloatLike, Plain
+from numax import Complex, Dual, FloatLike
 from numax.fft import circular_convolve, fft, ifft
 from numax.signal import (
     MODE_SAME,
@@ -26,17 +26,17 @@ from numax.signal import (
 )
 
 comptime dtype = DType.float64
-comptime P = Plain[dtype]
+comptime P = Scalar[dtype]
 comptime D = Dual[P]
 comptime C = Complex[P]
 
 
 def pv(x: Float64) -> P:
-    return P.constant(x)
+    return P(x)
 
 
 def s(x: P) -> Float64:
-    return Float64(x.v)
+    return Float64(x)
 
 
 def filled[n: Int](values: List[Float64]) -> Array[P, n]:
@@ -278,12 +278,12 @@ def test_windowing_suppresses_spectral_leakage() raises:
     for k in range(n // 2 + 1):
         if abs(Float64(k) - cycles) > 3.0:
             rect_far += (
-                Float64(rect_spectrum[k].re.v) ** 2
-                + Float64(rect_spectrum[k].im.v) ** 2
+                Float64(rect_spectrum[k].re) ** 2
+                + Float64(rect_spectrum[k].im) ** 2
             )
             hann_far += (
-                Float64(hann_spectrum[k].re.v) ** 2
-                + Float64(hann_spectrum[k].im.v) ** 2
+                Float64(hann_spectrum[k].re) ** 2
+                + Float64(hann_spectrum[k].im) ** 2
             )
     assert_true(hann_far < rect_far / 10.0)
 
@@ -297,7 +297,7 @@ def test_convolve_differentiates_at_dual() raises:
     """Convolution is bilinear, so `d/da[0] conv(a, b)[0] == b[0]`. Being
     `FloatLike`-generic, that comes out of `Dual` with nothing added."""
     var a = Array[D, 3](fill=D.constant(0.0))
-    a[0] = D(P.constant(1.0), P.one())
+    a[0] = D(P(1.0), P(1.0))
     a[1] = D.constant(2.0)
     a[2] = D.constant(3.0)
     var b = Array[D, 2](fill=D.constant(0.0))
@@ -306,15 +306,15 @@ def test_convolve_differentiates_at_dual() raises:
 
     var out = convolve[D, 3, 2](a, b)
     # out[0] = a[0]*b[0], so d/da[0] = b[0] = 4.
-    assert_almost_equal(Float64(out[0].deriv.v), 4.0)
+    assert_almost_equal(Float64(out[0].deriv), 4.0)
     # out[1] = a[0]*b[1] + a[1]*b[0], so d/da[0] = b[1] = 5.
-    assert_almost_equal(Float64(out[1].deriv.v), 5.0)
+    assert_almost_equal(Float64(out[1].deriv), 5.0)
 
 
 def test_convolve_lanes_are_independent() raises:
     """Two SIMD lanes convolving different signals must not interact --
     the property that makes this usable inside a vectorized kernel."""
-    comptime W = Plain[dtype, 2]
+    comptime W = SIMD[dtype, 2]
     var a = Array[W, 2](fill=W.constant(0.0))
     a[0] = W(SIMD[dtype, 2](1.0, 10.0))
     a[1] = W(SIMD[dtype, 2](2.0, 20.0))
@@ -325,12 +325,12 @@ def test_convolve_lanes_are_independent() raises:
     var out = convolve[W, 2, 2](a, b)
     # Lane 0: [1,2]*[3,4] = [3, 10, 8]. Lane 1: [10,20]*[30,40] =
     # [300, 1000, 800].
-    assert_almost_equal(out[0].v[0], 3.0)
-    assert_almost_equal(out[1].v[0], 10.0)
-    assert_almost_equal(out[2].v[0], 8.0)
-    assert_almost_equal(out[0].v[1], 300.0)
-    assert_almost_equal(out[1].v[1], 1000.0)
-    assert_almost_equal(out[2].v[1], 800.0)
+    assert_almost_equal(out[0][0], 3.0)
+    assert_almost_equal(out[1][0], 10.0)
+    assert_almost_equal(out[2][0], 8.0)
+    assert_almost_equal(out[0][1], 300.0)
+    assert_almost_equal(out[1][1], 1000.0)
+    assert_almost_equal(out[2][1], 800.0)
 
 
 def test_linear_convolution_matches_zero_padded_circular() raises:
@@ -354,7 +354,7 @@ def test_linear_convolution_matches_zero_padded_circular() raises:
 
     var via_fft = circular_convolve[P, log2n](a_padded, b_padded)
     for i in range(4):
-        assert_almost_equal(s(direct[i]), Float64(via_fft[i].re.v), atol=1e-10)
+        assert_almost_equal(s(direct[i]), Float64(via_fft[i].re), atol=1e-10)
 
 
 def test_lfilter_with_no_recursion_is_a_convolution() raises:
@@ -395,7 +395,7 @@ def test_lfilter_divides_by_the_leading_coefficient() raises:
 def test_firwin_passes_a_constant_unchanged() raises:
     # Unit DC gain is what the normalization is for: the taps sum to one,
     # so a constant signal comes through at its own level.
-    var taps = firwin[P, 21](P.constant(0.25))
+    var taps = firwin[P, 21](P(0.25))
     var total = 0.0
     for i in range(21):
         total += s(taps[i])
@@ -403,7 +403,7 @@ def test_firwin_passes_a_constant_unchanged() raises:
 
 
 def test_firwin_is_symmetric_so_the_phase_is_linear() raises:
-    var taps = firwin[P, 21](P.constant(0.3))
+    var taps = firwin[P, 21](P(0.3))
     for i in range(21):
         assert_almost_equal(s(taps[i]), s(taps[20 - i]), atol=1e-12)
 
@@ -412,7 +412,7 @@ def test_firwin_attenuates_above_its_cutoff() raises:
     # Run a slow and a fast sinusoid through the filter and compare what
     # survives. The cutoff is a quarter of Nyquist, so the second is well
     # inside the stopband.
-    var taps = firwin[P, 31](P.constant(0.25))
+    var taps = firwin[P, 31](P(0.25))
 
     var slow = Array[P, 64](fill=pv(0.0))
     var fast = Array[P, 64](fill=pv(0.0))

@@ -9,20 +9,20 @@ logarithmic ones anything.
 from std.math import exp as _exp, sin as _sin
 from std.testing import TestSuite, assert_almost_equal
 
-from numax import Dual, Plain
+from numax import Dual
 from numax.special import exp1, expi, expn, fresnel, sici
 
 comptime dtype = DType.float64
-comptime P = Plain[dtype, 1]
+comptime P = SIMD[dtype, 1]
 comptime D = Dual[P]
 
 
 def pv(x: Float64) -> P:
-    return P.constant(x)
+    return P(x)
 
 
 def s(x: P) -> Float64:
-    return Float64(x.v)
+    return Float64(x)
 
 
 def test_exp1_matches_mpmath_across_the_blend() raises:
@@ -77,7 +77,7 @@ def test_expi_asymptotic_region_and_derivative() raises:
     var reference = 7.943916035704454e17
     assert_almost_equal(far / reference, 1.0, atol=1e-11)
     var d = expi(D(pv(2.5), pv(1.0)))
-    assert_almost_equal(Float64(d.deriv.v), _exp(2.5) / 2.5, rtol=1e-12)
+    assert_almost_equal(Float64(d.deriv), _exp(2.5) / 2.5, rtol=1e-12)
 
 
 def test_expn_matches_mpmath() raises:
@@ -144,9 +144,9 @@ def test_sici_matches_mpmath_and_is_odd_in_si() raises:
     assert_almost_equal(s(negative[1]), 0.2858711963653835, rtol=1e-13)
     # d/dx Si(x) = sin(x) / x, on both sides of the threshold.
     var below = sici(D(pv(1.5), pv(1.0)))
-    assert_almost_equal(Float64(below[0].deriv.v), _sin(1.5) / 1.5, atol=1e-12)
+    assert_almost_equal(Float64(below[0].deriv), _sin(1.5) / 1.5, atol=1e-12)
     var above = sici(D(pv(3.0), pv(1.0)))
-    assert_almost_equal(Float64(above[0].deriv.v), _sin(3.0) / 3.0, atol=1e-12)
+    assert_almost_equal(Float64(above[0].deriv), _sin(3.0) / 3.0, atol=1e-12)
 
 
 def test_fresnel_matches_mpmath_and_is_odd() raises:

@@ -26,7 +26,7 @@ since the RK4 steps round differently on the two processors.
 
 from max.gpu.host import DeviceContext
 
-from numax import Plain, Static
+from numax import Static
 from numax.core.numeric import FloatLike
 from numax.integrate import rk4
 from numax.stats import Generator, uniform
@@ -47,10 +47,8 @@ def cooling[U: FloatLike](t: U, y: U) -> U:
 
 
 def trajectory_step[w: Int](y0: SIMD[dtype, w]) -> SIMD[dtype, w]:
-    comptime P = Plain[dtype, w]
-    return rk4[f=cooling, num_steps=num_steps](
-        P.constant(0.0), P(y0), P.constant(t_final)
-    ).v
+    comptime P = SIMD[dtype, w]
+    return rk4[f=cooling, num_steps=num_steps](P(0.0), P(y0), P(t_final))
 
 
 def sample_mean(xs: List[Scalar[dtype]]) -> Float64:

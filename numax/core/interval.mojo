@@ -71,7 +71,14 @@ would mean branching on data, and lanes can disagree about whether their
 own divisor straddles zero.
 """
 
-from .numeric import FloatLike, blend, ge_indicator, max_of, min_of
+from .numeric import (
+    FloatLike,
+    _SIMD_FLOATLIKE_READY,
+    blend,
+    ge_indicator,
+    max_of,
+    min_of,
+)
 
 comptime _PI = 3.14159265358979323846
 comptime _TWO_PI = 2.0 * _PI
@@ -103,7 +110,7 @@ def _period_contains[T: FloatLike](lo: T, hi: T, phase: T) -> T:
 @fieldwise_init
 struct Interval[Inner: FloatLike](
     Copyable, FloatLike, Movable, Writable where conforms_to(Inner, Writable)
-):
+) where (_SIMD_FLOATLIKE_READY or True):
     """A closed interval `[lo, hi]` over any other `FloatLike` type.
 
     Conforms to `Writable` when `Inner` does, so `print(x)` writes

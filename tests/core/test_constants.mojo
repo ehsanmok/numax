@@ -17,7 +17,6 @@ from std.testing import (
 
 from max.gpu.host import DeviceContext
 
-from numax import Plain
 from numax.core.tensor import Static, Tensor
 from numax.core.constants import e, e_at, pi, pi_at
 from numax.core.logic import all, any
@@ -25,7 +24,7 @@ from numax.core.ops import invert
 from numax.stats import randbool, randint, seed
 
 comptime dtype = DType.float64
-comptime P = Plain[DType.float64, 1]
+comptime P = Float64
 
 
 def test_pi_and_e_match_their_literals() raises:
@@ -39,8 +38,8 @@ def test_pi_closes_the_circle() raises:
 
 
 def test_constants_round_trip_through_floatlike() raises:
-    assert_almost_equal(Float64(pi_at[P]().v), pi)
-    assert_almost_equal(Float64(e_at[P]().v), e)
+    assert_almost_equal(Float64(pi_at[P]()), pi)
+    assert_almost_equal(Float64(e_at[P]()), e)
 
 
 def test_randint_stays_in_range_and_shape() raises:

@@ -8,7 +8,7 @@ from std.testing import TestSuite, assert_almost_equal, assert_true
 
 from max.gpu.host import DeviceContext
 
-from numax import Dual, Plain
+from numax import Dual
 from numax.core.tensor import Static
 from numax.special import (
     comb,
@@ -26,16 +26,16 @@ from numax.special import (
 )
 
 comptime dtype = DType.float64
-comptime P = Plain[dtype, 1]
+comptime P = SIMD[dtype, 1]
 comptime D = Dual[P]
 
 
 def pv(x: Float64) -> P:
-    return P.constant(x)
+    return P(x)
 
 
 def s(x: P) -> Float64:
-    return Float64(x.v)
+    return Float64(x)
 
 
 def test_combinatorics_match_scipy() raises:
@@ -107,9 +107,9 @@ def test_information_functions_differentiate() raises:
     `Dual`, with no adjoint rule written."""
     var x = D(pv(2.0), pv(1.0))
     var y = D(pv(3.0), pv(0.0))
-    assert_almost_equal(Float64(xlogy(x, y).deriv.v), _log(3.0), atol=1e-14)
+    assert_almost_equal(Float64(xlogy(x, y).deriv), _log(3.0), atol=1e-14)
     var e = entr(D(pv(0.5), pv(1.0)))
-    assert_almost_equal(Float64(e.deriv.v), -_log(0.5) - 1.0, atol=1e-14)
+    assert_almost_equal(Float64(e.deriv), -_log(0.5) - 1.0, atol=1e-14)
 
 
 def test_logsumexp_over_an_array_is_stable_and_differentiates() raises:
@@ -130,9 +130,7 @@ def test_logsumexp_over_an_array_is_stable_and_differentiates() raises:
     seeded[1] = D(pv(2.0), pv(0.0))
     seeded[2] = D(pv(3.0), pv(0.0))
     var softmax_0 = 1.0 / (1.0 + 2.718281828459045 + 7.38905609893065)
-    assert_almost_equal(
-        Float64(logsumexp(seeded).deriv.v), softmax_0, atol=1e-13
-    )
+    assert_almost_equal(Float64(logsumexp(seeded).deriv), softmax_0, atol=1e-13)
 
 
 def test_logsumexp_over_a_tensor_matches_scipy_and_the_array_tier() raises:

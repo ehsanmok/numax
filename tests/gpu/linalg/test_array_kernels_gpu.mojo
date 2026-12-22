@@ -18,7 +18,6 @@ from max.gpu.host import DeviceContext
 
 from numax.core._drive import elementwise
 from numax.core.numeric import FloatLike
-from numax.core.plain import Plain
 from numax.core.tensor import Static
 from numax.integrate import dopri5_step, rk4
 from numax.linalg import (
@@ -34,7 +33,7 @@ from numax.linalg import (
 from numax.signal import firwin, hann
 
 comptime f32 = DType.float32
-comptime P = Plain[f32, 1]
+comptime P = SIMD[f32, 1]
 comptime lanes = 64
 comptime columns = 14
 
@@ -63,32 +62,30 @@ def _run[target: StaticString](ctx: DeviceContext) raises -> List[Scalar[f32]]:
         var b = Array[P, 3](fill=P(SIMD[f32, 1](1)))
         b[1] = P(SIMD[f32, 1](Float32(lane) * 0.1))
         var x = lu_factor[f32, 3](a.copy()).solve(b)
-        ov.store[1](Coord(lane, 0), x[0].v[0])
-        ov.store[1](Coord(lane, 1), x[2].v[0])
-        ov.store[1](Coord(lane, 2), inverse[P, 3](a.copy())[4].v[0])
-        ov.store[1](Coord(lane, 3), pinv[P, 3](a.copy())[4].v[0])
-        ov.store[1](Coord(lane, 4), matrix_rank[P, 3](a.copy()).v[0])
-        ov.store[1](Coord(lane, 5), expm[P, 3](a.copy())[4].v[0])
-        ov.store[1](Coord(lane, 6), sqrtm[P, 3](s.copy())[4].v[0])
+        ov.store[1](Coord(lane, 0), x[0][0])
+        ov.store[1](Coord(lane, 1), x[2][0])
+        ov.store[1](Coord(lane, 2), inverse[P, 3](a.copy())[4][0])
+        ov.store[1](Coord(lane, 3), pinv[P, 3](a.copy())[4][0])
+        ov.store[1](Coord(lane, 4), matrix_rank[P, 3](a.copy())[0])
+        ov.store[1](Coord(lane, 5), expm[P, 3](a.copy())[4][0])
+        ov.store[1](Coord(lane, 6), sqrtm[P, 3](s.copy())[4][0])
         var w = eigvals[P, 3](a.copy())
-        ov.store[1](Coord(lane, 7), (w[0].re + w[1].re + w[2].re).v[0])
-        ov.store[1](Coord(lane, 8), eigh[P, 3](s.copy())[0][2].v[0])
+        ov.store[1](Coord(lane, 7), (w[0].re + w[1].re + w[2].re)[0])
+        ov.store[1](Coord(lane, 8), eigh[P, 3](s.copy())[0][2][0])
         var y0 = P(SIMD[f32, 1](1.0 + Float32(lane) * 0.01))
         ov.store[1](
             Coord(lane, 9),
-            rk4[P, _decay](P.constant(0.0), y0.copy(), P.constant(1.0)).v[0],
+            rk4[P, _decay](P(0.0), y0.copy(), P(1.0))[0],
         )
         ov.store[1](
             Coord(lane, 10),
-            dopri5_step[P, _decay](P.constant(0.0), y0.copy(), P.constant(0.1))[
-                0
-            ].v[0],
+            dopri5_step[P, _decay](P(0.0), y0.copy(), P(0.1))[0][0],
         )
         var cutoff = P(SIMD[f32, 1](0.1 + Float32(lane % 8) * 0.1))
         var taps = firwin[P, 9](cutoff)
-        ov.store[1](Coord(lane, 11), taps[4].v[0])
-        ov.store[1](Coord(lane, 12), taps[1].v[0])
-        ov.store[1](Coord(lane, 13), hann[P, 7]()[2].v[0])
+        ov.store[1](Coord(lane, 11), taps[4][0])
+        ov.store[1](Coord(lane, 12), taps[1][0])
+        ov.store[1](Coord(lane, 13), hann[P, 7]()[2][0])
 
     elementwise[simd_width=1, target=target](body, Coord(lanes), ctx)
     ctx.synchronize()

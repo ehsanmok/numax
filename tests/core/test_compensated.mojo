@@ -10,7 +10,7 @@ recover the bits a bare `float32` would discard.
 from std.math import exp, log
 from std.testing import TestSuite, assert_almost_equal, assert_true
 
-from numax import Compensated, Plain
+from numax import Compensated
 from numax.core.numeric import default_erf_approx
 
 comptime dtype = DType.float32
@@ -143,7 +143,7 @@ def test_erf_approx_compensated_beats_plain_for_small_x() raises:
     var reference: Float64 = 1.1283791670579e-05
 
     var plain_err = abs(
-        Float64(default_erf_approx(Plain[dtype, width](x)).v) - reference
+        Float64(default_erf_approx(SIMD[dtype, width](x))) - reference
     )
 
     var c = default_erf_approx(

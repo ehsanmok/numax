@@ -74,7 +74,6 @@ from std.collections import Array
 from ...core.dual import Dual
 from ...core.gradient import Gradient
 from ...core.numeric import FloatLike
-from ...core.plain import Plain
 from ...linalg._array.cholesky import cholesky, cholesky_solve
 
 # Every driver takes `dtype`, `float64` by default. At a narrower dtype the
@@ -159,20 +158,20 @@ def newton_tol[
     but the function is not well behaved, since it cannot leave the
     bracket.
     """
-    comptime _P = Plain[dtype]
+    comptime _P = Scalar[dtype]
 
     var x = x0
     for i in range(max_iter):
-        var evaluated = f[Dual[_P]](Dual[_P](_P(x), _P.one()))
-        var value = evaluated.value.v
-        var derivative = evaluated.deriv.v
+        var evaluated = f[Dual[_P]](Dual[_P](x, _P.one()))
+        var value = evaluated.value
+        var derivative = evaluated.deriv
         if derivative == 0:
             return OptimizeResult[dtype](x, value, i + 1, False)
         var step = value / derivative
         x = x - step
         if abs(step) < tol:
-            return OptimizeResult[dtype](x, f[_P](_P(x)).v, i + 1, True)
-    return OptimizeResult[dtype](x, f[_P](_P(x)).v, max_iter, False)
+            return OptimizeResult[dtype](x, f[_P](x), i + 1, True)
+    return OptimizeResult[dtype](x, f[_P](x), max_iter, False)
 
 
 def halley_tol[
@@ -201,17 +200,17 @@ def halley_tol[
     step is undefined, and that returns `converged=False` at the last good
     iterate rather than producing an infinity.
     """
-    comptime _P = Plain[dtype]
+    comptime _P = Scalar[dtype]
     comptime _D = Dual[_P]
     comptime _DD = Dual[_D]
 
     var x = x0
     for i in range(max_iter):
-        var seed = _DD(_D(_P(x), _P.one()), _D(_P.one(), _P.constant(0.0)))
+        var seed = _DD(_D(x, _P.one()), _D(_P.one(), _P.constant(0.0)))
         var r = f[_DD](seed)
-        var value = r.value.value.v
-        var d1 = r.deriv.value.v
-        var d2 = r.deriv.deriv.v
+        var value = r.value.value
+        var d1 = r.deriv.value
+        var d2 = r.deriv.deriv
 
         var denominator = 2 * d1 * d1 - value * d2
         if denominator == 0:
@@ -219,8 +218,8 @@ def halley_tol[
         var step = 2 * value * d1 / denominator
         x = x - step
         if abs(step) < tol:
-            return OptimizeResult[dtype](x, f[_P](_P(x)).v, i + 1, True)
-    return OptimizeResult[dtype](x, f[_P](_P(x)).v, max_iter, False)
+            return OptimizeResult[dtype](x, f[_P](x), i + 1, True)
+    return OptimizeResult[dtype](x, f[_P](x), max_iter, False)
 
 
 def secant[
@@ -253,7 +252,7 @@ def secant[
     `x1` defaults to a small relative perturbation of `x0`, SciPy's choice,
     scaled so it is nonzero even at `x0 = 0`.
     """
-    comptime _P = Plain[dtype]
+    comptime _P = Scalar[dtype]
     var a = x0
     var b: Scalar[dtype]
     if x1:
@@ -263,8 +262,8 @@ def secant[
             Scalar[dtype](1e-4) if a >= 0 else Scalar[dtype](-1e-4)
         )
 
-    var f_a = f[_P](_P(a)).v
-    var f_b = f[_P](_P(b)).v
+    var f_a = f[_P](a)
+    var f_b = f[_P](b)
 
     for i in range(max_iter):
         var difference = f_b - f_a
@@ -274,7 +273,7 @@ def secant[
         a = b
         f_a = f_b
         b = b - step
-        f_b = f[_P](_P(b)).v
+        f_b = f[_P](b)
         if abs(step) < tol:
             return OptimizeResult[dtype](b, f_b, i + 1, True)
     return OptimizeResult[dtype](b, f_b, max_iter, False)
@@ -307,11 +306,11 @@ def bisect_tol[
     case where that one-bit-per-iteration *predictability* is the point, and
     because a caller comparing methods should be able to name it.
     """
-    comptime _P = Plain[dtype]
+    comptime _P = Scalar[dtype]
     var lo = a
     var hi = b
-    var f_lo = f[_P](_P(lo)).v
-    var f_hi = f[_P](_P(hi)).v
+    var f_lo = f[_P](lo)
+    var f_hi = f[_P](hi)
 
     if f_lo == 0:
         return OptimizeResult[dtype](lo, f_lo, 0, True)
@@ -322,7 +321,7 @@ def bisect_tol[
 
     for i in range(max_iter):
         var mid = (lo + hi) / 2
-        var f_mid = f[_P](_P(mid)).v
+        var f_mid = f[_P](mid)
         if f_mid == 0 or (hi - lo) / 2 < tol:
             return OptimizeResult[dtype](mid, f_mid, i + 1, True)
         if (f_mid > 0) == (f_lo > 0):
@@ -331,7 +330,7 @@ def bisect_tol[
         else:
             hi = mid
     var mid = (lo + hi) / 2
-    return OptimizeResult[dtype](mid, f[_P](_P(mid)).v, max_iter, False)
+    return OptimizeResult[dtype](mid, f[_P](mid), max_iter, False)
 
 
 def brentq[
@@ -358,12 +357,12 @@ def brentq[
     sign change, since every guarantee the method has follows from that
     precondition.
     """
-    comptime _P = Plain[dtype]
+    comptime _P = Scalar[dtype]
 
     var lo = a
     var hi = b
-    var f_lo = f[_P](_P(lo)).v
-    var f_hi = f[_P](_P(hi)).v
+    var f_lo = f[_P](lo)
+    var f_hi = f[_P](hi)
 
     if f_lo == 0:
         return OptimizeResult[dtype](lo, f_lo, 0, True)
@@ -424,7 +423,7 @@ def brentq[
             candidate = midpoint
             used_bisection = True
 
-        var f_candidate = f[_P](_P(candidate)).v
+        var f_candidate = f[_P](candidate)
         older = prev
         prev = hi
         f_prev = f_hi
@@ -618,11 +617,11 @@ def _bracket_minimum[
     An unbounded descent is reported (`found=False`) rather than raised,
     matching how everything else in this module reports rather than throws.
     """
-    comptime _P = Plain[dtype]
+    comptime _P = Scalar[dtype]
     var a = start
     var b = second
-    var f_a = f[_P](_P(a)).v
-    var f_b = f[_P](_P(b)).v
+    var f_a = f[_P](a)
+    var f_b = f[_P](b)
 
     # Walk downhill: `b` must be the lower of the two. Past this point only
     # `f_b` is carried -- the expansion below compares each new outer point
@@ -634,7 +633,7 @@ def _bracket_minimum[
         f_b = f_a
 
     var c = b + _GOLDEN_GROW * (b - a)
-    var f_c = f[_P](_P(c)).v
+    var f_c = f[_P](c)
 
     for _ in range(80):
         if f_c >= f_b:
@@ -643,7 +642,7 @@ def _bracket_minimum[
         b = c
         f_b = f_c
         c = b + _GOLDEN_GROW * (b - a)
-        f_c = f[_P](_P(c)).v
+        f_c = f[_P](c)
 
     return _Bracket[dtype](a, b, c, f_b, False)
 
@@ -674,7 +673,7 @@ def _brent_on_interval[
     the bracket is the more robust structure anyway, since it cannot leave
     the interval the way a Newton step can.
     """
-    comptime _P = Plain[dtype]
+    comptime _P = Scalar[dtype]
     var a = lower
     var b = upper
 
@@ -682,7 +681,7 @@ def _brent_on_interval[
     var x = start
     var w = start
     var v = start
-    var f_x = f[_P](_P(x)).v
+    var f_x = f[_P](x)
     var f_w = f_x
     var f_v = f_x
 
@@ -738,7 +737,7 @@ def _brent_on_interval[
             trial = x + step
         else:
             trial = x + (tol1 if step >= 0 else -tol1)
-        var f_trial = f[_P](_P(trial)).v
+        var f_trial = f[_P](trial)
 
         if f_trial <= f_x:
             if trial >= x:
@@ -851,15 +850,15 @@ def _golden_on_interval[
     """Golden-section refinement of a known interval. Shared by `golden` and
     nothing else so far; kept separate so `golden`'s own body is the
     bracketing decision and this is the loop."""
-    comptime _P = Plain[dtype]
+    comptime _P = Scalar[dtype]
     comptime shrink = 0.6180339887498949
 
     var a = lower
     var b = upper
     var x1 = b - shrink * (b - a)
     var x2 = a + shrink * (b - a)
-    var f1 = f[_P](_P(x1)).v
-    var f2 = f[_P](_P(x2)).v
+    var f1 = f[_P](x1)
+    var f2 = f[_P](x2)
 
     for iteration in range(max_iter):
         if abs(b - a) < tol:
@@ -871,13 +870,13 @@ def _golden_on_interval[
             x2 = x1
             f2 = f1
             x1 = b - shrink * (b - a)
-            f1 = f[_P](_P(x1)).v
+            f1 = f[_P](x1)
         else:
             a = x1
             x1 = x2
             f1 = f2
             x2 = a + shrink * (b - a)
-            f2 = f[_P](_P(x2)).v
+            f2 = f[_P](x2)
 
     var best = x1 if f1 < f2 else x2
     var f_best = f1 if f1 < f2 else f2
@@ -1033,7 +1032,7 @@ def bfgs[
     Convergence is `max|grad| < tol`. `ArrayMinimizeResult.grad_norm` reports
     that quantity so a caller can see how close a non-converged run got.
     """
-    comptime _P = Plain[dtype]
+    comptime _P = Scalar[dtype]
 
     var x = x0.copy()
 
@@ -1192,7 +1191,7 @@ def cg[
     `bfgs`, so the two are directly comparable. `nelder_mead`'s is not; see
     its docstring.
     """
-    comptime _P = Plain[dtype]
+    comptime _P = Scalar[dtype]
 
     var x = x0.copy()
     var grad = Array[Scalar[dtype], n_vars](fill=0)
@@ -1322,7 +1321,7 @@ def nelder_mead[
     a large gradient norm at a converged simplex means the simplex
     collapsed rather than found anything.
     """
-    comptime _P = Plain[dtype]
+    comptime _P = Scalar[dtype]
     comptime n_points = n_vars + 1
 
     var points = Array[Scalar[dtype], n_points * n_vars](fill=0)
@@ -1428,11 +1427,11 @@ def nelder_mead[
         fill=Gradient[_P, n_vars].constant(0.0)
     )
     for i in range(n_vars):
-        seeded[i] = Gradient[_P, n_vars].variable(_P(best[i]), i)
+        seeded[i] = Gradient[_P, n_vars].variable(best[i], i)
     var evaluated = f[Gradient[_P, n_vars]](seeded^)
     var grad_norm: Scalar[dtype] = 0
     for i in range(n_vars):
-        grad_norm = max(grad_norm, abs(evaluated.grad[i].v))
+        grad_norm = max(grad_norm, abs(evaluated.grad[i]))
 
     return ArrayMinimizeResult[n_vars, dtype](
         best^, values[0], grad_norm, iteration, converged
@@ -1693,7 +1692,7 @@ def root[
     See `minimize` for why an unrecognized `method` raises rather than
     failing to compile.
     """
-    comptime _P = Plain[dtype]
+    comptime _P = Scalar[dtype]
     comptime if method == "lm":
         return least_squares[n, n, f, dtype=dtype](
             x0,
@@ -1728,16 +1727,16 @@ def _value_and_grad[
     a caller that already owns the destination -- which every driver here
     does, across iterations -- should not allocate a second one per step.
     """
-    comptime _P = Plain[dtype]
+    comptime _P = Scalar[dtype]
     var seeded = Array[Gradient[_P, n_vars], n_vars](
         fill=Gradient[_P, n_vars].constant(0.0)
     )
     for i in range(n_vars):
-        seeded[i] = Gradient[_P, n_vars].variable(_P(x[i]), i)
+        seeded[i] = Gradient[_P, n_vars].variable(x[i], i)
     var evaluated = f[Gradient[_P, n_vars]](seeded^)
     for i in range(n_vars):
-        grad[i] = evaluated.grad[i].v
-    return evaluated.value.v
+        grad[i] = evaluated.grad[i]
+    return evaluated.value
 
 
 def _evaluate_at[
@@ -1748,11 +1747,11 @@ def _evaluate_at[
 ](x: Array[Scalar[dtype], n_vars]) -> Scalar[
     dtype
 ] where dtype.is_floating_point():
-    comptime _P = Plain[dtype]
+    comptime _P = Scalar[dtype]
     var as_plain = Array[_P, n_vars](fill=_P.constant(0.0))
     for i in range(n_vars):
-        as_plain[i] = _P(x[i])
-    return f[_P](as_plain^).v
+        as_plain[i] = x[i]
+    return f[_P](as_plain^)
 
 
 def _evaluate[
@@ -1763,11 +1762,11 @@ def _evaluate[
 ](points: Array[Scalar[dtype], (n_vars + 1) * n_vars], row: Int) -> Scalar[
     dtype
 ] where dtype.is_floating_point():
-    comptime _P = Plain[dtype]
+    comptime _P = Scalar[dtype]
     var as_plain = Array[_P, n_vars](fill=_P.constant(0.0))
     for i in range(n_vars):
-        as_plain[i] = _P(points[row * n_vars + i])
-    return f[_P](as_plain^).v
+        as_plain[i] = points[row * n_vars + i]
+    return f[_P](as_plain^)
 
 
 def _replace_worst[
@@ -1797,7 +1796,7 @@ def _lm_step[
     parameter the residuals do not depend on at all has a zero diagonal
     that no multiple of itself can lift.
     """
-    comptime _P = Plain[dtype]
+    comptime _P = Scalar[dtype]
     var normal = Array[_P, n_params * n_params](fill=_P.constant(0.0))
     var gradient = Array[_P, n_params](fill=_P.constant(0.0))
 
@@ -1806,15 +1805,15 @@ def _lm_step[
             var total: Scalar[dtype] = 0
             for k in range(n_resid):
                 total += jacobian[k * n_params + i] * jacobian[k * n_params + j]
-            normal[i * n_params + j] = _P(total)
+            normal[i * n_params + j] = total
         var slope: Scalar[dtype] = 0
         for k in range(n_resid):
             slope += jacobian[k * n_params + i] * residual[k]
-        gradient[i] = _P(-slope)
+        gradient[i] = -slope
 
     for i in range(n_params):
-        var diagonal = normal[i * n_params + i].v
-        normal[i * n_params + i] = _P(diagonal * (1 + damping) + 1e-12)
+        var diagonal = normal[i * n_params + i]
+        normal[i * n_params + i] = diagonal * (1 + damping) + 1e-12
 
     # Positive definite by construction once damped, so Cholesky needs no
     # pivoting and the unpivoted factorization is exact for it.
@@ -1823,7 +1822,7 @@ def _lm_step[
 
     var out = Array[Scalar[dtype], n_params](fill=0)
     for i in range(n_params):
-        out[i] = step[i].v
+        out[i] = step[i]
     return out^
 
 
@@ -1865,7 +1864,7 @@ def least_squares[
     treatment rather than a clamp, since clamping an LM step silently
     breaks the step's own model of the cost.
     """
-    comptime _P = Plain[dtype]
+    comptime _P = Scalar[dtype]
     var x = x0.copy()
     var cost: Scalar[dtype] = 0
     var grad_norm: Scalar[dtype] = 0
@@ -1876,17 +1875,17 @@ def least_squares[
             fill=Gradient[_P, n_params].constant(0.0)
         )
         for i in range(n_params):
-            seeded[i] = Gradient[_P, n_params].variable(_P(x[i]), i)
+            seeded[i] = Gradient[_P, n_params].variable(x[i], i)
         var evaluated = residuals[Gradient[_P, n_params]](seeded^)
 
         var residual = Array[Scalar[dtype], n_resid](fill=0)
         var jacobian = Array[Scalar[dtype], n_resid * n_params](fill=0)
         cost = 0
         for k in range(n_resid):
-            residual[k] = evaluated[k].value.v
+            residual[k] = evaluated[k].value
             cost += residual[k] * residual[k]
             for j in range(n_params):
-                jacobian[k * n_params + j] = evaluated[k].grad[j].v
+                jacobian[k * n_params + j] = evaluated[k].grad[j]
         cost = cost / 2
 
         grad_norm = 0
@@ -1909,11 +1908,11 @@ def least_squares[
 
             var as_plain = Array[_P, n_params](fill=_P.constant(0.0))
             for i in range(n_params):
-                as_plain[i] = _P(candidate[i])
+                as_plain[i] = candidate[i]
             var trial = residuals[_P](as_plain^)
             var trial_cost: Scalar[dtype] = 0
             for k in range(n_resid):
-                trial_cost += trial[k].v * trial[k].v
+                trial_cost += trial[k] * trial[k]
             trial_cost = trial_cost / 2
 
             if trial_cost < cost:
@@ -1967,7 +1966,7 @@ def curve_fit[
     assumption about the noise that belongs to the caller's problem rather
     than to the fit.
     """
-    comptime _P = Plain[dtype]
+    comptime _P = Scalar[dtype]
     var p = p0.copy()
     var cost: Scalar[dtype] = 0
     var grad_norm: Scalar[dtype] = 0
@@ -1978,19 +1977,19 @@ def curve_fit[
             fill=Gradient[_P, n_params].constant(0.0)
         )
         for i in range(n_params):
-            seeded[i] = Gradient[_P, n_params].variable(_P(p[i]), i)
+            seeded[i] = Gradient[_P, n_params].variable(p[i], i)
 
         var residual = Array[Scalar[dtype], n_points](fill=0)
         var jacobian = Array[Scalar[dtype], n_points * n_params](fill=0)
         cost = 0
         for k in range(n_points):
             var at = Gradient[_P, n_params].constant(0.0)
-            at.value = _P(xdata[k])
+            at.value = xdata[k]
             var predicted = model[Gradient[_P, n_params]](at^, seeded.copy())
-            residual[k] = predicted.value.v - ydata[k]
+            residual[k] = predicted.value - ydata[k]
             cost += residual[k] * residual[k]
             for j in range(n_params):
-                jacobian[k * n_params + j] = predicted.grad[j].v
+                jacobian[k * n_params + j] = predicted.grad[j]
         cost = cost / 2
 
         grad_norm = 0
@@ -2013,12 +2012,10 @@ def curve_fit[
 
             var as_plain = Array[_P, n_params](fill=_P.constant(0.0))
             for i in range(n_params):
-                as_plain[i] = _P(candidate[i])
+                as_plain[i] = candidate[i]
             var trial_cost: Scalar[dtype] = 0
             for k in range(n_points):
-                var difference = (
-                    model[_P](_P(xdata[k]), as_plain.copy()).v - ydata[k]
-                )
+                var difference = model[_P](xdata[k], as_plain.copy()) - ydata[k]
                 trial_cost += difference * difference
             trial_cost = trial_cost / 2
 

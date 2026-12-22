@@ -5,7 +5,7 @@ the boundary conventions the kernels rely on."""
 
 from std.testing import TestSuite, assert_almost_equal, assert_equal
 
-from numax import Dual, Plain
+from numax import Dual
 from numax.core.numeric import (
     blend,
     ge_indicator,
@@ -16,16 +16,16 @@ from numax.core.numeric import (
 from numax.special import sici
 
 comptime dtype = DType.float64
-comptime P = Plain[dtype, 1]
+comptime P = SIMD[dtype, 1]
 comptime D = Dual[P]
 
 
 def pv(x: Float64) -> P:
-    return P.constant(x)
+    return P(x)
 
 
 def s(x: P) -> Float64:
-    return Float64(x.v)
+    return Float64(x)
 
 
 def test_clamps_are_exact_selections_across_magnitudes() raises:
@@ -62,11 +62,11 @@ def test_clamps_select_the_derivative_too() raises:
     """At `Dual`, `max_of(x, c)` differentiates to `1` where `x` wins and
     `0` where the constant does."""
     var wins = max_of(D(pv(3.0), pv(1.0)), D(pv(1.0), pv(0.0)))
-    assert_equal(Float64(wins.value.v), 3.0)
-    assert_equal(Float64(wins.deriv.v), 1.0)
+    assert_equal(Float64(wins.value), 3.0)
+    assert_equal(Float64(wins.deriv), 1.0)
     var loses = max_of(D(pv(-3.0), pv(1.0)), D(pv(1.0), pv(0.0)))
-    assert_equal(Float64(loses.value.v), 1.0)
-    assert_equal(Float64(loses.deriv.v), 0.0)
+    assert_equal(Float64(loses.value), 1.0)
+    assert_equal(Float64(loses.deriv), 0.0)
 
 
 def main() raises:

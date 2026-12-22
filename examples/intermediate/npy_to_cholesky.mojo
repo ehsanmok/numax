@@ -37,13 +37,13 @@ from std.python import Python
 
 from max.gpu.host import DeviceContext
 
-from numax import Dual, Plain
+from numax import Dual
 from numax.core.tensor import Tensor, to_array, to_tensor
 from numax.io import numpy  # numax's .npy reader; `np` below is NumPy itself
 from numax.linalg import cholesky, det
 
 comptime dtype = DType.float64
-comptime P = Plain[dtype]
+comptime P = Scalar[dtype]
 comptime N = 3
 
 
@@ -88,6 +88,6 @@ def main() raises:
     # d(det A)/dA[0,0], which is the cofactor of that entry.
     var seeded = to_array[Dual[P]](loaded)
     var a00 = seeded[0].value.copy()
-    seeded[0] = Dual[P](a00^, P.one())
+    seeded[0] = Dual[P](a00^, P(1.0))
     var d = det[Dual[P], N](seeded)
     print("det A =", d.value, "  d(det A)/dA[0,0] =", d.deriv)

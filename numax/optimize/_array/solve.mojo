@@ -17,7 +17,7 @@ derivatives exactly:
 def cubic[U: FloatLike](x: U) -> U:
     return x * x * x - U.constant(2.0)
 
-var root = newton[f=cubic](Plain[DType.float64, 1].constant(1.0))
+var root = newton[f=cubic](Float64(1.0))
 ```
 
 That `f: def[U: FloatLike](U) thin -> U` parameter is the whole design.
