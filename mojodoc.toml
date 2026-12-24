@@ -6,7 +6,8 @@ repository = "https://github.com/ehsanmok/numax"
 [theme]
 accent = "#6378ff"
 mode = "auto"
-logo = "logo.png"
+logo = "docs/logo.svg"
+favicon = "docs/favicon.svg"
 custom_css = "docs/brand.css"
 footer = "νMAX · Apache 2.0 with LLVM Exceptions"
 
@@ -33,6 +34,8 @@ links = [
   "Quickstart|/docs/quickstart/index.html",
   "Guides|/docs/guides/linear-algebra/index.html",
   "Examples|/docs/examples/index.html",
+  "Architecture|/docs/architecture/index.html",
+  "Performance|/docs/performance/index.html",
 ]
 
 [pages]

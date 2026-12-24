@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="νMAX">
+  <defs>
+    <linearGradient id="f-wave" x1="9" y1="32" x2="56" y2="32" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22d3ee"/>
+      <stop offset="55%" stop-color="#6378ff"/>
+      <stop offset="100%" stop-color="#8f74ff"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="#0b1019"/>
+  <path d="M10 24 C14 13 24 12 25 25 C26 37 24 49 33 49 C45 49 44 16 54 16" stroke="url(#f-wave)" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <g fill="#22d3ee">
+    <circle cx="35" cy="17" r="2.3"/>
+    <circle cx="34.5" cy="26" r="2.3"/>
+    <circle cx="34" cy="35" r="2.3"/>
+  </g>
+</svg>

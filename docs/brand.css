@@ -1,20 +1,23 @@
 /* νMAX documentation brand styling for mojodoc */
 
 :root {
-  --content-max-width: 920px;
+  --content-max-width: 940px;
   --sidebar-width: 288px;
-  --numax-cyan: #22d3ee;
+  --numax-blue: #6378ff;
   --numax-violet: #7c5cff;
+  --numax-cyan: #22d3ee;
 }
 
 :root, [data-theme="dark"] {
-  --bg-void: #070a10;
-  --bg-deep: #0b1019;
-  --bg-surface: #111827;
-  --bg-raised: #161f31;
-  --bg-elevated: #1e293b;
+  --bg-void: #080b12;
+  --bg-deep: #0d121d;
+  --bg-surface: #131a29;
+  --bg-raised: #192236;
+  --bg-elevated: #222e46;
+  --code-bg: #0c111c;
+  --code-text: #e4e4e7;
   --border-subtle: rgba(148, 163, 184, 0.14);
-  --border-default: rgba(148, 163, 184, 0.24);
+  --border-default: rgba(148, 163, 184, 0.25);
 }
 
 [data-theme="light"] {
@@ -23,25 +26,51 @@
   --bg-surface: #ffffff;
   --bg-raised: #f8fafc;
   --bg-elevated: #e2e8f0;
+  --code-bg: #f6f8fa;
+  --code-text: #1f2328;
   --border-subtle: rgba(15, 23, 42, 0.09);
   --border-default: rgba(15, 23, 42, 0.16);
 }
 
 .logo-img {
   height: 28px;
-  border-radius: 4px;
+  width: auto;
+  border-radius: 6px;
+}
+
+/* Keep top navbar links and search bar cleanly separated on every viewport */
+.header-left {
+  flex-shrink: 0;
+}
+
+.header-nav {
+  gap: 0.25rem;
+}
+
+.header-nav-link {
+  white-space: nowrap;
+  padding: 0.25rem 0.6rem;
+}
+
+.header-center {
+  position: static;
+  transform: none;
+  margin-left: auto;
+  margin-right: 1rem;
+  flex-shrink: 1;
 }
 
 .prose p,
 .prose ul,
 .prose ol {
-  max-width: 78ch;
+  max-width: 80ch;
 }
 
 .prose table {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: var(--bg-surface);
+  overflow: hidden;
 }
 
 .prose thead {
@@ -53,17 +82,45 @@
 }
 
 .prose code:not(pre code) {
-  padding: 0.12em 0.38em;
+  padding: 0.14em 0.4em;
   border-radius: 5px;
   background: var(--bg-elevated);
   font-size: 0.88em;
 }
 
-.prose pre {
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+.prose .code-block {
+  background: var(--code-bg);
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+}
+
+.prose .code-block pre {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.prose pre:not(.code-block pre) {
+  background: var(--code-bg);
+  color: var(--code-text);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+  border: 1px solid var(--border-subtle);
 }
 
 .prose blockquote {
-  border-left: 3px solid var(--numax-cyan);
-  background: color-mix(in srgb, var(--ember) 8%, transparent);
+  border-left: 3px solid var(--numax-blue);
+  background: color-mix(in srgb, var(--numax-blue) 8%, transparent);
+}
+
+/* Excalidraw SVG diagrams: let mojodoc manage .excalidraw-pair display toggling */
+.prose img.excalidraw-img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 12px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.08);
+}
+
+[data-theme="dark"] .prose img.excalidraw-dark {
+  border-color: var(--border-default);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.48);
 }
