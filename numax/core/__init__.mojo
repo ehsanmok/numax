@@ -22,7 +22,7 @@ from numax.core.functional import map, reduce, reduce_axis   # the engine
 
 The conformers and `functional` are tier 1: fixed iteration counts, no
 per-lane branching, launchable inside a GPU thread. `ops`, `elementwise`,
-`logic` and `sorting` are tier 2: `Plain`-only. `ops`, `elementwise` and
+`logic` and `sorting` are tier 2: `SIMD`-only. `ops`, `elementwise` and
 `logic` are tier 2 in shape only -- like `rowwise`, one body serves both
 targets through `_drive`, and every routine in them takes `gpu: Bool = False`
 as its last compile-time parameter. The operators on `Tensor` cannot spell

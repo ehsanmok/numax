@@ -1,7 +1,7 @@
 """Solvers for banded and Toeplitz systems. `scipy.linalg`'s `solve_banded`
 family.
 
-**This module is tier 2 and `Plain`-only, and its pivoted eliminations
+**This module is tier 2 and `SIMD`-only, and its pivoted eliminations
 are host-side.** A banded elimination has no `O(n^3)` term: its work is
 `O(n * bandwidth^2)`, spread over `n` sequential column steps that each
 touch a `bandwidth x bandwidth` corner. There is no GEMM to hand anything

@@ -266,19 +266,19 @@ def main() raises:
 **Source:** [`examples/intermediate/npy_to_cholesky.mojo`](https://github.com/ehsanmok/numax/blob/main/examples/intermediate/npy_to_cholesky.mojo)
 **Run:** `pixi run example-npy-to-cholesky`
 
-When you want exact derivatives through a factorization ($\partial L / \partial A_{ij}$, $\partial x / \partial A_{ij}$, or $\partial \det(A)/\partial A_{00}$), lift a `Tensor` into the `FloatLike` `Array` tier with `to_array`, run the same `cholesky` / `det` / `eigh` name at `Dual[Plain]`, and lower results back to `Tensor` with `to_tensor`:
+When you want exact derivatives through a factorization ($\partial L / \partial A_{ij}$, $\partial x / \partial A_{ij}$, or $\partial \det(A)/\partial A_{00}$), lift a `Tensor` into the `FloatLike` `Array` tier with `to_array`, run the same `cholesky` / `det` / `eigh` name at `Dual[Float64]`, and lower results back to `Tensor` with `to_tensor`:
 
 ```mojo
 from std.python import Python
 from max.gpu.host import DeviceContext
 
-from numax import Dual, Plain
+from numax import Dual
 from numax.core.tensor import to_array, to_tensor
 from numax.io import numpy
 from numax.linalg import cholesky, det
 
 comptime dtype = DType.float64
-comptime P = Plain[dtype]
+comptime P = Scalar[dtype]
 comptime N = 3
 
 def main() raises:
@@ -289,7 +289,7 @@ def main() raises:
     var a = np.array([[4.0, 2.0, 0.6], [2.0, 5.0, 1.2], [0.6, 1.2, 3.0]], dtype="float64")
     np.save("/tmp/numax_spd.npy", a)
 
-    # 2. Load as a Tensor, lift to Array[Plain], factor with Cholesky, and lower back
+    # 2. Load as a Tensor, lift to Array[Float64], factor with Cholesky, and lower back
     var loaded = numpy.load[dtype, N, N]("/tmp/numax_spd.npy", ctx=ctx)
     var lower = cholesky[P, N](to_array[P](loaded))
     var factor = to_tensor[dtype, N, N](lower, ctx)

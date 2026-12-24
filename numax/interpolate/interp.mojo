@@ -16,7 +16,7 @@ too. Each docstring names its order, and `polyval` says how to get the
 other one.
 
 **This module is tier 2.** Each routine is one `elementwise` launch over
-the query points -- host-driven, device-resident, `Plain`-only -- and
+the query points -- host-driven, device-resident, `SIMD`-only -- and
 inside that launch a lane may branch on data: the interval search is a
 bisection whose trip count is `log2(n)` and whose path depends on the
 query. That is exactly what the `FloatLike` tier cannot do, and why

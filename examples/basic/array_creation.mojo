@@ -3,7 +3,7 @@
 `zeros`/`ones`/`full`/`eye`/`linspace`/`logspace` build a new `Tensor` --
 an owned buffer with its shape in its type -- and `transpose`/`squeeze`/
 `stack`/`reshape`/`concatenate`/`split` rearrange one. Elements are read
-and written with `a[i]` and `a[r, c]`. Every function here is `Plain`-only
+and written with `a[i]` and `a[r, c]`. Every function here is `SIMD`-only
 (no `FloatLike` conformer involvement): this is the NumPy/SciPy-parity
 half of `numax`, not the composable-type half `basic/gaussian.mojo`
 demonstrates.

@@ -34,7 +34,7 @@ kind of ceiling `schur` itself names.
 - `funm(a, f)` is the block Parlett recurrence: `f` on each diagonal block
   -- a `1 x 1` block directly, a `2 x 2` block `B = mu I + nu J` with `J^2 =
   -I` as `Re f(mu + i nu) I + Im f(mu + i nu) J`, evaluating `f` over
-  `Complex[Plain]` so the same `FloatLike` function serves both -- and then
+  `Complex[Float64]` so the same `FloatLike` function serves both -- and then
   `T_ii F_ij - F_ij T_jj = F_ii T_ij - T_ij F_jj + sum_k (F_ik T_kj - T_ik
   F_kj)` for the blocks above the diagonal, each a Sylvester equation of
   order at most four. That recurrence divides by eigenvalue differences,
@@ -62,7 +62,7 @@ kind of ceiling `schur` itself names.
 
 The real forms are what these return, so a matrix with an eigenvalue on
 the closed negative real axis -- where `sqrt` and `log` are complex --
-comes back with NaN in it from the scalar `sqrt`/`ln` at `Plain`, where
+comes back with NaN in it from the scalar `sqrt`/`ln` at `SIMD`, where
 SciPy switches to a complex result. `expm_frechet` and `expm_cond` are
 still not here.
 
@@ -446,7 +446,7 @@ def _complex_block[
 ] where dtype.is_floating_point():
     """`f` of a `2 x 2` Schur block with a complex pair `mu +- i nu`: `B =
     mu I + nu J` with `J^2 = -I`, so `f(B) = Re f(lambda) I + Im f(lambda) J`
-    with `f` evaluated once over `Complex[Plain]`."""
+    with `f` evaluated once over `Complex[Float64]`."""
     comptime P = Scalar[dtype]
     var a = block[0]
     var b = block[1]
@@ -744,8 +744,8 @@ def funm[
 
     **Tier 2.** `schur` reduces `a` to real Schur form with the cubic term
     in `linalg.matmul`, the block Parlett recurrence evaluates `f` on the
-    quasi-triangular factor on the host -- `f` itself at `Plain` on a `1 x
-    1` block and over `Complex[Plain]` on a `2 x 2` one -- and `Z f(T) Z^T`
+    quasi-triangular factor on the host -- `f` itself at `SIMD` on a `1 x
+    1` block and over `Complex[Float64]` on a `2 x 2` one -- and `Z f(T) Z^T`
     returns through two `matmul`s. The module docstring has the recurrence
     and its one singularity: two coupled Schur blocks with the same
     eigenvalue raise.
@@ -762,7 +762,7 @@ def funm[
     Parameters:
         T: The `TensorLike` type of `a`, a square floating-point matrix.
         f: The scalar function to lift, generic over `FloatLike` so it can be
-            evaluated at `Plain` and at `Complex[Plain]`.
+            evaluated at `SIMD` and at `Complex[Float64]`.
         gpu: Whether the Schur reduction and the closing `Z F Z^T` products
             run as kernels on `a`'s accelerator; the recurrence on the
             quasi-triangular factor always runs on the host.
@@ -802,7 +802,7 @@ def sqrtm[
     principal square roots and never vanish, so repeated and defective
     eigenvalues are fine -- then `Z U Z^T`. Real for a matrix with no
     eigenvalue on the closed negative real axis; where there is one the
-    scalar `sqrt` at `Plain` is NaN and so is the result, which is at least
+    scalar `sqrt` at `SIMD` is NaN and so is the result, which is at least
     loud. `numax.linalg.sqrtm` is the symmetric positive definite
     route through `eigh` for matrices small enough to live in registers.
 

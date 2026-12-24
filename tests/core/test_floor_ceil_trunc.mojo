@@ -61,7 +61,7 @@ def test_plain_floor_ceil_trunc_on_an_exact_integer_is_a_no_op() raises:
 
 
 def test_dual_floor_ceil_trunc_zero_the_derivative() raises:
-    # Step functions: the value follows Plain, the derivative is zero
+    # Step functions: the value follows SIMD, the derivative is zero
     # (almost everywhere -- the discontinuity at each integer isn't
     # represented specially, matching every other blend in this library
     # that clamps rather than special-cases a measure-zero set).

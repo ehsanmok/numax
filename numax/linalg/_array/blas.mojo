@@ -6,7 +6,7 @@ every one of these launches inside a GPU thread at any conformer and
 differentiates when instantiated at `Dual`.
 
 The vectorization axis is the batch, not the vector: at
-`Plain[dtype, w]` each `Array` element holds a `w`-wide `SIMD`, so a loop
+`SIMD[dtype, w]` each `Array` element holds a `w`-wide `SIMD`, so a loop
 here is `w` independent problems in lockstep. That is the opposite of what
 the `Tensor` tier in `numax.linalg.blas` does, which vectorizes along the
 vector and hands the work to MAX. At `w = 1` these are scalar loops and
@@ -25,7 +25,7 @@ def dot[T: FloatLike, n: Int](a: Array[T, n], b: Array[T, n]) -> T:
 
     Summed in order rather than pairwise, so the rounding is the obvious
     one and a caller who cares can recover the lost bits by calling this at
-    `Compensated` instead of `Plain`. That is the whole reason a `dot` this
+    `Compensated` instead of `SIMD`. That is the whole reason a `dot` this
     small is worth writing: MAX ships no BLAS-1 at all, and no BLAS
     anywhere is generic over its scalar type.
     """

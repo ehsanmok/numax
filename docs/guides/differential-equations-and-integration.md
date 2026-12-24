@@ -23,7 +23,7 @@ summary: Sampled quadrature, adaptive 1-D/2-D/3-D integration, differentiating t
 **Source:** [`examples/intermediate/quadrature.mojo`](https://github.com/ehsanmok/numax/blob/main/examples/intermediate/quadrature.mojo)
 **Run:** `pixi run example-quadrature`
 
-Gauss-Legendre quadrature nodes in νMAX are themselves computed at compile time by running νMAX's own Newton solver through `Dual` on `numax.special.legendre_p`. And because `gauss_legendre` is written against `FloatLike`, calling it at `Dual[Plain]` differentiates right through the integral with no Leibniz rule written by hand:
+Gauss-Legendre quadrature nodes in νMAX are themselves computed at compile time by running νMAX's own Newton solver through `Dual` on `numax.special.legendre_p`. And because `gauss_legendre` is written against `FloatLike`, calling it at `Dual[Float64]` differentiates right through the integral with no Leibniz rule written by hand:
 
 $$F(b) = \int_0^b e^{-t^2}\,dt \implies F'(b) = e^{-b^2}$$
 
@@ -34,13 +34,13 @@ from std.math import cos as cos_f64
 from std.math import exp as exp_f64
 
 from numax import (
-    Dual, FloatLike, Plain,
+    Dual, FloatLike,
     chebyshev_t, hermite_h, laguerre_l, legendre_p,
 )
 from numax.integrate import gauss_legendre, simpson, trapezoid
 from numax.optimize import newton
 
-comptime P = Plain[DType.float64, 1]
+comptime P = Float64
 comptime D = Dual[P]
 
 
@@ -59,13 +59,13 @@ def sine[U: FloatLike](x: U) -> U:
 def main() raises:
     # 1. Derivative-free Newton root of cos(x) - x (Dottie number)
     var dottie = newton[f=cos_minus_x](P.constant(1.0))
-    print("root of cos(x) - x =", dottie.v)
+    print("root of cos(x) - x =", dottie)
 
     # 2. 8-point Gauss-Legendre vs 64-point Simpson and Trapezoid on int_0^pi sin(x) dx = 2
     var pi = 3.141592653589793
-    var g8 = Float64(gauss_legendre[f=sine, n=8](P.constant(0.0), P.constant(pi)).v)
-    var s64 = Float64(simpson[f=sine, num_panels=32](P.constant(0.0), P.constant(pi)).v)
-    var t64 = Float64(trapezoid[f=sine, num_intervals=64](P.constant(0.0), P.constant(pi)).v)
+    var g8 = Float64(gauss_legendre[f=sine, n=8](P.constant(0.0), P.constant(pi)))
+    var s64 = Float64(simpson[f=sine, num_panels=32](P.constant(0.0), P.constant(pi)))
+    var t64 = Float64(trapezoid[f=sine, num_intervals=64](P.constant(0.0), P.constant(pi)))
     print("gauss-legendre (8 pts)  err =", abs(g8 - 2.0))
     print("simpson        (64 pts) err =", abs(s64 - 2.0))
     print("trapezoid      (64 pts) err =", abs(t64 - 2.0))
@@ -75,14 +75,14 @@ def main() raises:
     var seeded = gauss_legendre[f=bell, n=16](
         D.constant(0.0), D(P.constant(b), P.constant(1.0))
     )
-    print("F(b)      =", seeded.value.v)
-    print("F'(b)     =", seeded.deriv.v)
+    print("F(b)      =", seeded.value)
+    print("F'(b)     =", seeded.deriv)
     print("exp(-b^2) =", exp_f64(-b * b))
 
     # 4. Orthogonal polynomials at x = 0.6 and Chebyshev identity T_5(cos theta) = cos(5 theta)
     var x = P.constant(0.6)
-    print("P_5, H_5, L_5, T_5 =", legendre_p(5, x).v, hermite_h(5, x).v, laguerre_l(5, x).v, chebyshev_t(5, x).v)
-    print("T_5(cos 0.9) =", chebyshev_t(5, P.constant(cos_f64(0.9))).v, "vs cos(4.5) =", cos_f64(4.5))
+    print("P_5, H_5, L_5, T_5 =", legendre_p(5, x), hermite_h(5, x), laguerre_l(5, x), chebyshev_t(5, x))
+    print("T_5(cos 0.9) =", chebyshev_t(5, P.constant(cos_f64(0.9))), "vs cos(4.5) =", cos_f64(4.5))
 ```
 
 ## Choosing an ODE solver
@@ -123,7 +123,7 @@ def main() raises:
 
 Because fixed-step `rk4` is Tier 1 (fixed step count, no data-dependent branching), an entire trajectory integration fits inside a `map` kernel body: on CPU each SIMD lane integrates an independent trajectory, and on GPU each thread integrates one trajectory to completion.
 
-Evaluating the same `rk4` kernel at `Dual[Plain[f32, w]]` returns the trajectory sensitivity $\partial y(T)/\partial y_0$ alongside the state. For Newton cooling toward a drifting ambient temperature,
+Evaluating the same `rk4` kernel at `Dual[SIMD[f32, w]]` returns the trajectory sensitivity $\partial y(T)/\partial y_0$ alongside the state. For Newton cooling toward a drifting ambient temperature,
 
 $$\frac{dy}{dt} = -1.5\bigl(y - \sin(t)\bigr)$$
 
@@ -133,7 +133,7 @@ the equation is linear in $y$, so the exact sensitivity is $\partial y(1)/\parti
 from max.gpu.host import DeviceContext
 from std.math import exp as exp_f64
 
-from numax import Dual, FloatLike, Plain, Static
+from numax import Dual, FloatLike, Static
 from numax.integrate import rk4
 from numax.core.functional import map
 
@@ -148,19 +148,19 @@ def cooling[U: FloatLike](t: U, y: U) -> U:
 
 
 def trajectory_step[w: Int](y0: SIMD[dtype, w]) -> SIMD[dtype, w]:
-    comptime P = Plain[dtype, w]
+    comptime P = SIMD[dtype, w]
     return rk4[f=cooling, num_steps=num_steps](
         P.constant(0.0), P(y0), P.constant(t_final)
-    ).v
+    )
 
 
 def sensitivity_step[w: Int](y0: SIMD[dtype, w]) -> SIMD[dtype, w]:
-    """dy(t_final)/dy0 from the same integrator by swapping Plain for Dual."""
-    comptime P = Plain[dtype, w]
+    """dy(t_final)/dy0 from the same integrator by swapping SIMD for Dual."""
+    comptime P = SIMD[dtype, w]
     comptime D = Dual[P]
     return rk4[f=cooling, num_steps=num_steps](
         D.constant(0.0), D(P(y0), P.constant(1.0)), D.constant(t_final)
-    ).deriv.v
+    ).deriv
 
 
 def main() raises:
@@ -203,7 +203,7 @@ For Monte Carlo ensembles rather than fixed grids, `Generator(seed=2026).uniform
 
 ```mojo
 from max.gpu.host import DeviceContext
-from numax import Plain, Static
+from numax import Static
 from numax.core.numeric import FloatLike
 from numax.integrate import rk4
 from numax.stats import Generator
@@ -218,8 +218,8 @@ def cooling[U: FloatLike](t: U, y: U) -> U:
 
 
 def trajectory_step[w: Int](y0: SIMD[dtype, w]) -> SIMD[dtype, w]:
-    comptime P = Plain[dtype, w]
-    return rk4[f=cooling, num_steps=32](P.constant(0.0), P(y0), P.constant(1.0)).v
+    comptime P = SIMD[dtype, w]
+    return rk4[f=cooling, num_steps=32](P.constant(0.0), P(y0), P.constant(1.0))
 
 
 def main() raises:
@@ -228,8 +228,10 @@ def main() raises:
     var gpu = DeviceContext()
 
     # Identical Philox stream drawn on CPU and directly on GPU
-    var y0_cpu = Generator(seed=2026).uniform[dtype, n](-2, 2, ctx=cpu)
-    var y0_gpu = Generator(seed=2026).uniform[dtype, n, gpu=True](-2, 2, ctx=gpu)
+    var cpu_rng = Generator(seed=2026)
+    var gpu_rng = Generator(seed=2026)
+    var y0_cpu = cpu_rng.uniform[dtype, n](-2, 2, ctx=cpu)
+    var y0_gpu = gpu_rng.uniform[dtype, n, gpu=True](-2, 2, ctx=gpu)
 
     var yt_cpu = Ensemble(cpu)
     var yt_gpu = Ensemble(gpu)

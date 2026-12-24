@@ -30,7 +30,6 @@ This complete example evaluates `norm.cdf` across a whole tensor, calls scalar `
 from std.math import sin
 from max.gpu.host import DeviceContext
 
-from numax import Plain
 from numax.core.tensor import Static
 from numax.stats import (
     corrcoef, cov, describe, histogram, linregress,
@@ -38,7 +37,7 @@ from numax.stats import (
 )
 
 comptime dtype = DType.float64
-comptime P = Plain[dtype]
+comptime P = Scalar[dtype]
 comptime n = 256
 
 
@@ -59,9 +58,9 @@ def main() raises:
     var probs = norm.cdf(grid, Scalar[dtype](0), Scalar[dtype](1))
     print("norm.cdf([-2, -1, 0, 1, 2]):", probs)
 
-    # Same namespace on a FloatLike scalar (swap Plain for Dual to differentiate)
-    print("norm.ppf(0.975) =", norm.ppf(P.constant(0.975), P.constant(0.0), P.one()).v)
-    print("norm.sf(1.96)   =", norm.sf(P.constant(1.96), P.constant(0.0), P.one()).v)
+    # Same namespace on a FloatLike scalar (swap Float64 for Dual to differentiate)
+    print("norm.ppf(0.975) =", norm.ppf(P(0.975), P(0), P(1)))
+    print("norm.sf(1.96)   =", norm.sf(P(1.96), P(0), P(1)))
 
     # 2. Quantiles, percentiles, and 8-bin histogram
     var xs = sample(ctx, 0.0)
@@ -101,7 +100,7 @@ Accumulating 200,000 `float32` samples of $x_i = 1.0 + 0.01 \sin(i)$ loses low-o
 ```mojo
 from std.math import sin
 from max.gpu.host import DeviceContext
-from numax import Compensated, Plain
+from numax import Compensated
 from numax.core.tensor import full
 from numax.stats import (
     argmax, argmin, cumprod, max, mean, median, min, mode, prod,
@@ -113,25 +112,25 @@ comptime dtype = DType.float32
 def main() raises:
     var ctx = DeviceContext.cpu()
 
-    # 1. Plain-only Tensor reductions (argmax/argmin delegate to MAX nn.argmaxmin)
+    # 1. SIMD-only Tensor reductions (argmax/argmin delegate to MAX nn.argmaxmin)
     var xs = full[dtype, 6](0, ctx=ctx)
     var vals = [3.0, 1.0, 9.0, 2.0, 7.0, 2.0]
     for i in range(6):
         xs[i] = Scalar[dtype](vals[i])
     print("sum:", sum(xs), "median:", median(xs), "mode:", mode(xs), "argmax:", argmax(xs))
 
-    # 2. FloatLike-generic variance/stddev over 200,000 float32 samples: Plain vs Compensated
+    # 2. FloatLike-generic variance/stddev over 200,000 float32 samples: SIMD vs Compensated
     comptime n = 200_000
-    var plain_list = List[Plain[dtype]](capacity=n)
+    var plain_list = List[Scalar[dtype]](capacity=n)
     var comp_list = List[Compensated[dtype, 1]](capacity=n)
     for i in range(n):
         var x = Float64(1.0) + Float64(0.01) * Float64(sin(Float64(i)))
-        plain_list.append(Plain[dtype](Scalar[dtype](x)))
+        plain_list.append(Scalar[dtype](x))
         comp_list.append(Compensated[dtype, 1](Scalar[dtype](x), Scalar[dtype](0)))
 
-    print("Plain variance (f32)      :", variance(plain_list).v)
+    print("variance (f32)            :", variance(plain_list))
     print("Compensated variance (~f64):", variance(comp_list).value)
-    print("Plain stddev              :", stddev(plain_list).v)
+    print("stddev (f32)              :", stddev(plain_list))
     print("Compensated stddev        :", stddev(comp_list).value)
 ```
 

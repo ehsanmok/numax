@@ -85,7 +85,7 @@ loop; `reduce_block_gpu` is one thread block's worth of a shared-memory tree
 reduction, writing one partial value per block -- combine the (small)
 partials buffer with `reduce` again, CPU-side, for the final scalar.
 `add_combine`/`max_combine` are the two ready-made `combine` functions most
-callers want, pre-composed for `Plain[dtype]` from `add_op`/`max_op` (both
+callers want, pre-composed for `Scalar[dtype]` from `add_op`/`max_op` (both
 `FloatLike`-generic, in case a future caller wants to fold `Dual` or
 `Compensated` values directly instead).
 
@@ -361,12 +361,12 @@ def map[
     With `width=1` the tail loop is unreachable dead code that collapses to
     the old bounds check.
 
-    `step` is typically `wrap` -> a `FloatLike` kernel -> `unwrap` composed
-    into one function, e.g. for `gaussian` over `Plain`:
+    `step` is typically a `FloatLike` kernel at `SIMD[dtype, w]`, e.g. for
+    `gaussian` (which `map_kernel[gaussian](xs)` spells without the step):
 
     ```mojo
     def gaussian_step[w: Int](x: SIMD[dtype, w]) -> SIMD[dtype, w]:
-        return gaussian(Plain[dtype, w](x)).v
+        return gaussian(x)
 
     map[width = simd_width_of[dtype](), step=gaussian_step](xs, ys)
     ```
@@ -730,7 +730,7 @@ def map_blocks[
     solves, 3x3 eigenproblems or 6-state integrations. This is that walk:
     `step` receives one lane's entire problem as an `Array` of raw `SIMD`
     and returns its entire answer, so the body is free to wrap the block
-    into `Array[Plain[dtype, w], k_in]`, or `Dual[Plain[dtype, w]]` for the
+    into `Array[SIMD[dtype, w], k_in]`, or `Dual[SIMD[dtype, w]]` for the
     derivative, and call an `Array`-tier algorithm inside the lane.
     `examples/advanced/batched_solve.mojo` runs 4096 Cholesky solves and
     their sensitivities this way, on CPU lanes and on the GPU.
@@ -753,7 +753,7 @@ def map_blocks[
     reason: a lane's `SIMD` holds `w` different problems, so a branch on a
     value branches for all of them at once. What `map_blocks` adds is only
     how much state one lane may carry, and the ceiling on that is
-    registers -- `k_in + k_out` values per lane at `Plain`, twice that at
+    registers -- `k_in + k_out` values per lane at `SIMD`, twice that at
     `Dual`, and the whole `Array` the body builds on top.
 
     `gpu` picks the target the way every other `gpu: Bool` in numax does.

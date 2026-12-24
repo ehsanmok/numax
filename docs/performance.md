@@ -21,6 +21,8 @@ summary: Per-processor CPU and GPU benchmark measurements, roofline analysis, an
 The headline benchmark is one line:
 
 ```mojo
+from numax import FloatLike
+
 def gaussian[T: FloatLike](x: T) -> T:
     return (-(x * x)).exp()
 ```
@@ -255,7 +257,7 @@ The harness also found what governed the whole table until it was
 fixed: Mojo's `std.math` `exp`, `log`, and `erf` are not correctly rounded
 at float64 (`exp(1.0)` is wrong from the 13th significant digit, `log`
 has a `2e-10` absolute floor, `erf` uses float32 coefficients, while
-`sin`, `sqrt` and `erfc` are within a few ulp). `Plain` now takes those
+`sin`, `sqrt` and `erfc` are within a few ulp). `SIMD` now takes those
 three from `numax/core/libm.mojo` -- fdlibm's algorithms in SIMD form,
 within one ulp -- and every function built on them dropped from `1e-9`
 to `1e-15` relative in the same run: `erf` to 2.1e-16, `lgamma` to

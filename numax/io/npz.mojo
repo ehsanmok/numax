@@ -6,7 +6,7 @@ per named array (uncompressed ZIP store, method 0, with IEEE 802.3 CRC-32),
 byte-compatible with `numpy.savez` and `numpy.load` with zero Python or zlib
 dependencies.
 
-Tier 2, `Plain`-only, host-side.
+Tier 2, `SIMD`-only, host-side.
 """
 
 from layout.layout import row_major

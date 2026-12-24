@@ -32,17 +32,17 @@ summary: Unconstrained and constrained minimization, LP/MILP, assignment, GPU-ba
 **Source:** [`examples/advanced/optimize.mojo`](https://github.com/ehsanmok/numax/blob/main/examples/advanced/optimize.mojo)
 **Run:** `pixi run example-optimize`
 
-A central difference $\frac{f(x+h) - f(x-h)}{2h}$ balances $O(h^2)$ truncation error against $O(\varepsilon / h)$ cancellation error, producing a U-shaped error curve whose floor sits near $\varepsilon^{2/3} \approx 5 \times 10^{-11}$ in `float64`. Writing your objective once against `FloatLike` eliminates both error terms: `bfgs` instantiates your objective at `Plain` during line searches and at `Gradient[Plain, n]` when it needs all $n$ partials simultaneously.
+A central difference $\frac{f(x+h) - f(x-h)}{2h}$ balances $O(h^2)$ truncation error against $O(\varepsilon / h)$ cancellation error, producing a U-shaped error curve whose floor sits near $\varepsilon^{2/3} \approx 5 \times 10^{-11}$ in `float64`. Writing your objective once against `FloatLike` eliminates both error terms: `bfgs` instantiates your objective at `SIMD` during line searches and at `Gradient[Float64, n]` when it needs all $n$ partials simultaneously.
 
-The complete example below evaluates the Rosenbrock banana function $f(x, y) = (1 - x)^2 + 100(y - x^2)^2$ at `Plain`, `Dual`, and `Gradient`, compares Tier 1 `newton`, Tier 2 `newton_tol`, and `brentq` on $\cos x - x = 0$, minimizes Rosenbrock from $(-1.2, 1.0)$ with `bfgs`, and sweeps 12 step sizes $h = 10^{-1}, \dots, 10^{-12}$ to measure central differences directly against exact AD:
+The complete example below evaluates the Rosenbrock banana function $f(x, y) = (1 - x)^2 + 100(y - x^2)^2$ at `SIMD`, `Dual`, and `Gradient`, compares Tier 1 `newton`, Tier 2 `newton_tol`, and `brentq` on $\cos x - x = 0$, minimizes Rosenbrock from $(-1.2, 1.0)$ with `bfgs`, and sweeps 12 step sizes $h = 10^{-1}, \dots, 10^{-12}$ to measure central differences directly against exact AD:
 
 ```mojo
 from std.collections import Array
 
-from numax import Dual, FloatLike, Gradient, Plain
+from numax import Dual, FloatLike, Gradient
 from numax.optimize import bfgs, brentq, newton, newton_tol
 
-comptime P = Plain[DType.float64, 1]
+comptime P = Float64
 comptime G = Gradient[P, 2]
 
 
@@ -60,7 +60,7 @@ def value_at(x: Float64, y: Float64) -> Float64:
     var v = Array[P, 2](fill=P.constant(0.0))
     v[0] = P.constant(x)
     v[1] = P.constant(y)
-    return Float64(rosenbrock[P](v^).v)
+    return Float64(rosenbrock[P](v^))
 
 
 def main() raises:
@@ -93,7 +93,7 @@ def main() raises:
         best_err = min(best_err, abs(fd - analytic))
         h /= 10.0
     print("best finite-difference error:", best_err)
-    print("forward-mode AD error       :", abs(Float64(g.grad[0].v) - analytic))
+    print("forward-mode AD error       :", abs(Float64(g.grad[0]) - analytic))
 ```
 
 ## SciPy-style entry points and method selection
@@ -101,7 +101,7 @@ def main() raises:
 **Source:** [`examples/intermediate/scipy_surface.mojo`](https://github.com/ehsanmok/numax/blob/main/examples/intermediate/scipy_surface.mojo)
 **Run:** `pixi run example-scipy-surface`
 
-The SciPy dispatcher names (`minimize`, `minimize_scalar`, `root_scalar`, `root`, `nnls`) take the same `method=` strings you already use in Python, with `halley` automatically reading both $f'$ and $f''$ off `Dual[Dual[Plain]]`:
+The SciPy dispatcher names (`minimize`, `minimize_scalar`, `root_scalar`, `root`, `nnls`) take the same `method=` strings you already use in Python, with `halley` automatically reading both $f'$ and $f''$ off `Dual[Dual[Float64]]`:
 
 ```mojo
 from std.collections import Array

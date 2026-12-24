@@ -120,7 +120,7 @@ jobs:
       - name: Type-check the generic surface
         run: pixi run typecheck
 
-      # Every `mojo` block in `docs/quickstart.md` and `README.md` is a
+      # Every `mojo` block in `docs/` and `README.md` is a
       # program a reader will paste; each must compile against this tree.
       - name: Compile the documented snippets
         run: pixi run doc-check

@@ -111,7 +111,7 @@ def test_lifting_at_dual_still_differentiates() raises:
 
 
 def _cholesky_at[eps: Float64]() raises -> Array[P, 4]:
-    """The Cholesky factor of `[[4 + eps, 2], [2, 3]]` at `Plain` -- the
+    """The Cholesky factor of `[[4 + eps, 2], [2, 3]]` at `SIMD` -- the
     finite-difference reference for the `Dual` lowering below."""
     var perturbed = to_array[P](_matrix())
     perturbed[0] = P(4.0 + eps)

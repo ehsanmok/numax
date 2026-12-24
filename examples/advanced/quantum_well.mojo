@@ -8,7 +8,7 @@ function -- and all four again, one well per GPU thread.
 `FloatLike` and never mentions a dtype, a device, or a derivative rule, which
 is what lets the same function answer four different questions here:
 
-- at `Plain`, the ground-state energy itself;
+- at `SIMD`, the ground-state energy itself;
 - at `Dual`, `dE0/dw` alongside it -- the Hellmann-Feynman theorem, with no
   perturbation theory written anywhere, checked against the analytic `1/2`;
 - inside `numax.optimize.newton`, which frequency puts the ground state at a
@@ -34,7 +34,7 @@ Three real limits are visible here rather than hidden:
   which is exactly what lets the eigensolve run inside a GPU thread, and
   also what caps it: `n = 32` roughly quadruples the build time for a
   0.2 percent accuracy gain, and each thread here already holds 2.3 KB at
-  `Plain` and twice that at `Dual`.
+  `SIMD` and twice that at `Dual`.
 - **`eigh` returns eigenvalues in no order**, since sorting is
   data-dependent and this stays tier 1. The minimum comes out of a fold with
   the branchless `min_of` instead, which `Dual` differentiates through to
@@ -95,7 +95,7 @@ def sensitivity_step[w: Int](ws: SIMD[dtype, w]) -> SIMD[dtype, w]:
     """`dE0/dw` for the same frequencies -- the same eigensolve at `Dual`,
     with the derivative seeded to `1`."""
     comptime Pw = SIMD[dtype, w]
-    return ground_energy(Dual[Pw](Pw(ws), Pw.constant(1.0))).deriv
+    return ground_energy(Dual[Pw](Pw(ws), Pw(1.0))).deriv
 
 
 def inversion_step[w: Int](guesses: SIMD[dtype, w]) -> SIMD[dtype, w]:

@@ -1,7 +1,7 @@
 """NumPy-named elementwise mathematics over `Tensor`.
 
 **Tier 2 in shape, both targets in fact**, on the same terms as
-`numax.core.rowwise`: these are `Plain`-only -- `TileTensor` holds raw
+`numax.core.rowwise`: these are `SIMD`-only -- `TileTensor` holds raw
 `dtype` lanes -- but they are not host-only. Every routine here runs through
 `numax.core._drive`, which launches one capturing body on the target its
 `gpu: Bool` parameter names: `max.algorithm.elementwise` on the device, the
@@ -16,7 +16,7 @@ for a target the tensor's memory does not live on is not an error: the call
 falls back to a host walk over `to_host()` and prints one line on `stderr`
 naming the spelling that would not have. `_drive`'s docstring has the rest.
 
-`Plain`-only. `FloatLike` deliberately stays small (`numax/core/numeric.mojo`
+`SIMD`-only. `FloatLike` deliberately stays small (`numax/core/numeric.mojo`
 lists what it carries and why), and the functions here are `std.math` calls
 over raw `SIMD` rather than trait growth: nothing in numax needs `arctanh`
 at `Dual`, and adding twenty methods to the trait to reach parity on names

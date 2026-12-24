@@ -162,7 +162,7 @@ trait FloatLikeBase(Copyable, Deinitable):
         A trait method rather than `Self.one() - self.erf()` uniformly:
         that expression cancels catastrophically for large `self` (`erf`
         is already within rounding distance of `1` there), which is
-        exactly the case a conformer with a real `erfc` -- `Plain`, via
+        exactly the case a conformer with a real `erfc` -- `SIMD`, via
         `std.math.erfc` -- exists to avoid. See `default_erf_approx`
         below for the conformers using it as their `erfc`, too.
 
@@ -550,7 +550,7 @@ def default_erf_approx[T: FloatLike](x: T) -> T:
     this directly as their own `erf()`. Lives here, next to the trait,
     rather than in `numax.special.erf`, so those base numeric types don't have to
     depend on a special-function module built on top of `FloatLike` --
-    `Plain.erf()` skips this entirely in favor of `std.math.erf` (which is
+    `SIMD.erf()` skips this entirely in favor of `std.math.erf` (which is
     GPU-compatible and doesn't share this approximation's cancellation
     error near `x = 0`; see `tests/core/test_compensated.mojo`), and `Dual.erf()`
     skips it via the chain rule over its `Inner`'s own `erf()`.

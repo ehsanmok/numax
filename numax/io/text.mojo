@@ -4,7 +4,7 @@ Supports whitespace-delimited and custom-delimiter (CSV/TSV) text tables,
 comment lines and inline comments, `skiprows`, and optional headers, matching
 `numpy.savetxt` and `numpy.loadtxt`.
 
-Tier 2, `Plain`-only, host-side.
+Tier 2, `SIMD`-only, host-side.
 """
 
 from layout.layout import row_major

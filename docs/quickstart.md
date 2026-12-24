@@ -87,12 +87,12 @@ def main() raises:
 
 ## Exact derivatives without a second function
 
-Write a function once against the `FloatLike` trait. Calling it with `Plain[f64]` computes the value; calling it with `Dual[Plain[f64]]` computes both $f(x)$ and $f'(x)$ in one pass using dual-number arithmetic, with no finite-difference step size to tune.
+Write a function once against the `FloatLike` trait. Calling it with `Float64` computes the value; calling it with `Dual[Float64]` computes both $f(x)$ and $f'(x)$ in one pass using dual-number arithmetic, with no finite-difference step size to tune.
 
 ```mojo
-from numax import Dual, FloatLike, Plain, f64
+from numax import Dual, FloatLike, f64
 
-comptime P = Plain[f64]
+comptime P = Float64
 
 
 def f[T: FloatLike](x: T) -> T:
@@ -139,7 +139,7 @@ Six subpackages (`linalg`, `optimize`, `integrate`, `interpolate`, `fft`, `signa
 ```mojo
 from numax.prelude import *
 
-comptime P = Plain[f64]
+comptime P = Float64
 
 
 def main() raises:

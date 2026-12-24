@@ -26,13 +26,13 @@
 
 `Tensor` owns a MAX `DeviceBuffer` and exposes MAX's `TileTensor`. Operations auto-dispatch to the operand's device when `gpu` is omitted, calling MAX kernels where MAX ships them and extending the rest in MAX's idiom with zero per-vendor code.
 
-Kernels, decompositions, quadrature rules, ODE steps, and root finders written against `FloatLike` run unchanged at `Plain` (hardware SIMD), `Dual` (exact forward-mode derivatives), `Gradient` (full gradients), `Compensated` (extended precision), `Complex`, `Interval`, or `Decimal`, and they nest.
+Kernels, decompositions, quadrature rules, ODE steps, and root finders written against `FloatLike` run unchanged at `SIMD` (hardware SIMD), `Dual` (exact forward-mode derivatives), `Gradient` (full gradients), `Compensated` (extended precision), `Complex`, `Interval`, or `Decimal`, and they nest.
 
 Subpackages cover dense and sparse linear algebra, FFTs with `ComplexTensor`, signal processing, special functions, statistics and distributions, optimization, ODEs and quadrature, interpolation, spatial geometry, clustering, n-d image processing, arbitrary-precision integers, and `.npy`/`.npz`/text I/O.
 
 ## One function, four answers
 
-Discretize the 1-D quantum harmonic oscillator $-\tfrac{1}{2}\psi'' + \tfrac{1}{2}\omega^2 x^2 \psi = E\psi$ on a 24-point grid. Written once against `FloatLike`, the same `ground_energy` function returns the energy at `Plain`, the exact Hellmann-Feynman derivative $dE_0/d\omega$ at `Dual`, the frequency hitting $E_0 = 1$ via `newton`, and a 256-well GPU sweep running an entire $24 \times 24$ `eigh` inside each thread:
+Discretize the 1-D quantum harmonic oscillator $-\tfrac{1}{2}\psi'' + \tfrac{1}{2}\omega^2 x^2 \psi = E\psi$ on a 24-point grid. Written once against `FloatLike`, the same `ground_energy` function returns the energy at `SIMD`, the exact Hellmann-Feynman derivative $dE_0/d\omega$ at `Dual`, the frequency hitting $E_0 = 1$ via `newton`, and a 256-well GPU sweep running an entire $24 \times 24$ `eigh` inside each thread:
 
 ```mojo
 from max.gpu.host import DeviceContext
@@ -43,7 +43,7 @@ from numax.optimize import newton
 from numax.prelude import *
 
 comptime dtype = f32                                # Metal has no double
-comptime P = Plain[dtype]
+comptime P = Scalar[dtype]
 comptime n = 24                                     # grid points over [-4, 4]
 comptime dx = 8.0 / (n - 1)
 comptime kinetic = 1.0 / (dx * dx)
@@ -69,7 +69,7 @@ def detuning[T: FloatLike](w: T) -> T:
     return ground_energy(w) - T.one()
 
 def step[w: Int](ws: SIMD[dtype, w]) -> SIMD[dtype, w]:
-    return ground_energy(Plain[dtype, w](ws)).v
+    return ground_energy(ws)
 
 def main() raises:
     print(ground_energy(P.constant(1.0)))           # 0.49619117  ground-state energy

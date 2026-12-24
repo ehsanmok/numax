@@ -1,7 +1,7 @@
 """`Complex[Inner: FloatLike]`: a complex number over any `FloatLike` base
 type, itself conforming to `FloatLike` -- the same nesting trick `Dual`
-uses (`Complex[Dual[Plain[...]]]` differentiates a complex-valued kernel
-the same way `Dual[Plain[...]]` differentiates a real one, with no changes
+uses (`Complex[Dual[SIMD[...]]]` differentiates a complex-valued kernel
+the same way `Dual[SIMD[...]]` differentiates a real one, with no changes
 to the kernel itself).
 
 **This module is tier 1.** `erf` is a fixed 40-term series and `_atan2` a
@@ -44,7 +44,7 @@ one call site here isn't reason enough to add them: `cosh(b) =
   the defining power series (`erf(z) = (2/sqrt(pi)) * sum_n (-1)^n *
   z^(2n+1) / (n! * (2n+1))`) directly, fixed at 40 terms (`numax`'s usual
   "bounded, uniform work" discipline -- see `numax.special.gamma`'s docstring for
-  why). Checked against `Plain.erf()` along the real axis (where the
+  why). Checked against `SIMD.erf()` along the real axis (where the
   series should reduce to it exactly) and cross-checked for stability
   against a much higher term count off-axis in Python before writing this
   -- accurate for moderate `|z|`, but the series converges roughly like a
@@ -55,7 +55,7 @@ one call site here isn't reason enough to add them: `cosh(b) =
   scoping gap, not an oversight, and not worth a more elaborate algorithm
   until something downstream actually needs `erf` at large complex
   arguments. `erfc` is `one() - erf()` (no complex `erfc`-specific
-  identity is used here to dodge cancellation the way `Plain.erfc()`
+  identity is used here to dodge cancellation the way `SIMD.erfc()`
   does for real arguments).
 """
 

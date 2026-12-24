@@ -7,7 +7,7 @@ control flow branches on it. That is what `numax.integrate`'s module
 docstring rules out for `FloatLike`-generic code, and correctly: two SIMD
 lanes integrating different functions would want different grids, and there
 is no per-lane way to give them one. So the adaptive rule lives here
-instead, `Plain`-only and host-side. See `docs/architecture.md`'s "Two
+instead, `SIMD`-only and host-side. See `docs/architecture.md`'s "Two
 tiers".
 
 ## Tier 1 sibling
@@ -39,7 +39,7 @@ living on the call stack.
 
 Because the panel rule is `gauss_legendre`, which is `FloatLike`-generic,
 the integrand is still an ordinary `FloatLike` kernel. `quad` evaluates it
-at `Plain` -- the adaptive machinery has no meaning at `Dual` -- but the
+at `SIMD` -- the adaptive machinery has no meaning at `Dual` -- but the
 same `f` can be integrated at `Dual` by the tier-1 rule to differentiate
 under the integral sign, with no second implementation. See
 `examples/intermediate/quadrature.mojo`.
@@ -131,7 +131,7 @@ def quad[
     ```
 
     Parameters:
-        f: The `FloatLike`-generic integrand, evaluated here at `Plain`
+        f: The `FloatLike`-generic integrand, evaluated here at `SIMD`
             float64.
         n: The Gauss-Legendre order applied to each panel.
 
@@ -232,7 +232,7 @@ def quad_vec[
     `converged` false if any piece failed.
 
     Parameters:
-        f: The `FloatLike`-generic integrand, evaluated here at `Plain`
+        f: The `FloatLike`-generic integrand, evaluated here at `SIMD`
             float64.
         n: The Gauss-Legendre order applied to each panel.
 
@@ -338,7 +338,7 @@ def solve_ivp[
     based on the values, whether to keep the result and how far to go next.
     That is a data-dependent iteration count, so a SIMD `T` whose lanes
     disagreed about acceptance could not be served, and the whole thing
-    runs on the host at `Plain` instead.
+    runs on the host at `SIMD` instead.
 
     The payoff is the usual one for adaptivity: on a solution with a sharp
     transient followed by a smooth tail, a fixed-step integrator has to use
@@ -351,7 +351,7 @@ def solve_ivp[
 
     Parameters:
         f: The right-hand side `f(t, y)`, a `FloatLike`-generic kernel
-            evaluated here at `Plain` float64.
+            evaluated here at `SIMD` float64.
 
     Args:
         t0: The initial time.
@@ -766,7 +766,7 @@ def fixed_quad[
     `Float64` front door under SciPy's name.
 
     Parameters:
-        f: The `FloatLike`-generic integrand, evaluated here at `Plain`
+        f: The `FloatLike`-generic integrand, evaluated here at `SIMD`
             float64.
         n: The number of Gauss-Legendre nodes.
 
@@ -807,7 +807,7 @@ def dblquad[
 
     Parameters:
         f: The integrand `f(x, y)`, a `FloatLike`-generic kernel evaluated
-            here at `Plain` float64.
+            here at `SIMD` float64.
         n: The number of Gauss-Legendre nodes along each axis.
 
     Args:

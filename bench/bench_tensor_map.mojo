@@ -6,8 +6,8 @@ Two implementations of the same `gaussian(x) = exp(-x^2)` sweep over the same
 1. `raw_gaussian_loop` -- a hand-rolled `std.algorithm.functional.vectorize`
    loop with `SIMD` arithmetic and `std.math.exp` inline, no `FloatLike`, no
    `TileTensor`.
-2. `numax.core.functional.map` -- the same math, but reached through `Plain` (a
-   `FloatLike` conformer) and `gaussian` from `numax.special`, walking a
+2. `numax.core.functional.map` -- the same math, but reached through the `FloatLike`
+   conformance of `SIMD` and `gaussian` from `numax.special`, walking a
    `TileTensor` instead of a raw pointer.
 
 If `numax`'s trait-and-`TileTensor` layer is truly zero-cost, the two should

@@ -629,7 +629,7 @@ def test_simd_lanes_are_independent() raises:
     comptime w = 4
     comptime PW = SIMD[dtype, w]
     var x = PW(SIMD[dtype, w](-1.0, 0.0, 1.0, 2.0))
-    var result = norm.cdf(x, PW.constant(0.0), PW.constant(1.0))
+    var result = norm.cdf(x, PW(0.0), PW(1.0))
     var expected = SIMD[dtype, w](
         0.15865525393145707,
         0.5,

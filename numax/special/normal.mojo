@@ -41,7 +41,7 @@ def ndtr[T: FloatLike](x: T) -> T:
     """The standard normal CDF, `P(Z <= x)`. `scipy.special.ndtr(x)`.
 
     `erfc(-x / sqrt(2)) / 2`, SciPy's own form. `erfc` itself is a few
-    ulp at `Plain`, but the rounding of `x / sqrt(2)` is amplified by
+    ulp at `SIMD`, but the rounding of `x / sqrt(2)` is amplified by
     `erfc`'s slope to a relative error near `x^2 eps` in the lower tail --
     `pixi run accuracy` reads `5.6e-15` over `[-30, 8]` -- as it is in
     SciPy.

@@ -4,7 +4,7 @@
 met or an iteration cap is hit, and branches on data to decide. That is a
 deliberate exception to the fixed-iteration invariant the rest of `numax`
 holds absolutely, and it is why nothing here is `FloatLike`-generic in its
-*driver*: a driver runs on `Plain` values, one problem at a time, and its
+*driver*: a driver runs on `SIMD` values, one problem at a time, and its
 lanes cannot disagree about when to stop. See `docs/architecture.md`'s
 "Two tiers".
 
@@ -32,7 +32,7 @@ def rosenbrock[U: FloatLike](v: Array[U, 2]) -> U:
     return a * a + U.constant(100.0) * b * b
 
 # BFGS gets the exact gradient by calling that same function at
-# `Gradient[Plain[float64], 2]` -- one call, both partials.
+# `Gradient[Float64, 2]` -- one call, both partials.
 var result = bfgs[2, rosenbrock](start)
 ```
 
@@ -363,7 +363,7 @@ def brentq[
     falling back to bisection whenever interpolation would step outside the
     bracket or fail to shrink it fast enough.
 
-    `f` is evaluated at `Plain` only: Brent uses no derivative. Returns
+    `f` is evaluated at `SIMD` only: Brent uses no derivative. Returns
     immediately with `converged=False` if the bracket does not straddle a
     sign change, since every guarantee the method has follows from that
     precondition.
@@ -679,7 +679,7 @@ def _brent_on_interval[
     what bounds the worst case: golden section alone converges linearly, and
     the interpolation only ever accelerates it.
 
-    Derivative-free on purpose. `f` is evaluated at `Plain` only -- a
+    Derivative-free on purpose. `f` is evaluated at `SIMD` only -- a
     minimizer with an exact gradient is `bfgs` or `cg`, and for one variable
     the bracket is the more robust structure anyway, since it cannot leave
     the interval the way a Newton step can.
@@ -1029,7 +1029,7 @@ def bfgs[
     picked, while forward-mode AD is as accurate as the function value.
 
     That is what makes this different from a SciPy port. `f` is an ordinary
-    `FloatLike` kernel -- the same one a caller might evaluate at `Plain`
+    `FloatLike` kernel -- the same one a caller might evaluate at `SIMD`
     for speed, at `Compensated` for precision, or here at `Gradient` for
     derivatives -- and the optimizer picks the conformer it needs.
 
@@ -1967,7 +1967,7 @@ def curve_fit[
     argument to the fit and the model never has to see it.
 
     `model` is an ordinary `FloatLike` kernel -- the same one that
-    evaluates the fitted curve afterward at `Plain` -- and this evaluates
+    evaluates the fitted curve afterward at `SIMD` -- and this evaluates
     it at `Gradient` to get the exact Jacobian in one call per point. The
     `x` argument is passed as a constant, so only the parameters carry
     derivatives.

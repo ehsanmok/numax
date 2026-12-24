@@ -151,7 +151,7 @@ def test_matrix_rank_counts_per_lane() raises:
     """The reason the return type is `T` and not `Int`. Lane 0 carries a
     full-rank matrix and lane 1 a rank-1 one, and one call must report both
     -- which a single `Int` could not."""
-    var a = Array[P2, 9](fill=P2.constant(0.0))
+    var a = Array[P2, 9](fill=P2(0.0))
     var full = [4.0, -1.0, -1.0, -1.0, 4.0, -1.0, -1.0, -1.0, 3.0]
     var deficient = [1.0, 2.0, 3.0, 2.0, 4.0, 6.0, 3.0, 6.0, 9.0]
     for i in range(9):

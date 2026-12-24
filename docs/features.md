@@ -71,7 +71,7 @@ decides what a call returns.
 
 | Type | What you get | Where |
 |---|---|---|
-| `Plain[dtype, width]` | Ordinary `SIMD`, at hardware speed — the baseline every kernel runs at unless you ask for something else. `map` over a `Plain` kernel measures 0.998x a hand-written raw-SIMD loop | [`core/plain.mojo`](../numax/core/plain.mojo) |
+| `SIMD[dtype, width]` | Ordinary `SIMD`, at hardware speed — the baseline every kernel runs at unless you ask for something else. `map` over a `SIMD` kernel measures 0.998x a hand-written raw-SIMD loop | [`core/numeric.mojo`](../numax/core/numeric.mojo) |
 | `Dual[Inner]` | Forward-mode autodiff: `f(x)` and `f'(x)` from one call, by the chain rule built into the arithmetic. Nests for second derivatives | [`core/dual.mojo`](../numax/core/dual.mojo), [`gaussian.mojo`](../examples/basic/gaussian.mojo) |
 | `Gradient[Inner, n_vars]` | Every `∂f/∂xᵢ` from one call, forward-mode: cost grows with `n_vars` (sublinearly — 32 variables cost about 12x one), which is the right trade below a few dozen inputs and the wrong one for a large parameter vector; there is no reverse mode, by measurement ([`parity.md`](parity.md)). Over `Dual` it is a full Hessian and Hessian-vector products | [`core/gradient.mojo`](../numax/core/gradient.mojo), [`hessian.mojo`](../examples/basic/hessian.mojo) |
 | `Compensated[dtype, width]` | A value carried as `a + b`, with `b` holding the rounding error `a` lost — roughly double `dtype`'s precision, same algorithm | [`core/compensated.mojo`](../numax/core/compensated.mojo), [`statistics.mojo`](../examples/intermediate/statistics.mojo) |
@@ -80,17 +80,15 @@ decides what a call returns.
 | `Interval[Inner]` | An enclosure of every `f(x)` for `x` in `[lo, hi]`, including tight `sin`/`cos` over an interval. Exact for monotone kernels (`erf`, `erfc`, `exp`), valid but loose through polynomials (`j0`), and not an enclosure at all through an alternating rational approximation: `gamma` over `[1.5, 2.5]` is `[nan, nan]`, because Lanczos' sum crosses zero as an interval | [`core/interval.mojo`](../numax/core/interval.mojo), [`enclosures.mojo`](../examples/intermediate/enclosures.mojo) |
 
 Every conformer is `Writable`, so `print(d)` shows a `Dual` as its value and
-derivative, an `Interval` as `[lo, hi]`, a `Complex` as `a + bi` — no `.v` to
-reach the raw `SIMD` first. `.v` stays for the cases that want it: arithmetic
-on the raw vector, and returning one from a `map` `step`.
+derivative, an `Interval` as `[lo, hi]`, a `Complex` as `a + bi`.
 
 `f32` and `f64` are `DType.float32` and `DType.float64`, exported so one name
-serves both layers: `linspace[5, f64](...)` where a dtype belongs, `Plain[f64]`
-where a conformer does. `Plain`'s `width` defaults to 1, so `Plain[f64]` is the
-scalar and `Dual[Plain[f64]].seed(x)` is `x` with its derivative set to 1 — the
+serves both layers: `linspace[5, f64](...)` where a dtype belongs, `Float64`
+where a conformer does. `SIMD`'s `width` defaults to 1, so `Float64` is the
+scalar and `Dual[Float64].seed(x)` is `x` with its derivative set to 1 — the
 way nearly every single-variable differentiation starts.
 
-They nest — `Complex[Dual[Plain[...]]]`, `Gradient[Dual[...], n]` — so
+They nest — `Complex[Dual[SIMD[...]]]`, `Gradient[Dual[...], n]` — so
 autodiff, precision and complex arithmetic compose instead of each needing its
 own copy of every kernel. `pi`/`e` (and `pi_at`/`e_at`) are available at any
 conformer from [`core/constants.mojo`](../numax/core/constants.mojo).
@@ -109,7 +107,7 @@ siblings rather than replacements.
 | Tier | Rule | Who |
 |---|---|---|
 | **Tier 1** | Fixed iteration count, no per-lane branching — therefore launchable inside a GPU thread and usable at every conformer | The conformers, the tensor engine, `special`, and the `Array` tiers `linalg`'s `Array` tier, `interpolate`'s `Array` tier, `fft`'s `Array` tier, `signal`'s `Array` tier, `optimize`'s `Array` tier's fixed-iteration `newton`/`halley`/`bisection`, `integrate`'s `Array` tier's fixed-node quadrature and fixed-step ODE steps |
-| **Tier 2** | Free to loop or branch on data; `Plain`-only, host-side unless the row says otherwise | `ops`, `logic`, `sorting`, `io`, `stats`'s order statistics and scans, the `Tensor` tiers of `linalg`, `interpolate`, `fft` and `signal` (host-orchestrated; `gpu=True` still runs MAX's kernels), `optimize`'s converge-to-tolerance minimizers, `integrate`'s adaptive `quad`/`solve_ivp`. `ops`, `elementwise`, `logic`, `rowwise` and `stats`'s monoid reductions are tier 2 in shape only: `Plain`-only, but one body on both targets |
+| **Tier 2** | Free to loop or branch on data; `SIMD`-only, host-side unless the row says otherwise | `ops`, `logic`, `sorting`, `io`, `stats`'s order statistics and scans, the `Tensor` tiers of `linalg`, `interpolate`, `fft` and `signal` (host-orchestrated; `gpu=True` still runs MAX's kernels), `optimize`'s converge-to-tolerance minimizers, `integrate`'s adaptive `quad`/`solve_ivp`. `ops`, `elementwise`, `logic`, `rowwise` and `stats`'s monoid reductions are tier 2 in shape only: `SIMD`-only, but one body on both targets |
 
 ## `numax.core` — the tensor engine
 
@@ -172,7 +170,7 @@ compile time.
 | Manipulation at a computed shape | `reshape_dyn`, `slice` (basic slicing at any rank), `broadcast_to` (NumPy's rules, right-aligned), `concatenate_dyn`, `split_dyn`, `stack_dyn` — all copy into compact storage rather than returning a view, since MAX has no stride-0 broadcast view and a view would borrow from a tensor these do not own | [`core/tensor.mojo`](../numax/core/tensor.mojo) |
 | Indexing | `a[i]` flat on any rank, `a[r, c]` on a rank-2 tensor; `.tile()[i, j, k]` is the general form. On a GPU each access stages its own host mapping — take one `to_host()` and index that instead | [`core/tensor.mojo`](../numax/core/tensor.mojo) |
 | Printing | `print(a)` — `Tensor` conforms to `Writable`; `a.format(precision=8, threshold=..., edge_items=...)` is the same output with the defaults overridden | [`core/tensor.mojo`](../numax/core/tensor.mojo) |
-| Conversion | `to_array`, `to_tensor` — the seam between `Tensor` (shape and device) and `Array[T, n]` (the `FloatLike` conformer layer `numax.linalg`'s `Array` tier, `numax.signal` and `numax.interpolate`'s `Array` tier take). Lifting works at any conformer; lowering is written per conformer, since `FloatLike` can build a value from a `Float64` but not read one back — `Plain` lowers to one tensor, `Dual` to a `(value, derivative)` pair, and `Gradient[.., n_vars]` to a value plus its partials flat in `(variable, element)` order. Every other conformer lowers by taking the component the caller means at `Plain` first | [`core/tensor.mojo`](../numax/core/tensor.mojo), [`npy_to_cholesky.mojo`](../examples/intermediate/npy_to_cholesky.mojo) |
+| Conversion | `to_array`, `to_tensor` — the seam between `Tensor` (shape and device) and `Array[T, n]` (the `FloatLike` conformer layer `numax.linalg`'s `Array` tier, `numax.signal` and `numax.interpolate`'s `Array` tier take). Lifting works at any conformer; lowering is written per conformer, since `FloatLike` can build a value from a `Float64` but not read one back — `SIMD` lowers to one tensor, `Dual` to a `(value, derivative)` pair, and `Gradient[.., n_vars]` to a value plus its partials flat in `(variable, element)` order. Every other conformer lowers by taking the component the caller means at `SIMD` first | [`core/tensor.mojo`](../numax/core/tensor.mojo), [`npy_to_cholesky.mojo`](../examples/intermediate/npy_to_cholesky.mojo) |
 | Matrix builders | `diag`, `diagflat`, `diagonal`, `tri`, `tril`, `triu`, `vander`, `pad` | [`core/tensor.mojo`](../numax/core/tensor.mojo) |
 | Arithmetic and operators | `add`, `subtract`, `multiply`, `divide`, `power`, `mod`, `floor_divide`, `negative`, `invert`, `astype`, and the integer surface `bitwise_and`, `bitwise_or`, `bitwise_xor` (also on `bool`), `left_shift`, `right_shift`, `gcd`, `lcm` — tensor-tensor, tensor-scalar and tensor-tensor at two broadcastable shapes; `astype` is explicit because there is no dtype promotion. Each takes `gpu: Bool = False` last, like the elementwise row below, and the operators -- `+`, `-`, `*`, `/`, `**` against a tensor or a scalar on either side, unary `-`, the in-place `+=`, `-=`, `*=`, `/=`, `**=`, the comparisons `<`, `<=`, `>`, `>=`, `==`, `!=` returning a `bool` mask, and `@` between compile-time-shaped matrices through MAX's `matmul` -- are on `Tensor` and `TensorView` alike, take any other `TensorLike` of the same dtype (a view of other storage, a `Dynamic` beside a `Static`, a broadcastable shape) through the broadcasting free functions, and follow the tensor: on a build with an accelerator `a + b` on a device tensor runs `add[gpu=True]`, checked by `tests/gpu/core/test_operators_gpu.mojo`; at `float64` they stay on the host with the `stderr` notice, since Metal cannot compile a `float64` kernel and numax names no architecture | [`core/ops.mojo`](../numax/core/ops.mojo) |
 | Residency fallback policy | `set_fallback("warn" \| "raise" \| "silent")` and `fallback_policy()` -- what a residency mismatch (a `gpu=True` call on a host tensor, a `gpu=False` one on a device tensor) does: the default one-line `stderr` notice naming the fast spelling, an `Error` with the same text so a test or an agent can assert nothing fell back, or nothing. Process-wide, held in the `NUMAX_FALLBACK` environment variable so it can be set before the program starts | [`core/_drive.mojo`](../numax/core/_drive.mojo) |
@@ -276,8 +274,8 @@ Mojo's one-owning-module-per-name rule costs here.
 | Factorizations | `cholesky` (static or run-time order), `lu_factor` (returning a reusable `LU` with `solve`/`det`, or a `DynamicLU` for a run-time-shaped matrix, which `solve`, `det` and `slogdet` also take), `lu` (SciPy's `P`, `L`, `U` as a `PLU`, unpacked on the device), `ldl` (Bunch-Kaufman `L D L^T` for symmetric indefinite matrices, SciPy's `(lu, d, perm)` as an `LDL`, two single-block device launches), `qr_factor` (returning a `QR` with `r`/`q`/`apply_q_transpose`/`solve`, or a `DynamicQR` with `r`/`q`/`solve` for run-time extents, which `lstsq` also takes), `solve` — MAX ships no factorization on `TileTensor`, so these are numax's, written blocked so the `O(n^3)` trailing update is a matrix product and goes back to `linalg.matmul`. All of them are device-resident: the matrix is copied in and the answer out, and the host touches nothing in between. The panel steps are [`linalg/panel.mojo`](../numax/linalg/panel.mojo) kernels and the trailing update is fused into `matmul`'s epilogue. `LU` and `QR` hold their factors in device memory and carry `gpu` in their type, so solving a device factorization from host code is a compile error |
 | Solves | `solve_triangular` (`upper`/`unit`/`trans`, vector or matrix right-hand side), `cholesky_solve`, `LU.solve` (vector or matrix), `inverse`, `det`, `slogdet` — the last for when the determinant itself leaves `float64`'s range, which it does for ordinary matrices long before the answer stops mattering. MAX ships no triangular solve at any size — `trsm` lives only in its private cuBLAS/rocBLAS bindings, which are per-vendor and so out of bounds — so these are numax's, blocked and device-resident like the factorizations. With one right-hand side the update between diagonal blocks is a `gemv`; with several it is a GEMM and goes to `linalg.matmul`, which is why `inverse` solves against the whole identity at once rather than column by column |
 | Least squares | `lstsq`, and `QR.solve` underneath it — `Q^T b` through the reflectors and then a back substitution against `R`, so `Q` is never formed. The `Array` tier's `lstsq` in the `Tensor` tier's shape, and the only overdetermined solve either tier has. `lstsq` factors and solves in one call; hold the `QR` instead when several right-hand sides share one `A`, since the factorization is the expensive half |
-| Matrix functions | `expm` — scaling and squaring with a degree-13 Padé approximant, every product through `linalg.matmul`; `sqrtm` — the principal square root by the Björck–Hammarling block recurrence on the real Schur form, so repeated and defective eigenvalues are fine; `logm` — inverse scaling and squaring on the Schur form with a degree-8 Padé approximant; `funm(a, f)` — any `FloatLike` scalar function of a matrix by the block Parlett recurrence, `2 x 2` blocks evaluated over `Complex[Plain]`, raising on a coupled repeated eigenvalue; `cosm`, `sinm`; `fractional_matrix_power` as `expm(t logm(a))`. All real; an eigenvalue on the closed negative real axis gives NaN where SciPy goes complex | [`linalg/matfuncs.mojo`](../numax/linalg/matfuncs.mojo) |
-| Banded and Toeplitz solves | `solve_banded` (partial pivoting, so the working band widens to `l + u`), `solveh_banded`, `cholesky_banded`, `cho_solve_banded`, `solve_toeplitz` (Levinson-Durbin, `O(n²)` and never materializing the matrix), `solve_circulant` (three FFTs and a division, `O(n log n)`, any `n`). SciPy's diagonal-ordered `ab` storage verbatim. **Tier 2, `Plain`-only, the pivoted eliminations host-side** — a banded elimination is `O(n · bandwidth²)` over `n` sequential column steps with no GEMM to hand anything to, so this is an entry surface rather than a faster path. The tridiagonal case (`solve_banded` at `l = u = 1`, `solveh_banded` at `u = 1`) runs on the device at `gpu=True` by cyclic reduction without pivoting, for diagonally dominant or symmetric positive definite systems |
+| Matrix functions | `expm` — scaling and squaring with a degree-13 Padé approximant, every product through `linalg.matmul`; `sqrtm` — the principal square root by the Björck–Hammarling block recurrence on the real Schur form, so repeated and defective eigenvalues are fine; `logm` — inverse scaling and squaring on the Schur form with a degree-8 Padé approximant; `funm(a, f)` — any `FloatLike` scalar function of a matrix by the block Parlett recurrence, `2 x 2` blocks evaluated over `Complex[Float64]`, raising on a coupled repeated eigenvalue; `cosm`, `sinm`; `fractional_matrix_power` as `expm(t logm(a))`. All real; an eigenvalue on the closed negative real axis gives NaN where SciPy goes complex | [`linalg/matfuncs.mojo`](../numax/linalg/matfuncs.mojo) |
+| Banded and Toeplitz solves | `solve_banded` (partial pivoting, so the working band widens to `l + u`), `solveh_banded`, `cholesky_banded`, `cho_solve_banded`, `solve_toeplitz` (Levinson-Durbin, `O(n²)` and never materializing the matrix), `solve_circulant` (three FFTs and a division, `O(n log n)`, any `n`). SciPy's diagonal-ordered `ab` storage verbatim. **Tier 2, `SIMD`-only, the pivoted eliminations host-side** — a banded elimination is `O(n · bandwidth²)` over `n` sequential column steps with no GEMM to hand anything to, so this is an entry surface rather than a faster path. The tridiagonal case (`solve_banded` at `l = u = 1`, `solveh_banded` at `u = 1`) runs on the device at `gpu=True` by cyclic reduction without pivoting, for diagonally dominant or symmetric positive definite systems |
 | Structured constructors | `toeplitz` (two-argument and symmetric), `hankel`, `circulant`, `companion`, `hilbert`, `block_diag`, `khatri_rao`, `convolution_matrix`, `pascal`, `invpascal` (closed form), `hadamard`, `helmert`, `fiedler`, `fiedler_companion`, `leslie` — `scipy.linalg`'s `_special_matrices`, each one an `elementwise` map from an index rule. `companion`'s eigenvalues are its polynomial's roots, which is the bridge to `numax.linalg.eigvals`; `convolution_matrix` is the matrix `C` with `C @ v == convolve(a, v)`, which is what deconvolution needs and a function cannot be |
 | Scalars | `norm` — a matrix overload (`NORM_FRO`/`1`/`NORM_INF`) and a vector one (`2`/`1`/`NORM_INF`/`NORM_NEG_INF`), selected by rank because `ord` does not mean the same thing on the two — plus `trace`, `dot`, `nrm2`, `asum` — MAX names none of them, and all five are its reductions underneath: `ReduceSum` under the `rowwise` scaffolder, with the square, the magnitude or the multiply fused into the per-tile transform. The Frobenius norm is one launch over the matrix read as the vector it already is; the induced norms are three (magnitudes, `sum_axis`, `max_axis`); `trace` is two (diagonal gather, fold) |
 | Reductions | `sytrd` — a symmetric matrix to tridiagonal form, device-resident and blocked, returning a reusable `Tridiagonal` with `.q()`. Over half an `eigh`'s arithmetic and the half with a GEMM in it: a `latrd` panel of `block` columns defers the trailing work into one rank-`2 block` `[V \| W] @ [W \| V]^T` product under `transpose_b=True` per panel, where the unblocked form issued one per column, and `.q()` accumulates the packed reflectors by panels through `qr_factor`'s block-reflector walk. `block = 1` is the unblocked algorithm and `block = n` a single panel, both pinned by tests |
@@ -287,7 +285,7 @@ Mojo's one-owning-module-per-name rule costs here.
 | SVD | `svdvals` and `svd`, returning a `SVD` of `u`, descending `s` and `v` (columns; SciPy's `Vh` is `transpose(v)`), for any `m >= n` (or, for a run-time-shaped matrix, a `Dynamic` vector and a `DynamicSVD` from the same body). `gebrd` reduces to bidiagonal form device-resident and blocked over `labrd` panels (for `svdvals` from `n = 32`, a two-stage reduction instead: QR/LQ panels to a band, then `dgbbrd`'s bulge chase), and `_bdsqr` -- LAPACK's implicit-shift bidiagonal QR, zero-shift where a shift would cost relative accuracy -- diagonalizes the band on the host while its two rotation streams accumulate `U` and `V` device-resident through the same windowed batches `eigh` uses. The `O(n^2)` band chase is the named ceiling |
 | SVD dependents | `pinv` (`V diag(1/s) U^T`, one `inner` product after the SVD, NumPy's `rcond`), `cond` (the 2-norm ratio, `inf` when singular), `matrix_rank` (NumPy's default tolerance, or an explicit one), and `lstsq[method="svd"]`, which returns the minimum-norm solution a rank-deficient system has where the `"qr"` default cannot; `tensorsolve` and `tensorinv` read a tensor whose element count is a perfect square as the `M x M` matrix it is (fixed at compile time from the shape) and hand it to `solve` and `inverse`, the result retyped at the tensor's own trailing extents |
 | Spectral on a device | `gpu=True` on every spectral entry point, and on `pinv`/`cond`/`matrix_rank`, the `matfuncs` family and `roots`, runs the reductions and every `O(n^3)` product on the device; the band iterations stay on the host by design (sequential, `O(n^2)`). Held to the host answer at `float32` by [`tests/gpu/linalg/test_spectral_gpu.mojo`](../tests/gpu/linalg/test_spectral_gpu.mojo); not yet benchmarked |
-| Matrix functions on the Schur form | `logm` (inverse scaling and squaring, Padé on the Schur factor), `funm` (block Parlett recurrence with any `FloatLike` scalar function, complex 2x2 blocks through `Complex[Plain]`), `cosm`/`sinm`, `fractional_matrix_power`, and the general `sqrtm` beside `expm` -- everything the `Array`-tier `matfuncs` waited on `schur` for |
+| Matrix functions on the Schur form | `logm` (inverse scaling and squaring, Padé on the Schur factor), `funm` (block Parlett recurrence with any `FloatLike` scalar function, complex 2x2 blocks through `Complex[Float64]`), `cosm`/`sinm`, `fractional_matrix_power`, and the general `sqrtm` beside `expm` -- everything the `Array`-tier `matfuncs` waited on `schur` for |
 
 Every `Tensor` entry point takes `gpu: Bool` (which picks MAX's `target`)
 and the factorizations take a `block` size; `block=n` recovers the
@@ -298,7 +296,7 @@ unblocked algorithm, which is what the tests pin the blocked path against.
 | Factorizations | `cholesky`, `lu`, `qr`, `eigh`, `eigvals`, `svd`, and the values-only `eigvalsh`/`svdvals` |
 | Solves | `solve`, `lstsq`, `cholesky_solve`, `tridiagonal_solve`, `forward_substitution`, `back_substitution` |
 | Inverses | `inverse`, `pinv` |
-| Scalars | `det`, `slogdet`, `trace`, `cond`, `slogdet_cholesky`, `matrix_rank` — the last returning `T` rather than `Int`, since one call at `Plain[dtype, w]` is `w` matrices whose ranks need not agree |
+| Scalars | `det`, `slogdet`, `trace`, `cond`, `slogdet_cholesky`, `matrix_rank` — the last returning `T` rather than `Int`, since one call at `SIMD[dtype, w]` is `w` matrices whose ranks need not agree |
 | Pivoted (tier 2) | `lu_factor` and the `PivotedLU` it returns, whose `solve` and `det` get the answers the unpivoted routines cannot |
 | Norms | `norm` — `ord=NORM_FRO` (default), `1` or `NORM_INF`, per `numpy.linalg.norm` — and `nrm2` |
 | Products | `dot`, `outer`, `matvec`, `matmul`, `inner`, `kron`, `matrix_power` — the last three square-only, where the `Tensor` tier takes independent extents |
@@ -512,7 +510,7 @@ silicon, which is Metal's limit on `double` rather than this module's.
 | `circular_convolve` — convolution in the transform domain | [`fft/_array/fft.mojo`](../numax/fft/_array/fft.mojo) |
 
 Tier 1, and the only tier that differentiates: the butterfly is `Complex`
-arithmetic over `FloatLike`, so `fft` at `Complex[Dual[Plain]]` returns the
+arithmetic over `FloatLike`, so `fft` at `Complex[Dual[Float64]]` returns the
 transform and its derivative with no adjoint rule written anywhere.
 
 ## `numax.signal`
@@ -585,7 +583,7 @@ borrow. Reductions that flatten carry `where is_row_major[T]`.
 
 `mean`/`variance`/`stddev`/`cumsum` also have a `FloatLike`-generic form over
 `List[T]`, so calling them at `Compensated` matches a float64 reference where
-`Plain` drifts — the one place the parity surface and the composable-type spine
+`SIMD` drifts — the one place the parity surface and the composable-type spine
 meet. The distributions are built on `numax.special`'s incomplete gamma and
 beta, so they inherit its accuracy bounds. There is no `Random[FloatLike]`
 conformer: sampling is not differentiable, so the trait contract does not fit.
@@ -654,7 +652,7 @@ For `.npz` archives use `savez`/`loadz` (`NpzArchive`/`NpzFile`) in
 `numax.io.npz`. `bfloat16` and the float8 formats have no NumPy dtype at all,
 so both directions raise for them.
 
-Tier 2, `Plain`-only, host-side.
+Tier 2, `SIMD`-only, host-side.
 
 > Run it: `pixi run example-npy-interop` ·
 > [`npy_interop.mojo`](../examples/basic/npy_interop.mojo)
@@ -699,7 +697,7 @@ through `max.algorithm.elementwise`.
 
 Every approximation documents an error bound, and `pixi run accuracy` measures
 it against checked-in [mpmath](https://mpmath.org/) references at 50 digits.
-`Plain`'s float64 `exp`, `ln` and `erf` are numax's own
+`SIMD`'s float64 `exp`, `ln` and `erf` are numax's own
 ([`numax/core/libm.mojo`](../numax/core/libm.mojo), fdlibm's algorithms in
 SIMD form, within one ulp) because Mojo's `std.math` versions are not
 correctly rounded at `float64`; with them in place the special functions

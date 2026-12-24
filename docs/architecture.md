@@ -141,7 +141,7 @@ and declares which one every function is in:
 | | types | iteration | guarantee |
 |---|---|---|---|
 | **Tier 1** | `FloatLike`-generic | fixed count, no per-lane branching | launches inside a GPU thread unmodified |
-| **Tier 2** | `Plain`-only, host | may loop to a tolerance, may branch on data | none about GPU |
+| **Tier 2** | `SIMD`-only, host | may loop to a tolerance, may branch on data | none about GPU |
 
 Every module declares its tier in its own docstring, so the split is
 readable from the source rather than inferred. Tier 1 is the conformers,
@@ -165,7 +165,7 @@ the routed-surface section below has the policy.
 
 `numax.stats.median` and `mode` are the nearest thing to an exception, and
 they are not one: they reach MAX's own sort, which has data-dependent
-control flow, from `Plain`-only code. The rule governs what numax writes
+control flow, from `SIMD`-only code. The rule governs what numax writes
 *inside the trait*.
 
 Three rules govern the boundary. The tier is **declared**, in the module
@@ -182,11 +182,11 @@ not replacements.
 
 | Type | What you get |
 |---|---|
-| `Plain[dtype, width]` | Thin wrapper around `SIMD[dtype, width]` -- the bridge that lets ordinary SIMD conform to `FloatLike`. |
-| `Dual[Inner: FloatLike]` | Forward-mode AD: value paired with derivative, propagated by the chain rule. Nests (`Dual[Dual[Plain[...]]]`) for second derivatives. |
+| `SIMD[dtype, width]` | The hardware vector itself, conforming to `FloatLike` through a retroactive `__extension` in `numax/core/numeric.mojo`. No wrapper type. |
+| `Dual[Inner: FloatLike]` | Forward-mode AD: value paired with derivative, propagated by the chain rule. Nests (`Dual[Dual[SIMD[...]]]`) for second derivatives. |
 | `Compensated[dtype, width]` | Double-double arithmetic -- `value` + `error`, recovering rounding error `dtype` alone would discard. |
 | `Decimal[width, scale]` | Exact base-10 fixed-point: `0.1 + 0.2 == 0.3` exactly. Different problem than `Compensated`, not a replacement. |
-| `Complex[Inner: FloatLike]` | Complex number over any other conformer -- `Complex[Dual[Plain[...]]]` differentiates holomorphically for free. |
+| `Complex[Inner: FloatLike]` | Complex number over any other conformer -- `Complex[Dual[SIMD[...]]]` differentiates holomorphically for free. |
 | `Gradient[Inner: FloatLike, n_vars: Int]` | `Dual`'s multi-input counterpart: full gradient vector from one call. Nests with `Dual` for Hessian columns. |
 | `Interval[Inner: FloatLike]` | Bounds instead of a value: run a kernel over `[lo, hi]` and get the range. Not a rigorous enclosure (no directed rounding on SIMD/GPU); `inflate` is the manual widening. `sin`/`cos` detect an enclosed peak or trough via `floor` and return a tight bound rather than the trivial `[-1, 1]`. |
 
@@ -217,21 +217,22 @@ is picked with one `gpu: Bool` compile-time parameter rather than two
 differently-named functions.
 
 ```mojo
-from numax.core.functional import map
+from max.gpu.host import DeviceContext
+from numax import gaussian, linspace, map_deriv, map_kernel
 
-def gaussian_step[w: Int](x: SIMD[dtype, w]) -> SIMD[dtype, w]:
-    return gaussian(Plain[dtype, w](x)).v
+def main() raises:
+    # CPU: native SIMD width, threaded above a size threshold.
+    var xs = linspace[4096, DType.float32](-2, 2)
+    var ys = map_kernel[gaussian](xs)
 
-# CPU: native SIMD width via TileTensor.vectorize(), scalar tail for the rest.
-map[width = simd_width_of[dtype](), step=gaussian_step](xs, ys)
-
-# GPU: the body of one thread, launched once per element.
-ctx.enqueue_function[map[step=gaussian_step, gpu=True]](
-    xs, ys, grid_dim=..., block_dim=...
-)
+    # GPU: the same kernel, one thread per element.
+    var gx = linspace[4096, DType.float32](-2, 2, ctx=DeviceContext())
+    var gy = map_kernel[gaussian, gpu=True](gx)
+    var pair = map_deriv[gaussian, gpu=True](gx)  # values and derivatives
 ```
 
-Primitives: `map` (unary + binary), `reduce`, `reduce_block_gpu`,
+`map_kernel`/`map_deriv` take the kernel itself. The primitives under them
+take a raw-SIMD `step`: `map` (unary + binary), `reduce`, `reduce_block_gpu`,
 `reduce_rows`, `broadcast_op_rows`, `reduce_axis` (any rank, any axis),
 `broadcast_op_axis`. `map_threaded` distributes the same `step` across
 CPU cores via `max.algorithm.elementwise[target="cpu"]`.
@@ -251,7 +252,7 @@ its own, so all of them -- including `Compensated`, once its `exp()`
 coefficients moved to compile-time `dtype`-native constants instead of
 a runtime `float64` table -- run inside a kernel body unchanged.
 
-`examples/advanced/gaussian_gpu.mojo` imports the exact same `gaussian`, `Plain`,
+`examples/advanced/gaussian_gpu.mojo` imports the exact same `gaussian`, `SIMD`,
 and `Dual` the CPU example does and drives them with `map[gpu=True]`
 instead of `map[gpu=False]`. **No `FloatLike` kernel needed an edit to
 become GPU-launchable.** That's the benefit the fixed-iteration invariant
@@ -303,13 +304,13 @@ survey of what MAX does ship.
   `to_array`/`to_tensor` are the seam to the `Array[T, n]` half of the
   library. Lifting is generic over the conformer; lowering names it, because
   `FloatLike` builds a value from a `Float64` and offers no way back out.
-  Three lowerings ship -- `Plain` to one tensor, `Dual` to a
+  Three lowerings ship -- `SIMD` to one tensor, `Dual` to a
   `(value, derivative)` pair, `Gradient[.., n_vars]` to a value plus its
   partials rank-1 in `(variable, element)` order -- which is the set whose
   components are each themselves a tensor.
 - **`numax.core.ops`, `numax.core.elementwise`, `numax.core.logic`** — arithmetic and
   operators on `Tensor`, the elementwise math surface, and comparisons
-  returning `Static[DType.bool]`. `Plain`-only and tier 2 in shape, but
+  returning `Static[DType.bool]`. `SIMD`-only and tier 2 in shape, but
   **not host-only in fact**: all three are driven by the private
   `numax.core._drive`, which takes a `gpu: Bool = False` last parameter on
   every routine and launches `max.algorithm.elementwise` at `target="gpu"`,
@@ -335,7 +336,7 @@ survey of what MAX does ship.
   distributions as nine `scipy.stats`-shaped namespaces (`norm.cdf`,
   `chi2.ppf`, ...) with `Tensor` overloads driven through `map`. `mean`/`variance`/`stddev`/`cumsum` also have a
   `FloatLike`-generic form over `List[T]`, so calling them at `Compensated`
-  recovers precision a long summation loses at `Plain` — the one place this
+  recovers precision a long summation loses at `SIMD` — the one place this
   surface and the composable-type spine meet.
 - **`numax.linalg`** — dense linear algebra at two tiers sharing one set of
   names, one tier per import. `numax.linalg` is the `Tensor` tier: `matmul`,

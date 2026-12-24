@@ -3,7 +3,7 @@
 **This module is tier 2.** The stage loop runs on the host and each stage is
 a device kernel, so nothing here is launchable *inside* a kernel body the
 way the `FloatLike` tier is. `numax.fft`'s `Array` tier is that tier, and it is the
-one that differentiates; this one is `Plain`-only and exists for the sizes
+one that differentiates; this one is `SIMD`-only and exists for the sizes
 an `Array` cannot hold. The two are cross-referenced rather than ranked:
 call the `Array` tier for a 64-point transform inside a per-lane kernel,
 call this one for a four-million-point spectrogram.

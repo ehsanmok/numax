@@ -9,7 +9,7 @@ library, not I/O). This module is `numax`'s own round-trip format -- for
 NumPy interchange, `npy.mojo`'s `numpy.save`/`numpy.load` read and write
 `.npy` directly (no Python and no NumPy: the format is self-contained).
 `NMX1` is the better choice between numax programs, since it carries the
-dtype name in full and has no Python literal to parse. `Plain`-only, axis
+dtype name in full and has no Python literal to parse. `SIMD`-only, axis
 2, the same shape as `numax.core.tensor`.
 
 **Format.** 4-byte magic (`"NMX1"`), a length-prefixed UTF-8 dtype name

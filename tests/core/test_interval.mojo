@@ -280,7 +280,7 @@ def test_midpoint_and_width() raises:
 
 
 def test_interval_nests_inside_dual() raises:
-    # Dual[Interval[Plain]] gives an interval-valued value and derivative:
+    # Dual[Interval[Float64]] gives an interval-valued value and derivative:
     # d/dx exp(-x^2) = -2x*exp(-x^2), and the derivative's bounds must
     # contain the true derivative at every point of the input range.
     comptime DI = Dual[I]

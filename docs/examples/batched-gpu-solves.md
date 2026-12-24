@@ -71,7 +71,7 @@ def solve_step[
     w: Int
 ](block: Array[SIMD[dtype, w], k_in]) -> Array[SIMD[dtype, w], k_out]:
     """x = A^-1 b for w independent systems simultaneously."""
-    comptime P = Plain[dtype, w]
+    comptime P = SIMD[dtype, w]
     var a = Array[P, n * n](uninitialized=True)
     comptime for j in range(n * n):
         a[j] = P(block[j])
@@ -82,7 +82,7 @@ def solve_step[
     var x = cholesky_solve[P, n](cholesky[P, n](a^), b^)
     var out = Array[SIMD[dtype, w], k_out](uninitialized=True)
     comptime for j in range(n):
-        out[j] = x[j].v
+        out[j] = x[j]
     return out^
 
 
@@ -90,7 +90,7 @@ def sensitivity_step[
     w: Int
 ](block: Array[SIMD[dtype, w], k_in]) -> Array[SIMD[dtype, w], k_out]:
     """dx/dA00 for all 4096 systems: same two calls at Dual, seeded on A[0,0]."""
-    comptime P = Plain[dtype, w]
+    comptime P = SIMD[dtype, w]
     comptime D = Dual[P]
     var a = Array[D, n * n](uninitialized=True)
     comptime for j in range(n * n):
@@ -102,7 +102,7 @@ def sensitivity_step[
     var x = cholesky_solve[D, n](cholesky[D, n](a^), b^)
     var out = Array[SIMD[dtype, w], k_out](uninitialized=True)
     comptime for j in range(n):
-        out[j] = x[j].deriv.v
+        out[j] = x[j].deriv
     return out^
 
 
@@ -133,7 +133,7 @@ Running `pixi run example-batched-solve` checks $\max \|Ax - b\|_\infty$ on both
 **Source:** [`examples/advanced/gaussian_gpu.mojo`](https://github.com/ehsanmok/numax/blob/main/examples/advanced/gaussian_gpu.mojo)
 **Run:** `pixi run example-gaussian-gpu`
 
-Because `Plain`, `Dual`, and `Compensated` are pure `SIMD` value structs with no heap pointers, the exact same `gaussian` step functions from `examples/basic/gaussian.mojo` run inside GPU threads with `gpu=True`. `Compensated.exp()` splits its Taylor coefficients into `dtype`-native `(hi, lo)` pairs at compile time so no `float64` ever reaches Metal.
+Because `SIMD`, `Dual`, and `Compensated` are pure `SIMD` value structs with no heap pointers, the exact same `gaussian` step functions from `examples/basic/gaussian.mojo` run inside GPU threads with `gpu=True`. `Compensated.exp()` splits its Taylor coefficients into `dtype`-native `(hi, lo)` pairs at compile time so no `float64` ever reaches Metal.
 
 This example also exercises three capabilities of `map[gpu=True]`:
 
@@ -143,7 +143,7 @@ This example also exercises three capabilities of `map[gpu=True]`:
 
 ```mojo
 from max.gpu.host import DeviceContext
-from numax import Compensated, Dual, Plain, Static, gaussian
+from numax import Compensated, Dual, Static, gaussian
 from numax.core.functional import map
 
 comptime dtype = DType.float32
@@ -153,13 +153,13 @@ comptime num_blocks = (n + block_size - 1) // block_size
 
 
 def gaussian_step[w: Int](x: SIMD[dtype, w]) -> SIMD[dtype, w]:
-    return gaussian(Plain[dtype, w](x)).v
+    return gaussian(x)
 
 
 def gaussian_deriv_step[w: Int](x: SIMD[dtype, w]) -> SIMD[dtype, w]:
     return gaussian(
-        Dual[Plain[dtype, w]](Plain[dtype, w](x), Plain[dtype, w](1))
-    ).deriv.v
+        Dual[SIMD[dtype, w]](x, 1)
+    ).deriv
 
 
 def gaussian_comp_val[w: Int](x: SIMD[dtype, w]) -> SIMD[dtype, w]:
@@ -173,7 +173,7 @@ def gaussian_comp_err[w: Int](x: SIMD[dtype, w]) -> SIMD[dtype, w]:
 def weighted_step[
     dt: DType, w: Int
 ](x: SIMD[dt, w], y: SIMD[dt, w]) -> SIMD[dt, w] where dt.is_floating_point():
-    return (Plain[dt, w](x) * Plain[dt, w](y)).v
+    return (x * y)
 
 
 def main() raises:
@@ -192,7 +192,7 @@ def main() raises:
     var pv = Flat(ctx)
     var pe = Flat(ctx)
 
-    # 1. Plain, Dual, and Compensated on GPU:
+    # 1. SIMD, Dual, and Compensated on GPU:
     ctx.enqueue_function[map[LayoutType=Flat.LayoutType, step=gaussian_step, gpu=True]](
         xs, ys, grid_dim=num_blocks, block_dim=block_size
     )
@@ -238,8 +238,10 @@ $$\operatorname{softmax}(x)_{r,c} = \frac{\exp(x_{r,c} - m_r)}{\sum_j \exp(x_{r,
 On CPU, `numax.special.softmax(xs)` delegates directly to MAX's `nn.softmax`. On GPU, you can compose `reduce_rows` and `broadcast_op_rows` into a four-launch device pipeline (handling large values like `50.0` without `exp` overflow) and verify agreement against CPU `softmax`:
 
 ```mojo
+from std.math import exp
+
 from max.gpu.host import DeviceContext
-from numax import Plain, Static, softmax
+from numax import Static, softmax
 from numax.core.functional import (
     add_combine,
     broadcast_op_rows,
@@ -253,11 +255,11 @@ comptime cols = 16
 
 
 def sub_exp_combine(a: SIMD[dtype, 1], b: SIMD[dtype, 1]) -> SIMD[dtype, 1]:
-    return (Plain[dtype](a) - Plain[dtype](b)).exp().v
+    return exp(a - b)
 
 
 def div_combine(a: SIMD[dtype, 1], b: SIMD[dtype, 1]) -> SIMD[dtype, 1]:
-    return (Plain[dtype](a) / Plain[dtype](b)).v
+    return (a / b)
 
 
 def run_gpu_softmax(xs_storage: List[Scalar[dtype]]) raises:

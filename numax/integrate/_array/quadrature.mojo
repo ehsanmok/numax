@@ -13,7 +13,7 @@ of work by construction and is *exact* for polynomials up to degree `2n-1`
 with `n` nodes, so for the smooth integrands it is aimed at the adaptive
 question mostly does not arise -- and where it does, `numax.integrate.quad`
 is the tier-2 answer: same `FloatLike` integrand, subdivided to a tolerance,
-`Plain`-only and host-side. The two are siblings; on a smooth integrand this
+`SIMD`-only and host-side. The two are siblings; on a smooth integrand this
 one is both faster and more accurate.
 
 Two things fall out of writing this against `FloatLike` rather than a
@@ -29,7 +29,7 @@ concrete float:
   derivative in the weight formula. Nothing here is a transcribed table.
 
 That last point has a payoff beyond self-containment. Because the node
-solve is written over `FloatLike`, it can be run at `Plain[float64, 1]`
+solve is written over `FloatLike`, it can be run at `Float64`
 *during compilation* -- `comptime nodes = _gauss_legendre_nodes[n]()`
 evaluates the entire Newton iteration in the compiler, so the generated
 code sees a plain list of constants. The nodes cost nothing at runtime and

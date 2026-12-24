@@ -29,7 +29,7 @@ What an interval buys, and what it costs:
 stays exact through any arithmetic, while the transcendentals (`exp`,
 `ln`, the series behind `erf` and `j0`) are fixed-iteration approximations
 rounded to the fixed-point grid, so `gamma(4.5)` lands within a few parts
-in ten thousand of the `Plain` value at six decimal places.
+in ten thousand of the `SIMD` value at six decimal places.
 """
 
 from numax.core.interval import Interval
@@ -101,11 +101,11 @@ def main() raises:
     print(
         "  0.1 + 0.2   =", total, " raw", total.raw, " (binary:", 0.1 + 0.2, ")"
     )
-    print("  erf(0.5)    =", erf(Dc.constant(0.5)), " Plain", erf(P(0.5)))
+    print("  erf(0.5)    =", erf(Dc.constant(0.5)), " Float64", erf(P(0.5)))
     print(
         "  gamma(4.5)  =",
         gamma(Dc.constant(4.5)),
-        " Plain",
+        " Float64",
         gamma(P(4.5)),
     )
-    print("  j0(1.0)     =", j0(Dc.constant(1.0)), " Plain", j0(P(1.0)))
+    print("  j0(1.0)     =", j0(Dc.constant(1.0)), " Float64", j0(P(1.0)))

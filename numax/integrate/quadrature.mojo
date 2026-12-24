@@ -1,7 +1,7 @@
 """Integration of sampled values: `scipy.integrate`'s `trapezoid`, `simpson`,
 `cumulative_trapezoid`, `cumulative_simpson` and `romb`, over `Tensor`.
 
-**This module is tier 2**: `Plain`-only, host-side. Each rule walks a host
+**This module is tier 2**: `SIMD`-only, host-side. Each rule walks a host
 copy of the samples, on the same terms as `numax.core.elementwise` -- the
 arithmetic is a fixed weighted sum, but the walk is not launched on a
 device. `ponytail:` a device path would be one reduction through the

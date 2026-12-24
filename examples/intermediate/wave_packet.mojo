@@ -72,7 +72,7 @@ def second_moment[T: FloatLike](width: T) -> T:
 
     A midpoint sum over a fixed number of points, so the iteration count is
     a compile-time constant and this stays tier 1 -- which is what lets it
-    be called at `Dual` and at `Plain` with the same body. The density is
+    be called at `Dual` and at `SIMD` with the same body. The density is
     `|psi|^2 = exp(-x^2 / width^2)`, whose second moment is `width^2 / 2`.
     """
     var step = T.constant(2.0 * moment_extent / Float64(moment_points))
@@ -149,4 +149,4 @@ def main() raises:
     print("  d<x^2>/d(sigma)  =", at_dual.deriv, " (analytic:", sigma, ")")
     print()
     print("The derivative came from the same body as the value -- one kernel,")
-    print("called at Dual instead of Plain. No second formula, no tape.")
+    print("called at Dual instead of SIMD. No second formula, no tape.")

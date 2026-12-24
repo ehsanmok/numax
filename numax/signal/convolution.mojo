@@ -3,7 +3,7 @@
 2-D `convolve2d`/`correlate2d` with SciPy's three boundaries.
 
 **This module is tier 2**, like the rest of `numax.signal` over `Tensor`:
-host-driven, device-resident, `Plain`-only. `numax.signal`'s `Array` tier has the
+host-driven, device-resident, `SIMD`-only. `numax.signal`'s `Array` tier has the
 `FloatLike` tier that differentiates at `Dual` and runs per SIMD lane, for
 the register-resident sizes; this one is for a recording against a filter.
 

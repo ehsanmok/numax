@@ -29,7 +29,7 @@ def c(re: Float64, im: Float64) -> CT:
 
 
 def main():
-    print("--- Complex[Plain]: ordinary complex arithmetic ---")
+    print("--- Complex[Float64]: ordinary complex arithmetic ---")
     var a = c(3.0, 4.0)
     var b = c(1.0, -2.0)
     print("a =", a)
@@ -46,7 +46,7 @@ def main():
     print("cos(a) =", a.cos())
     print("ln(a).exp() =", a.ln().exp(), " (check: recovers a)")
 
-    print("--- Complex[Dual[Plain]]: holomorphic derivatives for free ---")
+    print("--- Complex[Dual[Float64]]: holomorphic derivatives for free ---")
     print("d/dz[z^2] at z = 3+4i should be 2z = 6+8i")
     var re = Dual[SIMD[dtype, width]](
         SIMD[dtype, width](3.0),

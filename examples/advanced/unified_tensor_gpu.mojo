@@ -59,7 +59,7 @@ comptime LayoutType = TensorType.LayoutType
 
 
 def gaussian_step[w: Int](x: SIMD[dtype, w]) -> SIMD[dtype, w]:
-    """`exp(-x*x)` written once against `FloatLike`, called here at `Plain`."""
+    """`exp(-x*x)` written once against `FloatLike`, called here at `SIMD`."""
     return gaussian(SIMD[dtype, w](x))
 
 

@@ -43,14 +43,8 @@ def main() raises:
     print("Integral [0, 7]    :", spline.integrate(0.0, 7.0))
 
     # Monotone shape-preserving PCHIP and outlier-resistant Akima on the same knots
-    var pchip = PchipInterpolator(
-        Static[dtype, 5]([0.0, 1.0, 2.5, 4.0, 7.0], ctx),
-        Static[dtype, 5]([1.0, 3.0, 2.0, 5.0, -1.0], ctx),
-    )
-    var akima = Akima1DInterpolator(
-        Static[dtype, 5]([0.0, 1.0, 2.5, 4.0, 7.0], ctx),
-        Static[dtype, 5]([1.0, 3.0, 2.0, 5.0, -1.0], ctx),
-    )
+    var pchip = PchipInterpolator(knots, samples)
+    var akima = Akima1DInterpolator(knots, samples)
     print("PCHIP values       :", pchip(queries))
     print("Akima values       :", akima(queries))
 ```

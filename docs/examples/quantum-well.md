@@ -38,7 +38,7 @@ from numax.optimize import newton
 from numax.prelude import *
 
 comptime dtype = f32
-comptime P = Plain[dtype]
+comptime P = Scalar[dtype]
 comptime n = 24  # grid points over [-4, 4]
 comptime dx = 8.0 / (n - 1)
 comptime kinetic = 1.0 / (dx * dx)
@@ -73,25 +73,26 @@ def detuning[T: FloatLike](w: T) -> T:
 
 Three thin `map` step functions wrap `ground_energy` at three different conformers:
 
-1. `energy_step`: evaluates `ground_energy` at `Plain[f32, w]`, running one full $24 \times 24$ eigensolve per SIMD lane on CPU or per thread on GPU.
-2. `sensitivity_step`: evaluates the exact same function at `Dual[Plain[f32, w]]`, differentiating through every Jacobi rotation in `eigh` to produce $dE_0/d\omega$ directly.
+1. `energy_step`: evaluates `ground_energy` at `SIMD[f32, w]`, running one full $24 \times 24$ eigensolve per SIMD lane on CPU or per thread on GPU.
+2. `sensitivity_step`: evaluates the exact same function at `Dual[SIMD[f32, w]]`, differentiating through every Jacobi rotation in `eigh` to produce $dE_0/d\omega$ directly.
 3. `inversion_step`: calls fixed-iteration `newton[f=detuning]` inside each thread, where every Newton iteration runs a `Dual` eigensolve to invert $E_0(\omega) = 1$ from 256 different initial guesses $\omega_0 \in [0.5, 4.0]$.
 
+<!-- doc-check: continues -->
 ```mojo
 def energy_step[w: Int](ws: SIMD[dtype, w]) -> SIMD[dtype, w]:
     """E0(w) for a lane-vector of frequencies: one eigensolve per lane."""
-    return ground_energy(Plain[dtype, w](ws)).v
+    return ground_energy(ws)
 
 
 def sensitivity_step[w: Int](ws: SIMD[dtype, w]) -> SIMD[dtype, w]:
     """dE0/dw for the same frequencies at Dual, seeded to 1."""
-    comptime Pw = Plain[dtype, w]
-    return ground_energy(Dual[Pw](Pw(ws), Pw.constant(1.0))).deriv.v
+    comptime Pw = SIMD[dtype, w]
+    return ground_energy(Dual[Pw](Pw(ws), Pw.constant(1.0))).deriv
 
 
 def inversion_step[w: Int](guesses: SIMD[dtype, w]) -> SIMD[dtype, w]:
     """Frequency putting E0 at 1 by Newton from each lane's starting guess."""
-    return newton[f=detuning](Plain[dtype, w](guesses)).v
+    return newton[f=detuning](guesses)
 
 
 def widest_gap(a: Sweep, b: Sweep) raises -> Float64:
@@ -164,5 +165,5 @@ def main() raises:
 ## What to watch out for
 
 - **Discretization error vs library error.** On 24 points over $[-4, 4]$, $E_0(\omega=1) \approx 0.4962$ against the continuum $0.5$. The `Dual` derivative ($0.4923$) is exact for the *discretized* matrix operator, inheriting the same grid offset.
-- **Register footprint caps $n$.** Holding a $24 \times 24$ matrix in `Array[T, n*n]` takes 2.3 KB per GPU thread at `Plain[f32]` and 4.6 KB at `Dual[Plain[f32]]`. Moving to $n = 32$ roughly quadruples compile time for a 0.2% grid gain. For larger Hamiltonians, switch to the `Tensor`-tier `eigh` or `numax.sparse.eigsh`.
+- **Register footprint caps $n$.** Holding a $24 \times 24$ matrix in `Array[T, n*n]` takes 2.3 KB per GPU thread at `Float32` and 4.6 KB at `Dual[Float32]`. Moving to $n = 32$ roughly quadruples compile time for a 0.2% grid gain. For larger Hamiltonians, switch to the `Tensor`-tier `eigh` or `numax.sparse.eigsh`.
 - **Metal requires `f32`.** Because Apple Metal has no `float64`, the whole example stays in `f32`. On Metal, GPU and CPU results match bit-for-bit; on CUDA they agree within $\sim 1.4 \times 10^{-5}$ due to hardware `float32` math instructions.

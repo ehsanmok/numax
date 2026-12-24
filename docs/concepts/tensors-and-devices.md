@@ -34,8 +34,8 @@ from numax.prelude import *
 
 def main() raises:
     var s = ones[f64, 2, 3]()
-    var d = s.as_dynamic()         # Dynamic[f64, 2], zero copy
-    var back = d.as_static[2, 3]() # raises if runtime extents != (2, 3)
+    var d = s^.as_dynamic()        # Dynamic[f64, 2], zero copy
+    var back = d^.as_static[2, 3]() # raises if runtime extents != (2, 3)
     print(back)
 ```
 
@@ -193,7 +193,7 @@ This example runs one tensor type across host and accelerator for four distinct 
 ```mojo
 from max.gpu.host import DeviceContext
 
-from numax import Plain, exp, gaussian, greater
+from numax import exp, gaussian, greater
 from numax.core.tensor import Static, linspace, zeros
 from numax.core.functional import map
 from numax.stats import norm
@@ -207,7 +207,7 @@ comptime TensorType = Static[dtype, n]
 
 
 def gaussian_step[w: Int](x: SIMD[dtype, w]) -> SIMD[dtype, w]:
-    return gaussian(Plain[dtype, w](x)).v
+    return gaussian(x)
 
 
 def main() raises:

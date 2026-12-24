@@ -38,7 +38,7 @@ above) within `5e-14` relative.
 
 `pixi run accuracy` reads all of them at `1e-15` relative: `exp1`,
 `expi`, `expn` and `Ci` carry a `ln x` term in their series region, and
-with `Plain`'s `ln` at one ulp (`numax.core.libm`) it costs them nothing
+with `SIMD`'s `ln` at one ulp (`numax.core.libm`) it costs them nothing
 against `Si` and the Fresnel pair, which never take a logarithm.
 
 ## The MAX gate

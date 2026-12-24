@@ -3,7 +3,7 @@
 
 Two tiers *within* this module. `lu` and `det` are **tier 1**: unpivoted,
 fixed trip count, and they differentiate. `lu_factor` and the `PivotedLU`
-it returns are **tier 2** and `Plain`-only, because choosing a pivot by
+it returns are **tier 2** and `SIMD`-only, because choosing a pivot by
 magnitude is a branch on data -- which buys the matrices unpivoted `lu`
 cannot factor at the cost of the GPU and of differentiability.
 
@@ -65,7 +65,7 @@ struct PivotedLU[dtype: DType, n: Int](
     reason it is separate from `lu` rather than an improvement to it:
     choosing a row by the magnitude of a value is a data-dependent branch,
     so this cannot be tier 1 and cannot run inside a GPU thread. It is
-    `Plain[dtype, 1]` at width 1 for the same reason -- a SIMD `T` holds
+    `Scalar[dtype]` at width 1 for the same reason -- a SIMD `T` holds
     several matrices whose lanes would want different pivot orders, and
     there is no single order to pick.
 
@@ -242,7 +242,7 @@ def slogdet[
 ] where dtype.is_floating_point():
     """`(sign, ln|det(A)|)`. `numpy.linalg.slogdet`.
 
-    **Tier 2 and `Plain`-only**, because it pivots -- the same reason
+    **Tier 2 and `SIMD`-only**, because it pivots -- the same reason
     `lu_factor` and `PivotedLU` are, and NumPy's `slogdet` pivots too. The
     unpivoted tier-1 `det` above is the one that differentiates; there is no
     tier-1 `slogdet`, since reporting `sign = 0` for a singular matrix is a

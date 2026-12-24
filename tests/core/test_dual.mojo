@@ -2,7 +2,7 @@
 
 `comptime InnerT = SIMD[dtype, width]` and `comptime D = Dual[InnerT]` give
 first-order duals their old, flat shape (`D(value, deriv)` where both fields
-are raw-SIMD-backed `Plain`s) without every test spelling out
+are raw-SIMD-backed `SIMD`s) without every test spelling out
 `Dual[SIMD[dtype, width]]`. The nested-`Dual` tests at the bottom build a
 second `comptime` alias, `Dual[D]`, on top of that.
 """

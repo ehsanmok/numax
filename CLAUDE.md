@@ -30,7 +30,7 @@ pixi run examples-cpu             # every example that does not need a GPU
 pixi run examples                 # + the GPU ones (needs real Metal/CUDA)
 pixi run accuracy                 # max error per function vs. checked-in mpmath refs
 pixi run typecheck                # mojo doc over the whole generic surface
-pixi run doc-check                # compile every mojo block in docs/quickstart.md and README.md
+pixi run doc-check                # compile every mojo block in docs/ and README.md
 pixi run compile-fail-check       # each tests/compile_fail/ program fails with its `# expect:` message
 pixi run bench                    # map vs. a hand-rolled raw-SIMD loop
 pixi run -e dev format            # mojo format over numax examples tests bench
@@ -119,10 +119,10 @@ Two co-equal axes:
 
 1. **Composable type layer.** One kernel written against the `FloatLike` trait
    (`numax/core/numeric.mojo`) means several things depending on the conformer
-   it is instantiated with: `Plain` (value), `Dual` (forward-mode derivative),
+   it is instantiated with: `SIMD` (value), `Dual` (forward-mode derivative),
    `Gradient` (full gradient), `Compensated` (double-double precision),
    `Decimal` (exact base-10 fixed point), `Complex`, `Interval`. They nest —
-   `Gradient[Dual[Plain]]` is a Hessian, `Complex[Dual[Plain]]` differentiates
+   `Gradient[Dual[Float64]]` is a Hessian, `Complex[Dual[Float64]]` differentiates
    holomorphically — so no kernel needs a per-type copy.
 2. **NumPy/SciPy parity, MAX-first.** MAX's `TileTensor`, the top-level
    `linalg`/`nn`/`algorithm` roots and `max.algorithm` are the substrate (there
@@ -215,7 +215,7 @@ work is done and per-lane selection is an arithmetic `0`/`1` blend built from
 both must be safe across the whole domain — clamp before `ln`. This is what
 makes every tier-1 kernel GPU-launchable unmodified.
 
-**Tier 2** (`Plain`-only, host): may loop to a tolerance or branch on data. No
+**Tier 2** (`SIMD`-only, host): may loop to a tolerance or branch on data. No
 GPU guarantee.
 
 Three rules on the boundary: the tier is **declared** in the module docstring

@@ -19,7 +19,7 @@ domain:
 pixi run -e bench-python accuracy-gen
 ```
 
-Everything is measured at `Plain[float64, 1]`, to see the approximation's
+Everything is measured at `Float64`, to see the approximation's
 own error rather than the rounding of a narrower `dtype`. Numbers below are
 from an Apple M3 Pro; they are deterministic, so any machine running the
 same Mojo version should reproduce them exactly, ULP counts included --
@@ -29,17 +29,17 @@ on a platform libm.
 ## Read this first: the primitives
 
 The primitives are printed first because everything below is built on
-them. At float64, `Plain`'s `exp`, `ln` and `erf` are numax's own --
+them. At float64, `SIMD`'s `exp`, `ln` and `erf` are numax's own --
 [`numax/core/libm.mojo`](../../numax/core/libm.mojo), Sun's fdlibm
 algorithms transcribed to SIMD with masks in place of branches -- and
 `erfc`, `sin` and `sqrt` are `std.math`'s. All of them read at one ulp:
 
 | primitive | max abs | max rel | max ULP |
 | --- | --- | --- | --- |
-| `Plain.exp`, [-10, 10] | 5.55e-17 | 1.51e-16 | 1 |
-| `Plain.ln`, [1e-6, 1e6] | 0 | 0 | 0 |
-| `Plain.sin`, [-8, 8] | 1.11e-16 | 1.55e-16 | 1 |
-| `Plain.sqrt`, [1e-8, 1e8] | 0 | 0 | 0 |
+| `SIMD.exp`, [-10, 10] | 5.55e-17 | 1.51e-16 | 1 |
+| `SIMD.ln`, [1e-6, 1e6] | 0 | 0 | 0 |
+| `SIMD.sin`, [-8, 8] | 1.11e-16 | 1.55e-16 | 1 |
+| `SIMD.sqrt`, [1e-8, 1e8] | 0 | 0 | 0 |
 
 This harness is what found the need for `libm`. At the pinned release,
 Mojo's `std.math` `exp`, `log` and `erf` are not correctly rounded at
@@ -79,10 +79,10 @@ No single metric is honest for every function here.
 
 | function / domain | max abs | max rel | max ULP |
 | --- | --- | --- | --- |
-| `erf` (Plain, `libm`), [-3, 3] | 1.11e-16 | 2.14e-16 | 1 |
-| `erf` (Plain, `libm`), [1e-8, 1e-2] | 4.34e-19 | 2.10e-16 | 1 |
+| `erf` (SIMD, `libm`), [-3, 3] | 1.11e-16 | 2.14e-16 | 1 |
+| `erf` (SIMD, `libm`), [1e-8, 1e-2] | 4.34e-19 | 2.10e-16 | 1 |
 | `default_erf_approx` (A&S 7.1.26), [-3, 3] | 1.38e-07 | 4.35e-07 | 3,530,608,388 |
-| `erfc` (Plain → `std.math`), [1, 6] | 2.78e-17 | 5.69e-16 | 4 |
+| `erfc` (SIMD → `std.math`), [1, 6] | 2.78e-17 | 5.69e-16 | 4 |
 | `erfinv` (guess + 3 Newton), [-0.999, 0.999] | 4.44e-16 | 1.41e-15 | 12 |
 | `erfinv` (guess + 3 Newton), 1 - [1e-12, 1e-1] | 1.78e-15 | 8.71e-16 | 6 |
 
@@ -307,7 +307,7 @@ numerically stable in the direction they are being run.
 
 ## What this does not cover
 
-- **Only `Plain[float64, 1]`.** `Compensated` should do better on
+- **Only `Float64`.** `Compensated` should do better on
   cancellation-heavy inputs and `Decimal` worse (it floors rather than
   rounds); neither is measured here. The per-conformer differences are
   covered by identity-based tests in `tests/` instead.

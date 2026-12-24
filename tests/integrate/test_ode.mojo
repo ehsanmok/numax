@@ -214,7 +214,7 @@ def test_simd_lanes_integrate_independently() raises:
     comptime w = 4
     comptime PW = SIMD[dtype, w]
     var y0 = PW(SIMD[dtype, w](1.0, 2.0, 3.0, 4.0))
-    var y = rk4[f=decay, num_steps=200](PW.constant(0.0), y0, PW.constant(1.0))
+    var y = rk4[f=decay, num_steps=200](PW(0.0), y0, PW(1.0))
     var expected = exp_f64(-2.0)
     for lane in range(w):
         assert_almost_equal(

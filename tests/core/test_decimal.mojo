@@ -84,7 +84,7 @@ def test_ln_undoes_exp() raises:
 
 
 def test_gaussian_kernel_works_over_decimal() raises:
-    # The same `FloatLike` kernel `special.mojo` uses for `Plain`/`Dual`/
+    # The same `FloatLike` kernel `special.mojo` uses for `SIMD`/`Dual`/
     # `Compensated`, called with `Decimal` -- no changes to `gaussian`
     # itself.
     var x = D.constant(0.0)

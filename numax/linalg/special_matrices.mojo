@@ -1,12 +1,12 @@
 """Structured matrix constructors. `scipy.linalg`'s `_special_matrices`.
 
-**The `Tensor` tier, `Plain`-only, tier 2.** Every function here builds a
+**The `Tensor` tier, `SIMD`-only, tier 2.** Every function here builds a
 matrix from a rule on its indices, so none of them branches on a value and
 all of them carry `gpu: Bool`; the tier is about the host orchestrating the
 launch, not about anything in the body.
 
 This is the fourth gate outcome rather than the usual three -- not
-delegate, extend or diverge, but the **`Plain`-only surface**. MAX ships
+delegate, extend or diverge, but the **`SIMD`-only surface**. MAX ships
 none of these (searched at the `max ==26.5` pin across `linalg`, `nn`,
 `algorithm` and `layout`), *and* instantiating a Hilbert matrix at `Dual` or
 `Interval` would add no meaning: the entries are constants of the index, so

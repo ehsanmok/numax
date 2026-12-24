@@ -315,10 +315,10 @@ def test_convolve_lanes_are_independent() raises:
     """Two SIMD lanes convolving different signals must not interact --
     the property that makes this usable inside a vectorized kernel."""
     comptime W = SIMD[dtype, 2]
-    var a = Array[W, 2](fill=W.constant(0.0))
+    var a = Array[W, 2](fill=W(0.0))
     a[0] = W(SIMD[dtype, 2](1.0, 10.0))
     a[1] = W(SIMD[dtype, 2](2.0, 20.0))
-    var b = Array[W, 2](fill=W.constant(0.0))
+    var b = Array[W, 2](fill=W(0.0))
     b[0] = W(SIMD[dtype, 2](3.0, 30.0))
     b[1] = W(SIMD[dtype, 2](4.0, 40.0))
 

@@ -33,12 +33,12 @@ eigensolve, per thread.
 - [`examples/advanced/quantum_well.mojo`](../examples/advanced/quantum_well.mojo):
   one function builds a 24x24 Hamiltonian and returns its lowest eigenvalue.
   The same function answers four questions, and all four also run one well
-  per GPU thread over 256 wells: the energy at `Plain`, `dE0/dw` at `Dual`
+  per GPU thread over 256 wells: the energy at `SIMD`, `dE0/dw` at `Dual`
   (the Hellmann-Feynman theorem, with no perturbation theory written), the
   frequency that hits a target energy through `newton` (each Newton step a
   `Dual` eigensolve, inside the thread), and the sweep itself.
 - [`examples/advanced/ode.mojo`](../examples/advanced/ode.mojo): 1024
-  trajectories, one `rk4` integration per thread, at `Plain` and again at
+  trajectories, one `rk4` integration per thread, at `SIMD` and again at
   `Dual` for the sensitivity to the initial condition.
 - [`examples/advanced/batched_solve.mojo`](../examples/advanced/batched_solve.mojo):
   4096 SPD 4x4 systems, one Cholesky factorization and solve per lane
@@ -54,7 +54,7 @@ What makes this possible is stated in every module docstring as a tier:
 launchable inside a GPU thread and usable at every conformer by construction.
 Cyclic Jacobi at a fixed sweep count, RK4 at a fixed step, Newton at a fixed
 iteration count. The tolerance-driven siblings exist beside them as tier 2,
-`Plain`-only and host-side, and tier 1 never calls tier 2.
+`SIMD`-only and host-side, and tier 1 never calls tier 2.
 
 Who this is for: batched small eigensystems and factorizations
 (`map_blocks` is the primitive for exactly that, and
@@ -75,7 +75,7 @@ not only the user's outer expression, takes on the type's meaning.
 - `Dual` through an integral and through every special function:
   [`examples/intermediate/quadrature.mojo`](../examples/intermediate/quadrature.mojo),
   [`examples/intermediate/special_functions.mojo`](../examples/intermediate/special_functions.mojo).
-- `Gradient[Dual[Plain], n]` is a Hessian by nesting, `Complex[Dual[Plain]]`
+- `Gradient[Dual[Float64], n]` is a Hessian by nesting, `Complex[Dual[Float64]]`
   differentiates holomorphically:
   [`examples/basic/hessian.mojo`](../examples/basic/hessian.mojo),
   [`examples/basic/complex.mojo`](../examples/basic/complex.mojo).
@@ -110,7 +110,7 @@ participation is `target="gpu"`.
 
 Under all three, a habit worth naming once: CPU and GPU numbers are never
 mixed into one comparison, every approximation documents an error bound that
-`pixi run accuracy` checks against mpmath at 50 digits, `Plain` carries a
+`pixi run accuracy` checks against mpmath at 50 digits, `SIMD` carries a
 one-ulp `exp`/`ln`/`erf` at `float64`, and the README's performance section
 has a paragraph titled "where this version is slow".
 
@@ -170,7 +170,7 @@ and NumPy's and SciPy's names on top, in a language with no JIT.
 - **Every SciPy operation at every conformer.** The `Tensor` tier is
   `dtype`-monomorphic by construction: a `DeviceBuffer` holds a machine
   scalar, and the conformers are Mojo structs. Conformers live on
-  `Array[T, n]`, and `to_tensor` lowers three of them -- `Plain` to one
+  `Array[T, n]`, and `to_tensor` lowers three of them -- `SIMD` to one
   tensor, `Dual` to a `(value, derivative)` pair and `Gradient[.., n_vars]`
   to a value plus its partials in `(variable, element)` order -- which is
   the set whose components are each themselves a tensor. The two tiers are

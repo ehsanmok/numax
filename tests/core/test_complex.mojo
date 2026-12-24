@@ -138,8 +138,8 @@ def test_atan2_quadrants_via_ln() raises:
 
 
 def test_nests_inside_dual_for_holomorphic_derivatives() raises:
-    # Complex[Dual[Plain]] differentiates a complex-valued kernel the same
-    # way Dual[Plain] differentiates a real one -- d/dz[z^2] = 2z at
+    # Complex[Dual[Float64]] differentiates a complex-valued kernel the same
+    # way Dual[Float64] differentiates a real one -- d/dz[z^2] = 2z at
     # z = 3+4i, i.e. 6+8i, with no changes to the kernel (just `z*z`).
     comptime DCT = Complex[Dual[SIMD[dtype, width]]]
     var re = Dual[SIMD[dtype, width]](

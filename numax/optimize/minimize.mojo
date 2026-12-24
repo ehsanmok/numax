@@ -2,7 +2,7 @@
 
 **This module is tier 2.** It iterates to a tolerance and its driver loop
 runs on the host, so nothing here is launchable inside a kernel body.
-`numax.optimize`'s `Array` tier is the `FloatLike` tier; this one is `Plain`-only and
+`numax.optimize`'s `Array` tier is the `FloatLike` tier; this one is `SIMD`-only and
 exists for objectives whose argument vector is too large to sit in
 registers.
 

@@ -48,7 +48,7 @@ def _jacobi_rotation[T: FloatLike](numerator: T, denominator: T) -> Tuple[T, T]:
     identity, and it must be so without an `if`, since two SIMD lanes can
     disagree about whether their entry has converged. The `zeta` form gets
     there by flooring `numerator` and letting `zeta` grow huge, and that is
-    where it fails at `Dual[Plain[float32]]`: the quotient rule squares
+    where it fails at `Dual[Float32]`: the quotient rule squares
     the floored denominator, `1e-30` squared is below `float32`'s smallest
     normal, and the derivative comes out `0/0`. So the tangent is written
     with `numerator` upstairs instead, the same identity multiplied
@@ -338,7 +338,7 @@ def eigh[
     **Eigenvalues come out in no particular order.** NumPy's `eigh` sorts
     them ascending; sorting is data-dependent, so it cannot happen inside a
     tier-1 kernel. Sort them yourself afterward if the order matters --
-    `numax.stats` has the `Plain`-only machinery for it.
+    `numax.stats` has the `SIMD`-only machinery for it.
 
     Differentiable, like everything else here: called at `Dual`, the
     eigenvalues carry their derivatives with respect to whatever the matrix
@@ -518,18 +518,17 @@ def matrix_rank[
     count. `numpy.linalg.matrix_rank`.
 
     **It returns `T`, not `Int`, and that is forced rather than chosen.** At
-    `Plain[dtype, w]` each element holds a `w`-wide SIMD, so one call is `w`
+    `SIMD[dtype, w]` each element holds a `w`-wide SIMD, so one call is `w`
     independent matrices, and they need not have the same rank -- a single
     `Int` could not describe them. Returning the count as a value gives each
     lane its own, exactly, since every rank below `2^53` is a `float64`
-    integer. Read it with `.v` at `Plain`, or `Int(r.v)` where an `Int` is
-    wanted.
+    integer; write `Int(r)` at `Float64` where an `Int` is wanted.
 
     That shape is also what keeps this **tier 1**. The count is a sum of
     `ge_indicator` results -- a `0`/`1` blend built from `copysign` -- so
     nothing branches, and it differentiates and launches inside a kernel
     body like the rest of this module. A branching version would have been
-    `Plain`-only.
+    `SIMD`-only.
 
     `rcond` is relative to the largest singular value, matching
     `numpy.linalg.matrix_rank` and `pinv`, which applies the identical

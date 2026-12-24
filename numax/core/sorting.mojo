@@ -6,7 +6,7 @@ based on a comparison; `unique` produces an output whose *length* depends on
 the input values. None of that can appear in a `FloatLike`-generic kernel --
 a `Self` may hold a SIMD vector whose lanes disagree about which branch they
 want, and there is no per-lane `select` on the trait. So everything here is
-`Plain`-only, and none of it is launchable *inside* a kernel body the way
+`SIMD`-only, and none of it is launchable *inside* a kernel body the way
 the `FloatLike` tier is. See `docs/architecture.md`'s "Two tiers".
 
 That is a statement about numax's own comparison walks, which run on a host
@@ -2380,7 +2380,7 @@ def select[
     tier-1 `FloatLike` kernel using the branchless `blend` in
     `numax.core.numeric`. It lives here because a NumPy caller looks for
     `numpy.where` next to `nonzero` and `extract`, and because the branching
-    version reads more clearly at `Plain`. Reach for
+    version reads more clearly at `SIMD`. Reach for
     `numax.core.numeric.blend` when the selection has to happen inside a kernel.
 
     Parameters:

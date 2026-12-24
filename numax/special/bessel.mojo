@@ -10,7 +10,7 @@ so both sides are finite everywhere -- both sides are always evaluated.
 inside a GPU kernel. (On this platform's libm, the `float32` symbols for
 all four are missing entirely, so they're not even usable at `numax`'s
 usual `dtype` on CPU alone.) Not adopted here for the same reason `gamma`
-wasn't: it would make these functions CPU-only for `Plain` specifically,
+wasn't: it would make these functions CPU-only for `SIMD` specifically,
 regressing GPU support this module already has.
 
 Every function below blends a "near" branch (a polynomial, valid at small

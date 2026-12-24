@@ -66,7 +66,7 @@ print(integrate.solve_ivp(g, [0, 0.1], [1.0]).y[0, -1])
 from numax.integrate import gauss_legendre, rk4
 from numax.prelude import *
 
-comptime P = Plain[f64]
+comptime P = Float64
 
 def f[U: FloatLike](x: U) -> U:
     return (-(x * x)).exp()
@@ -98,7 +98,7 @@ print(f(0.5), approx_fprime([0.5], f)[0])
 ```mojo
 from numax.prelude import *
 
-comptime P = Plain[f64]
+comptime P = Float64
 
 def f[U: FloatLike](x: U) -> U:
     return (-(x * x)).exp()

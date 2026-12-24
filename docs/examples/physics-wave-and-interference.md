@@ -26,14 +26,14 @@ Its probability density $|\psi(x, y)|^2 = \exp(-(x^2 + y^2)/\sigma^2)$ hides the
 from std.math import cos, exp, sin
 from max.gpu.host import DeviceContext
 
-from numax import Dual, FloatLike, Plain
+from numax import Dual, FloatLike
 from numax.core.tensor import Static, linspace, meshgrid
 from numax.core.ops import add, multiply
 from numax.stats import sum
 from numax.core.functional import map
 
 comptime dtype = DType.float64
-comptime P = Plain[dtype]
+comptime P = Scalar[dtype]
 comptime n = 48
 comptime extent = 6.0
 comptime sigma = 1.5
@@ -122,12 +122,12 @@ One binary `map` evaluates the entire $40 \times 76$ field over the `meshgrid`. 
 from std.math import cos, sqrt
 from max.gpu.host import DeviceContext
 
-from numax import Dual, FloatLike, Plain
+from numax import Dual, FloatLike
 from numax.core.tensor import Static, linspace, meshgrid
 from numax.core.functional import map
 
 comptime dtype = DType.float64
-comptime P = Plain[dtype]
+comptime P = Scalar[dtype]
 comptime rows = 40
 comptime cols = 76
 comptime k = 12.0
@@ -189,5 +189,5 @@ def main() raises:
     var at_dual = fringe_phase(Dual[P](P(separation), P(1.0)))
     print("Phase difference       =", at_plain, "rad")
     print("d(phase)/d(separation) =", at_dual.deriv, "rad per unit")
-    print("1% slit shift moves phase by", at_dual.deriv.v * separation * 0.01, "rad")
+    print("1% slit shift moves phase by", at_dual.deriv * separation * 0.01, "rad")
 ```

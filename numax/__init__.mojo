@@ -73,7 +73,7 @@ namespaces (`norm`, `gamma`, `beta`, and siblings) so a star import stays safe.
 
 **Tier 1** (`FloatLike`-generic) runs a fixed iteration count with no per-lane
 branching, so it launches inside a GPU thread unmodified. **Tier 2**
-(`Plain`-only) may loop to a tolerance or branch on data; `Tensor` routines
+(`SIMD`-only) may loop to a tolerance or branch on data; `Tensor` routines
 still dispatch MAX GPU kernels on device buffers. Tier 1 never calls Tier 2.
 
 Every special function carries an error bound checked against 50-digit `mpmath`

@@ -33,7 +33,7 @@ context, not indictments.
 ## Read the primitives section first
 
 The primitives are printed first because everything below is built on
-them. At float64 `Plain`'s `exp`, `ln` and `erf` are numax's own
+them. At float64 `SIMD`'s `exp`, `ln` and `erf` are numax's own
 (`numax/core/libm.mojo`, fdlibm's algorithms in SIMD form) and measure at
 one ulp; `erfc`, `sin` and `sqrt` are `std.math`'s and are within a few
 ulp too. This harness is what found the need: at the pinned release
@@ -200,8 +200,8 @@ def main():
     print("numax accuracy vs mpmath (50-digit references), at SIMD[float64, 1]")
 
     # --- Primitives ---------------------------------------------------
-    # First, because everything below is built on them: `Plain.exp` and
-    # `Plain.ln` are `numax.core.libm`'s at float64, `sin`/`sqrt` are
+    # First, because everything below is built on them: `SIMD.exp` and
+    # `SIMD.ln` are `numax.core.libm`'s at float64, `sin`/`sqrt` are
     # `std.math`'s, and all four should read at one ulp.
     section("Primitives -- what everything below is built on")
 
@@ -210,32 +210,32 @@ def main():
     var refs = materialize[EXP_MID_REF]()
     for i in range(EXP_MID_N):
         s.observe(xs[i], p(xs[i]).exp()[0], refs[i])
-    s.report("Plain.exp, [-10,10]")
+    s.report("SIMD.exp, [-10,10]")
 
     s = Stats()
     xs = materialize[LN_POS_X]()
     refs = materialize[LN_POS_REF]()
     for i in range(LN_POS_N):
         s.observe(xs[i], p(xs[i]).ln()[0], refs[i])
-    s.report("Plain.ln, [1e-6,1e6]")
+    s.report("SIMD.ln, [1e-6,1e6]")
 
     s = Stats()
     xs = materialize[SIN_MID_X]()
     refs = materialize[SIN_MID_REF]()
     for i in range(SIN_MID_N):
         s.observe(xs[i], p(xs[i]).sin()[0], refs[i])
-    s.report("Plain.sin, [-8,8]")
+    s.report("SIMD.sin, [-8,8]")
 
     s = Stats()
     xs = materialize[SQRT_POS_X]()
     refs = materialize[SQRT_POS_REF]()
     for i in range(SQRT_POS_N):
         s.observe(xs[i], p(xs[i]).sqrt()[0], refs[i])
-    s.report("Plain.sqrt, [1e-8,1e8]")
+    s.report("SIMD.sqrt, [1e-8,1e8]")
 
     # --- erf/erfc -----------------------------------------------------
     section("Error function")
-    # `Plain.erf` is `numax.core.libm.erf` (fdlibm's rational form below
+    # `SIMD.erf` is `numax.core.libm.erf` (fdlibm's rational form below
     # `0.84375`, `1 - erfc` above); `erfc` is still `std.math`'s, which is
     # within a few ulp. Near-zero ULP here is the evidence for both.
     s = Stats()
@@ -243,14 +243,14 @@ def main():
     refs = materialize[ERF_MID_REF]()
     for i in range(ERF_MID_N):
         s.observe(xs[i], erf(p(xs[i]))[0], refs[i])
-    s.report("erf (Plain, libm), [-3,3]")
+    s.report("erf (SIMD, libm), [-3,3]")
 
     s = Stats()
     xs = materialize[ERF_SMALL_X]()
     refs = materialize[ERF_SMALL_REF]()
     for i in range(ERF_SMALL_N):
         s.observe(xs[i], erf(p(xs[i]))[0], refs[i])
-    s.report("erf (Plain, libm), [1e-8,1e-2]")
+    s.report("erf (SIMD, libm), [1e-8,1e-2]")
 
     # The A&S 7.1.26 approximation `Compensated`/`Decimal` fall back to.
     # Its documented bound is ~1.5e-7 absolute; this is where that gets
@@ -267,7 +267,7 @@ def main():
     refs = materialize[ERFC_TAIL_REF]()
     for i in range(ERFC_TAIL_N):
         s.observe(xs[i], erfc(p(xs[i]))[0], refs[i])
-    s.report("erfc (Plain->std.math), [1,6]")
+    s.report("erfc (SIMD->std.math), [1,6]")
 
     # `erfinv` is numax's own: a two-region starting guess plus three
     # Newton steps against `erf`/`erfc`, so what this measures is the

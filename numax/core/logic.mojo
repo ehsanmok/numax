@@ -2,7 +2,7 @@
 
 **Tier 2 in shape, both targets in fact**, on the same terms as
 `numax.core.ops`, `numax.core.elementwise` and `numax.core.rowwise`. These
-are `Plain`-only -- a comparison returns truth, not a number, so there is
+are `SIMD`-only -- a comparison returns truth, not a number, so there is
 nothing for a `Dual` derivative or a `Compensated` error term to carry --
 but they are not host-only. Every comparison and every predicate runs
 through `numax.core._drive`, which launches one capturing body on the target

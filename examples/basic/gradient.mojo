@@ -19,7 +19,7 @@ comptime G2 = Gradient[SIMD[dtype, width], 2]
 
 
 def main():
-    print("--- Gradient[Plain, 2]: two partial derivatives in one pass ---")
+    print("--- Gradient[Float64, 2]: two partial derivatives in one pass ---")
     print("f(x, y) = x^2*y + sin(x*y), at (x, y) = (2, 3)")
 
     var x = G2.variable(2.0, 0)

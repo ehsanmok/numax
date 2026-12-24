@@ -1,5 +1,5 @@
 """`exp`, `log` and `erf` at float64 to within one unit in the last place,
-for `Plain` to stand on, and `log1p`, `log2`, `exp2` and `cosh` built on
+for `SIMD` to stand on, and `log1p`, `log2`, `exp2` and `cosh` built on
 them for `numax.core.elementwise`.
 
 **This module is tier 1**: straight-line SIMD arithmetic and bit

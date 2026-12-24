@@ -1,7 +1,7 @@
 """Whole-tensor and axis reductions delegated to MAX's `algorithm.rowwise`
 scaffolder.
 
-**Tier 2 in shape, both targets in fact.** These are `Plain`-only --
+**Tier 2 in shape, both targets in fact.** These are `SIMD`-only --
 `TileTensor` holds raw `dtype` lanes -- but unlike the rest of tier 2 they
 are not host-only: one body serves CPU and GPU, chosen by `target`.
 

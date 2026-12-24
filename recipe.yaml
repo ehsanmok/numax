@@ -60,7 +60,7 @@ about:
     zero per-vendor code.
 
     Kernels, decompositions, quadrature rules, ODE steps, and root finders
-    written against the FloatLike trait run unchanged at Plain (hardware
+    written against the FloatLike trait run unchanged at SIMD (hardware
     SIMD), Dual (exact forward-mode derivatives), Gradient (full gradients),
     Compensated (extended precision), Complex, Interval, or Decimal, and they
     nest for Hessians and holomorphic derivatives.

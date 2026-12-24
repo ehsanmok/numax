@@ -28,13 +28,13 @@ Every function in `numax.special` is Tier 1 (`FloatLike`-generic, fixed iteratio
 **Source:** [`examples/basic/activations.mojo`](https://github.com/ehsanmok/numax/blob/main/examples/basic/activations.mojo)
 **Run:** `pixi run example-activations`
 
-Every activation and special function takes `FloatLike` conformers (`Plain.constant(x)` or `Dual(...)`) rather than raw `Float64`. Calling any of them at `Dual` returns the value and exact derivative in one pass:
+Every activation and special function takes `FloatLike` conformers (plain scalars or `Dual(...)`) rather than raw `Float64`. Calling any of them at `Dual` returns the value and exact derivative in one pass:
 
 ```mojo
-from numax import Dual, Plain, gelu, leaky_relu, relu, sigmoid, swish, tanh
+from numax import Dual, gelu, leaky_relu, relu, sigmoid, swish, tanh
 
 def main():
-    comptime P = Plain[DType.float64, 1]
+    comptime P = Float64
     comptime D = Dual[P]
 
     for x_raw in [-2.0, -0.5, 0.0, 0.5, 2.0]:
@@ -45,10 +45,10 @@ def main():
         var lr = leaky_relu(x.copy(), 0.1)
         print(
             "x =", x_raw,
-            " sigmoid' =", s.deriv.v,
-            " swish' =", sw.deriv.v,
-            " gelu' =", g.deriv.v,
-            " leaky_relu' =", lr.deriv.v,
+            " sigmoid' =", s.deriv,
+            " swish' =", sw.deriv,
+            " gelu' =", g.deriv,
+            " leaky_relu' =", lr.deriv,
         )
 ```
 
@@ -68,12 +68,12 @@ Because `Dual` pushes derivatives through every series, reflection formula, cont
 ```mojo
 from std.math import atan, cos, sin, sqrt
 from numax import (
-    Dual, Plain, airy, elliptic_e, elliptic_k, erf, erfc, erfinv,
+    Dual, airy, elliptic_e, elliptic_k, erf, erfc, erfinv,
     exp1, expi, gamma, gammainc, hyp2f1, j0, j1, jv, lambertw,
     lambertw_m1, lgamma, owens_t, sici, yv, zeta,
 )
 
-comptime P = Plain[DType.float64, 1]
+comptime P = Float64
 comptime D = Dual[P]
 comptime pi = 3.141592653589793
 
@@ -87,25 +87,25 @@ def main():
     # 2. Lambert W0 and W_-1 branches checked against w * exp(w) == x
     var w0 = lambertw(D(P.constant(1.0), P.one()))
     var wm1 = lambertw_m1(D(P.constant(-0.1), P.one()))
-    print("W0(1.0) =", w0.value, "W0'(1.0) =", w0.deriv, "check:", (w0.value * w0.value.exp()).v)
-    print("W_-1(-0.1) =", wm1.value, "check:", (wm1.value * wm1.value.exp()).v)
+    print("W0(1.0) =", w0.value, "W0'(1.0) =", w0.deriv, "check:", (w0.value * w0.value.exp()))
+    print("W_-1(-0.1) =", wm1.value, "check:", (wm1.value * wm1.value.exp()))
 
     # 3. Arbitrary real-order Bessel jv at Dual checked against (J_{v-1} - J_{v+1}) / 2
     var order = D(P.constant(2.5), P.constant(0.0))
     var x = D(P.constant(3.0), P.one())
     var j = jv(order, x)
-    var rec = (jv(P.constant(1.5), P.constant(3.0)).v - jv(P.constant(3.5), P.constant(3.0)).v) * 0.5
+    var rec = (jv(P.constant(1.5), P.constant(3.0)) - jv(P.constant(3.5), P.constant(3.0))) * 0.5
     print("J_2.5'(3.0) =", j.deriv, "vs recurrence =", rec)
 
     # 4. Airy (Ai, Ai', Bi, Bi') checked by Wronskian == 1 / pi
     var a4 = airy(P.constant(-5.0))
-    print("Airy Wronskian at -5:", a4[0].v * a4[3].v - a4[1].v * a4[2].v, "(exact 1/pi =", 1.0 / pi, ")")
+    print("Airy Wronskian at -5:", a4[0] * a4[3] - a4[1] * a4[2], "(exact 1/pi =", 1.0 / pi, ")")
 
     # 5. Riemann and Hurwitz zeta, erfinv at Dual, exponential/trig integrals, hyp2f1, owens_t
     print("zeta(2) =", zeta(P.constant(2.0)), "zeta(2, 2) =", zeta(P.constant(2.0), P.constant(2.0)))
     var inv = erfinv(D(P.constant(0.5), P.one()))
-    print("erfinv'(0.5) =", inv.deriv, "exact =", sqrt(pi) / 2.0 * (inv.value * inv.value).exp().v)
-    print("Ei(-2.0) =", expi(P.constant(-2.0)), "vs -E1(2.0) =", -exp1(P.constant(2.0)).v)
+    print("erfinv'(0.5) =", inv.deriv, "exact =", sqrt(pi) / 2.0 * (inv.value * inv.value).exp())
+    print("Ei(-2.0) =", expi(P.constant(-2.0)), "vs -E1(2.0) =", -exp1(P.constant(2.0)))
     var sc = sici(P.constant(10.0))
     print("Si(10) =", sc[0], "Ci(10) =", sc[1])
     print("2F1(1,1;2;0.5) =", hyp2f1(P.one(), P.one(), P.constant(2.0), P.constant(0.5)))
@@ -116,7 +116,7 @@ Note the distinction between `j0`/`j1` and `jv`: `j0`/`j1` use fast Abramowitz &
 
 ## Accuracy guarantees and `libm`
 
-At `float64`, Mojo's `std.math` `exp`, `log`, and `erf` deviate by up to $10^5$, $9 \times 10^6$, and $2 \times 10^8$ ulp. To prevent every higher-level special function from inheriting that floor, `Plain` calls νMAX's own fdlibm-derived implementations in `numax.core.libm`, achieving 1-ulp accuracy on `exp`, `ln`, and `erf` at `float64` and $10^{-15}$ to $10^{-13}$ relative accuracy across the `special` table. Run `pixi run accuracy` to verify every error bound against checked-in 50-digit `mpmath` references.
+At `float64`, Mojo's `std.math` `exp`, `log`, and `erf` deviate by up to $10^5$, $9 \times 10^6$, and $2 \times 10^8$ ulp. To prevent every higher-level special function from inheriting that floor, `SIMD` calls νMAX's own fdlibm-derived implementations in `numax.core.libm`, achieving 1-ulp accuracy on `exp`, `ln`, and `erf` at `float64` and $10^{-15}$ to $10^{-13}$ relative accuracy across the `special` table. Run `pixi run accuracy` to verify every error bound against checked-in 50-digit `mpmath` references.
 
 ## Interval enclosures and exact `Decimal` arithmetic
 
@@ -135,7 +135,7 @@ from numax.core.interval import Interval
 from numax.prelude import *
 from numax.special import erf, gamma, gaussian, j0
 
-comptime P = Plain[f64]
+comptime P = Float64
 comptime I = Interval[P]
 comptime Dc = Decimal[1, 6]
 
@@ -150,12 +150,12 @@ def main() raises:
 
     # 2. Dependency problem on j0([2, 3]) tightened by 4-piece subdivision
     print("j0([2, 3]) whole     =", j0(interval(2.0, 3.0)))
-    var lo = j0(interval(2.0, 2.25)).lo.v[0]
-    var hi = j0(interval(2.0, 2.25)).hi.v[0]
+    var lo = j0(interval(2.0, 2.25)).lo[0]
+    var hi = j0(interval(2.0, 2.25)).hi[0]
     for k in range(1, 4):
         var piece = j0(interval(2.0 + 0.25 * Float64(k), 2.25 + 0.25 * Float64(k)))
-        lo = min(lo, piece.lo.v[0])
-        hi = max(hi, piece.hi.v[0])
+        lo = min(lo, piece.lo[0])
+        hi = max(hi, piece.hi[0])
     print("j0([2, 3]) 4 pieces  = [", lo, ",", hi, "]")
 
     # 3. Honest limit: alternating Lanczos sum wraps zero -> [nan, nan]
@@ -164,8 +164,8 @@ def main() raises:
     # 4. Exact base-10 fixed point + transcendentals on Decimal[1, 6]
     var total = Dc.constant(0.1) + Dc.constant(0.2)
     print("0.1 + 0.2 =", total, "raw =", total.raw, "(binary:", 0.1 + 0.2, ")")
-    print("erf(0.5)  =", erf(Dc.constant(0.5)), "Plain:", erf(P.constant(0.5)))
-    print("gamma(4.5)=", gamma(Dc.constant(4.5)), "Plain:", gamma(P.constant(4.5)))
+    print("erf(0.5)  =", erf(Dc.constant(0.5)), "Float64:", erf(P.constant(0.5)))
+    print("gamma(4.5)=", gamma(Dc.constant(4.5)), "Float64:", gamma(P.constant(4.5)))
 ```
 
 For host-only arbitrary-size exact integer arithmetic (`BigInt`) built on `numax.core._limbs`, import from `numax.mp`.

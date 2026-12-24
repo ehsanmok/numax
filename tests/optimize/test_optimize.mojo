@@ -276,7 +276,7 @@ def test_ad_gradient_beats_a_central_difference() raises:
 
 
 def test_bfgs_objective_is_the_same_function_evaluated_three_ways() raises:
-    """`rosenbrock` is one `FloatLike` kernel. This calls it at `Plain`
+    """`rosenbrock` is one `FloatLike` kernel. This calls it at `SIMD`
     (value), `Dual` (one derivative) and `Gradient` (both partials) and
     checks the three agree -- the property that lets the optimizer pick
     whichever conformer it needs without a second implementation."""

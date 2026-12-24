@@ -5,7 +5,7 @@ and runs on the host. The *objective*, though, is an ordinary `FloatLike`
 kernel -- written once, generic over its conformer -- so the optimizer can
 evaluate it at whichever type it needs:
 
-- `Plain` for the value, in the line search.
+- `SIMD` for the value, in the line search.
 - `Dual` for one derivative, in `newton_tol`.
 - `Gradient[..., n]` for all `n` partials at once, in `bfgs`.
 
@@ -55,7 +55,7 @@ def rosenbrock[U: FloatLike](v: Array[U, 2]) -> U:
 
 
 def value_at(x: Float64, y: Float64) -> Float64:
-    """`rosenbrock` at `Plain` -- the same kernel, no derivative."""
+    """`rosenbrock` at `SIMD` -- the same kernel, no derivative."""
     var v = Array[P, 2](fill=P(0.0))
     v[0] = P(x)
     v[1] = P(y)
@@ -70,7 +70,7 @@ def main() raises:
     var plain_v = Array[P, 2](fill=P(0.0))
     plain_v[0] = P(0.5)
     plain_v[1] = P(0.5)
-    print("Plain     f(0.5, 0.5)      =", rosenbrock[P](plain_v^))
+    print("Float64   f(0.5, 0.5)      =", rosenbrock[P](plain_v^))
 
     var dual_v = Array[Dual[P], 2](fill=Dual[P].constant(0.0))
     dual_v[0] = Dual[P](P(0.5), P(1.0))

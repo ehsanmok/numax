@@ -498,7 +498,7 @@ Same reasoning that keeps `reduce_block_gpu` separate from `reduce`.
 vectorized, threaded, `TileTensor` of raw `float32`) against
 `numax.linalg.matmul` (naive triple loop over `Array[T, n*n]`, generic in
 `T: FloatLike`). Nanoseconds per `n x n` product, lower is better. The
-batched column runs `Plain[dtype, 4]`, so one call does four independent
+batched column runs `SIMD[dtype, 4]`, so one call does four independent
 products — one per SIMD lane — and the time is divided by four to stay
 comparable.
 

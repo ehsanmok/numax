@@ -32,11 +32,12 @@ def main() raises:
     var ctx = DeviceContext.cpu()
     var x = linspace[16, DType.float64](0.0, 1.0, ctx=ctx)
 
-    var spec = rfft(x)                  # 9 complex frequency bins (n // 2 + 1)
-    var freqs = rfftfreq[16](d=1.0 / 16.0, ctx=ctx)
-    var rebuilt = irfft[n=16](spec)     # recovers x to machine precision
+    var spec = rfft(x^)                 # 9 complex frequency bins (n // 2 + 1)
+    var freqs = rfftfreq[DType.float64, 16](1.0 / 16.0, ctx)
+    var dc = spec[0].to_host()[0]       # a `Spectrum` is a (real, imag) pair
+    var rebuilt = irfft[n=16](spec^)    # recovers x to machine precision
     print("next fast len >= 1000:", next_fast_len(1000))
-    print("DC bin:", spec.re.to_host()[0], "first freq:", freqs.to_host()[1])
+    print("DC bin:", dc, "first freq:", freqs.to_host()[1])
     print("rebuilt[0]:", rebuilt.to_host()[0])
 ```
 

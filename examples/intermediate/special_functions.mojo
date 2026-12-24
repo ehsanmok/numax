@@ -109,7 +109,7 @@ def main():
         " x=-1/e, not just x >= 0) ---"
     )
     # `w exp(w) == x` is the definition, so it is the check -- and the
-    # exponential in it is `Plain`'s own rather than `std.math`'s, for the
+    # exponential in it is `SIMD`'s own rather than `std.math`'s, for the
     # reason the `erfinv` block below spells out: at float64 `std.math.exp`
     # is ~1e-11 relative off, which is larger than anything `lambertw`
     # contributes, so the check would be reporting the reference's error

@@ -6,8 +6,8 @@ costs it nothing in launchability.
 
 `Dual[Inner: FloatLike]` wraps *any* `FloatLike` type in its `value`/`deriv`
 fields, not just a raw `SIMD` pair -- which is what lets it nest. Seeding a
-plain `Dual[Plain[dtype, width]]` with `deriv = 1` gets a first derivative,
-same as before. Seeding a `Dual[Dual[Plain[dtype, width]]]` -- a `Dual` whose
+ordinary `Dual[SIMD[dtype, width]]` with `deriv = 1` gets a first derivative,
+same as before. Seeding a `Dual[Dual[SIMD[dtype, width]]]` -- a `Dual` whose
 `Inner` is itself a `Dual` -- gets a first *and* second derivative from one
 kernel call: the outer `Dual` differentiates its `Inner`'s `value` by the
 chain rule, and since `Inner` is itself being differentiated (it's a `Dual`

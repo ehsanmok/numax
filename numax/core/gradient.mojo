@@ -18,7 +18,7 @@ once, still just one call.
 
 Every operation is written against `Inner`'s own `FloatLike` methods,
 component-wise across `grad`, the same discipline `Dual` uses for nesting
--- so `Gradient[Dual[Plain[...]]]` would (in principle) get a Hessian-row's
+-- so `Gradient[Dual[SIMD[...]]]` would (in principle) get a Hessian-row's
 worth of information the way nested `Dual` gets a second derivative,
 though that combination isn't exercised here; 0.1.0 stops at first-order,
 multi-variable gradients.

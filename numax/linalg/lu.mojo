@@ -9,7 +9,7 @@ this operation takes, and the reason there are three is that pivoting is a
 branch on data: `lu` there is tier 1 and unpivoted, so it runs at any
 conformer inside a GPU thread and fails on a matrix with a zero pivot even
 when that matrix is well conditioned; `PivotedLU` there pivots and gives
-that up, being `Plain[dtype, 1]` at width 1 because a SIMD `T` holds
+that up, being `Scalar[dtype]` at width 1 because a SIMD `T` holds
 several matrices whose lanes would want different pivot orders.
 
 `LU` pivots too and is blocked and device-resident: the factors and the pivot vector stay in

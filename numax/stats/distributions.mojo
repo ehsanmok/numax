@@ -781,7 +781,7 @@ struct norm:
         Written with `erfc` rather than the equivalent `0.5*(1 + erf(z/sqrt2))`
         on purpose: for `z` around `-6` the `erf` form is `0.5*(1 - 0.999...)`,
         which cancels away most of its significant digits, while `erfc` returns
-        the small tail probability directly. `Plain.erfc` delegates to
+        the small tail probability directly. `SIMD.erfc` delegates to
         `std.math`, so that accuracy is real rather than nominal.
         """
         var z = (x - mu) / sigma

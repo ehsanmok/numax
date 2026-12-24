@@ -7458,9 +7458,9 @@ def _format_one[dtype: DType](x: Scalar[dtype], precision: Int) -> String:
 #
 # Lifting works at any conformer, since `FloatLike` builds a value from a
 # `Float64`. Lowering has to name one, because the trait offers no way back
-# out. Three ship -- `Plain`, `Dual`, `Gradient` -- the set whose components
+# out. Three ship -- `SIMD`, `Dual`, `Gradient` -- the set whose components
 # are each themselves a tensor; `Interval`, `Complex`, `Compensated` and
-# `Decimal` lower by taking the component wanted at `Plain` first.
+# `Decimal` lower by taking the component wanted at `SIMD` first.
 
 
 def to_array[
@@ -7471,7 +7471,7 @@ def to_array[
     The lift into the conformer layer: `numax.linalg`'s matrices and
     vectors, `numax.signal`'s sequences and `numax.interpolate`'s nodes are
     all `Array[T, n]`. `T` is whatever the caller wants the result computed
-    at -- `Plain` for a plain answer, `Dual` for a derivative, `Compensated`
+    at -- `SIMD` for a plain answer, `Dual` for a derivative, `Compensated`
     for precision -- and each element arrives through `T.constant`, so a
     `Dual` lifted this way carries a zero derivative until the caller seeds
     one.

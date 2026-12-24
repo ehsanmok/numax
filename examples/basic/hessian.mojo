@@ -1,4 +1,4 @@
-"""A full Hessian from `Gradient[Dual[Plain], n]` -- no second-order code.
+"""A full Hessian from `Gradient[Dual[Float64], n]` -- no second-order code.
 
 `Dual` nested in itself already gives a second derivative of a
 single-variable kernel. `Gradient` nested over `Dual` extends that to
@@ -28,7 +28,7 @@ def seed(value: Float64, direction: Float64, index: Int) -> G:
 
 
 def main():
-    print("--- Gradient[Dual[Plain], 2]: value, gradient, and Hessian ---")
+    print("--- Gradient[Dual[Float64], 2]: value, gradient, and Hessian ---")
     print("f(x, y) = x^2*y + sin(x*y), at (x, y) = (2, 3)")
     print()
 

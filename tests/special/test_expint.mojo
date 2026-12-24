@@ -2,7 +2,7 @@
 mpmath at 25 digits, on both sides of every blend threshold, plus the
 symmetries and the derivatives the definitions imply. Every function is
 held to `1e-13` relative: the series and continued fractions are at the
-rounding floor, and `Plain`'s `ln` (`numax.core.libm`) no longer costs the
+rounding floor, and `SIMD`'s `ln` (`numax.core.libm`) no longer costs the
 logarithmic ones anything.
 """
 

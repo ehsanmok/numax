@@ -16,7 +16,7 @@ has and hand results back the same way.
 the dtype, rank and shape in the header, checked on load -- because MAX
 ships no array I/O to interchange with. Printing is not here: `Tensor` conforms to `Writable`, so `print(a)` works
 on its own and `a.format(precision=8)` is the same output with the
-precision and truncation under the caller's control. Tier 2, `Plain`-only, host-side.
+precision and truncation under the caller's control. Tier 2, `SIMD`-only, host-side.
 """
 
 from .io import nmx

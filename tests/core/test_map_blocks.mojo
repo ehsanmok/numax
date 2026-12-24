@@ -124,10 +124,10 @@ def _host_solve(a: List[Float64], b: List[Float64]) -> List[Float64]:
     comptime H = Scalar[dtype]
     var matrix = Array[H, n * n](uninitialized=True)
     for j in range(n * n):
-        matrix[j] = H.constant(a[j])
+        matrix[j] = H(a[j])
     var vector = Array[H, n](uninitialized=True)
     for j in range(n):
-        vector[j] = H.constant(b[j])
+        vector[j] = H(b[j])
 
     var x = solve[H, n](matrix^, vector^)
     var out = List[Float64](length=n, fill=0.0)

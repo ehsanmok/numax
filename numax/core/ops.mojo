@@ -1,7 +1,7 @@
 """Elementwise arithmetic over `Tensor`, as functions and as operators.
 
 **Tier 2 in shape, both targets in fact**, on the same terms as
-`numax.core.elementwise` and `numax.core.rowwise`: these are `Plain`-only --
+`numax.core.elementwise` and `numax.core.rowwise`: these are `SIMD`-only --
 `TileTensor` holds raw `dtype` lanes -- but they are not host-only. Every
 routine here runs through `numax.core._drive`, which launches one capturing
 body on the target its `gpu: Bool` parameter names: `max.algorithm.elementwise`

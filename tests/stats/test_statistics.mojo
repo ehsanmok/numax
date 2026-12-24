@@ -1,13 +1,13 @@
 """Tests for `numax.stats`.
 
-The `Plain`-only, `TileTensor`-based functions are checked against
+The `SIMD`-only, `TileTensor`-based functions are checked against
 hand-computed expectations on a fixed small array (matching NumPy's
 behavior, including its median-of-even-count averaging and
 `scipy.stats.mode`'s smallest-among-ties convention). The `FloatLike`-
-generic functions are checked the same way at `Plain`, and additionally
+generic functions are checked the same way at `SIMD`, and additionally
 demonstrate the real axis-1 win at `Compensated`: `variance` over a large
 array of many small additions matches a float64 reference far more closely
-than `Plain` does, which is the whole point of writing these against the
+than `SIMD` does, which is the whole point of writing these against the
 trait instead of a concrete `dtype`.
 """
 
@@ -222,7 +222,7 @@ def test_compensated_variance_beats_plain_on_a_long_summation() raises:
     # Each value is near 1.0 and stored almost exactly in float32, but
     # summing half a million drives the accumulator to where a
     # single-precision `+=` discards real bits of each new term. Against a
-    # float64 reference, `Plain` should drift and `Compensated` should not.
+    # float64 reference, `SIMD` should drift and `Compensated` should not.
     comptime n = 300_000
     var plain_list = List[Scalar[dtype]](capacity=n)
     var comp_list = List[Compensated[dtype, 1]](capacity=n)

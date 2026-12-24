@@ -231,7 +231,7 @@ def test_lanes_are_independent() raises:
         var lanes = SIMD[dtype, 4](0)
         for lane in range(4):
             lanes[lane] = Float64(i) * (Float64(lane) + 1.0)
-        xs[i] = CW(PW(lanes), PW.constant(0.0))
+        xs[i] = CW(PW(lanes), PW(0.0))
 
     var spectrum = fft[PW, log2n](xs)
     # DC bin of a ramp scaled by (lane+1): (lane+1) * sum(0..n-1).

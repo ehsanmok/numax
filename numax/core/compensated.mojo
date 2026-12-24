@@ -279,7 +279,7 @@ struct Compensated[dtype: DType = DType.float64, width: Int = 1](
             `erf(self)`, limited by the approximation's `1.5e-7` absolute error.
         """
         # No double-double `erf` to port, so this reuses the rational
-        # approximation `Plain` used to, run through compensated
+        # approximation `SIMD` used to, run through compensated
         # `+`/`*`/`exp` -- which recovers what the formula's cancellation
         # near `x = 0` loses at a single `dtype`.
         return default_erf_approx(self)

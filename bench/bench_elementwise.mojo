@@ -7,7 +7,7 @@ same `gaussian(x) = exp(-x^2)` kernel through both, at the same sizes as
 `bench_tensor_map_gpu.mojo`, so the numbers are directly comparable to the
 existing CPU-vs-GPU table.
 
-Both paths call the *same* `numax.special.activations.gaussian` over `Plain`, so this
+Both paths call the *same* `numax.special.activations.gaussian` over `SIMD`, so this
 measures the walk-and-distribute layer only, not two different kernels.
 
 Run with `pixi run bench-elementwise`.

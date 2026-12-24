@@ -350,12 +350,12 @@ def test_compensated_cholesky_beats_plain_at_the_same_dtype() raises:
     comptime PN = Scalar[narrow]
     comptime CN = Compensated[narrow, 1]
 
-    var plain_a = Array[PN, n * n](fill=PN.constant(0.0))
+    var plain_a = Array[PN, n * n](fill=0)
     var comp_a = Array[CN, n * n](fill=CN.constant(0.0))
     for i in range(n):
         for j in range(n):
             var entry = 1.0 / (Float64(i) + Float64(j) + 1.0)
-            plain_a[i * n + j] = PN.constant(entry)
+            plain_a[i * n + j] = PN(entry)
             comp_a[i * n + j] = CN.constant(entry)
 
     var plain_l = cholesky[PN, n](plain_a)
@@ -391,7 +391,7 @@ def test_simd_lanes_factor_independent_matrices() raises:
     comptime PW = SIMD[dtype, w]
     # Lane 0 gets 2*I, lane 1 gets 8*I, so the Cholesky diagonals should be
     # sqrt(2) and sqrt(8) respectively.
-    var a = Array[PW, 4](fill=PW.constant(0.0))
+    var a = Array[PW, 4](fill=PW(0.0))
     a[0] = PW(SIMD[dtype, w](2.0, 8.0))
     a[3] = PW(SIMD[dtype, w](2.0, 8.0))
 
@@ -543,7 +543,7 @@ def test_outer_product_has_rank_one_structure() raises:
 
 def test_compensated_dot_beats_plain_on_a_long_cancelling_sum() raises:
     # The reason a generic `dot` is worth having: the same call at
-    # `Compensated` recovers bits `Plain` drops.
+    # `Compensated` recovers bits `SIMD` drops.
     comptime CP = Compensated[dtype, width]
     var big = 1e16
     var a_plain = Array[P, 4](fill=pv(0.0))
@@ -814,7 +814,7 @@ def test_eigh_derivative_survives_float32() raises:
     comptime P32 = Float32
     comptime D32 = Dual[P32]
     var a = Array[D32, 4](fill=D32.constant(0.0))
-    a[0] = D32(P32.constant(1.0), P32.one())
+    a[0] = D32(P32(1.0), P32(1))
     a[3] = D32.constant(2.0)
     var values = eigh[D32, 2](a)[0].copy()
     # `eigh` returns eigenvalues in no particular order; match by value.
@@ -838,7 +838,7 @@ def test_eigh_float32_derivative_sums_to_the_trace() raises:
     var entries = [4.0, 1.0, 0.0, 1.0, 5.0, 1.0, 0.0, 1.0, 6.0]
     for i in range(9):
         a[i] = D32.constant(entries[i])
-    a[0] = D32(P32.constant(4.0), P32.one())
+    a[0] = D32(P32(4.0), P32(1))
 
     var values = eigh[D32, 3](a)[0].copy()
     var derivative_sum = 0.0

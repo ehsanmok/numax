@@ -41,7 +41,7 @@ requested, and `.npz` archives, which are zip containers rather than
 array with `numpy.save`, first. `bfloat16` and the float8 formats have no
 NumPy dtype at all, so both directions raise for them.
 
-Tier 2, `Plain`-only, host-side, like the rest of `numax.io`.
+Tier 2, `SIMD`-only, host-side, like the rest of `numax.io`.
 """
 
 from std.sys.info import size_of

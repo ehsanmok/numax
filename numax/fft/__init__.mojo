@@ -20,7 +20,7 @@ register tier's own names are exported here too:
 
 | Tier | Holds | Good for |
 | --- | --- | --- |
-| `Tensor`, `Plain`-only, tier 2 | the large transform: `1 + ceil((log2(n) - 6) / 2)` device launches, no host round trip; also the only tier with `dct`/`dst` |
+| `Tensor`, `SIMD`-only, tier 2 | the large transform: `1 + ceil((log2(n) - 6) / 2)` device launches, no host round trip; also the only tier with `dct`/`dst` |
 | `Array[Complex[T], n]`, `FloatLike`-generic, tier 1 | the small one: register-resident, differentiates at `Dual`, runs per SIMD lane inside a kernel body |
 
 The `Tensor` tier carries `fft`/`ifft`,

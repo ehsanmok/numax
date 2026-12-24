@@ -1,8 +1,8 @@
-"""Random sampling into `numax.core.tensor.Tensor`, `Plain`-only, on the host
+"""Random sampling into `numax.core.tensor.Tensor`, `SIMD`-only, on the host
 or the device, from one counter-based stream.
 
 **This module is tier 2** in the sense that matters for the rest of the
-library -- it returns `Plain` values into a `Tensor` and no `FloatLike`
+library -- it returns `SIMD` values into a `Tensor` and no `FloatLike`
 conformer is involved -- but every draw is a fixed amount of branchless
 work per element, which is what lets the same fill run as a GPU kernel.
 

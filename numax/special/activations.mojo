@@ -2,7 +2,7 @@
 
 **This module is tier 1**, except `softmax`, which says so in its own
 docstring: one output element needs its whole row, which a per-element
-kernel cannot express, so it is `Plain`-only and host-side.
+kernel cannot express, so it is `SIMD`-only and host-side.
 
 Every function below is written once, against the trait, and gets three
 meanings for free from whatever type it's called with: plain SIMD, a value

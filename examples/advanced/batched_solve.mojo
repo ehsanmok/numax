@@ -15,7 +15,7 @@ which is symmetric positive definite by construction, so no pivoting is
 needed and the tier-1 `cholesky` is exact for it rather than merely
 floored. Two questions come out of the same 16 numbers:
 
-- at `Plain`, `x` itself, checked by `max |A x - b|` read back on the host;
+- at `SIMD`, `x` itself, checked by `max |A x - b|` read back on the host;
 - at `Dual`, `dx/dA00` -- the derivative of a factorization *and* its two
   substitutions, with no adjoint rule written anywhere -- checked against a
   central finite difference taken on the host in `float64`.
@@ -31,7 +31,7 @@ paying a strided gather per block per launch.
 Two limits, visible rather than hidden:
 
 - **`n` cannot grow far.** One lane carries the whole problem in registers:
-  `k_in + k_out` values at `Plain`, twice that at `Dual`, plus the `n*n`
+  `k_in + k_out` values at `SIMD`, twice that at `Dual`, plus the `n*n`
   factor and the two substitution vectors the kernel builds on top. At
   `n = 4` that is 40 floats per lane at `Dual`; the cost is quadratic in
   `n` and the register file is the ceiling, the same one
@@ -88,7 +88,7 @@ def solve_step[
     w: Int
 ](block: Array[SIMD[dtype, w], k_in]) -> Array[SIMD[dtype, w], k_out]:
     """`x = A^-1 b` for `w` independent systems at once: the block wrapped
-    into `Plain`, factored, and solved inside the lane."""
+    into `SIMD`, factored, and solved inside the lane."""
     comptime P = SIMD[dtype, w]
     var a = Array[P, n * n](uninitialized=True)
     comptime for j in range(n * n):
@@ -161,10 +161,10 @@ def host_solve(a: List[Float64], b: List[Float64]) -> List[Float64]:
     comptime H = Float64
     var matrix = Array[H, n * n](uninitialized=True)
     for j in range(n * n):
-        matrix[j] = H.constant(a[j])
+        matrix[j] = H(a[j])
     var vector = Array[H, n](uninitialized=True)
     for j in range(n):
-        vector[j] = H.constant(b[j])
+        vector[j] = H(b[j])
 
     var x = cholesky_solve[H, n](cholesky[H, n](matrix^), vector^)
     var out = List[Float64](length=n, fill=0.0)

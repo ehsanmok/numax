@@ -46,19 +46,19 @@ reduction they sit on is MAX's to provide -- which is now what happens:
 Two genuinely different shapes live in this one file, because they answer
 two different questions:
 
-- **`Plain`-only, `TileTensor`-based** (`sum`, `prod`, `min`, `max`, `mean`,
+- **`SIMD`-only, `TileTensor`-based** (`sum`, `prod`, `min`, `max`, `mean`,
   `variance`, `stddev`, `variance_axis`, `median`, `mode`, `argmax`,
   `argmin`, `cumprod`): "what NumPy-shaped
   statistic can I compute over a buffer of raw `dtype` values". These
   compose from MAX's reductions and `numax.core.functional.reduce` the same way
   `numax.core.tensor`'s creation
-  routines compose from `TileTensor` -- a thin, `Plain`-only layer, axis 2
+  routines compose from `TileTensor` -- a thin, `SIMD`-only layer, axis 2
   only. `median` selects with `std.builtin.sort.partition` and `mode` sorts
   with the standard library's `sort` -- the fixed-iteration invariant
   restricts what *numax* writes inside a `FloatLike`-generic kernel, not
-  what a `Plain`-only orchestration calls out to.
+  what a `SIMD`-only orchestration calls out to.
 - **`FloatLike`-generic, `List[T]`-based** (`mean`, `variance`, `stddev`,
-  `cumsum`): "does calling this at `Compensated` instead of `Plain` recover
+  `cumsum`): "does calling this at `Compensated` instead of `SIMD` recover
   precision a long summation would otherwise lose". These take a
   `List[T]`, not a `TileTensor`, on purpose -- `TileTensor` only ever holds
   raw `dtype` SIMD lanes, and `Compensated`/`Decimal`/`Dual` values have no
@@ -2025,9 +2025,9 @@ def variance[T: FloatLike](xs: List[T], ddof: Int = 0) -> T:
     `ddof` (delta degrees of freedom) divides by `len(xs) - ddof`; NumPy's
     default `ddof=0` is the population variance.
 
-    Calling this at `Compensated` instead of `Plain` is the real axis-1
+    Calling this at `Compensated` instead of `SIMD` is the real axis-1
     win this module was built to demonstrate: summing many squared
-    deviations accumulates rounding error in `Plain`'s ordinary `float32`
+    deviations accumulates rounding error in `SIMD`'s ordinary `float32`
     the same way any long summation does (`numax.core.compensated`'s own tests
     already measure this for a single running sum), and `Compensated`
     recovers it here for free -- this kernel was written once, against
@@ -2078,7 +2078,7 @@ def cumsum[T: FloatLike](xs: List[T]) -> List[T]:
 
     `FloatLike`-generic for the same reason `variance`/`std` are: a long
     running sum is exactly where `Compensated`'s extra precision earns its
-    keep over `Plain`, and this kernel gets that for free by being written
+    keep over `SIMD`, and this kernel gets that for free by being written
     against the trait rather than a concrete `dtype`.
 
     Parameters:

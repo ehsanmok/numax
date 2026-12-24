@@ -1,6 +1,6 @@
 """Tests for `FloatLike.sin()`/`cos()` across every conformer.
 
-`Plain` delegates straight to `std.math`, so it's the reference the other
+`SIMD` delegates straight to `std.math`, so it's the reference the other
 three are checked against (or, for `Compensated`, checked to beat).
 """
 

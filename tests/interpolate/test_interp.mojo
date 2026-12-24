@@ -342,10 +342,10 @@ def test_simd_lanes_evaluate_independently() raises:
     comptime w = 4
     comptime PW = SIMD[dtype, w]
     comptime n = 3
-    var c = Array[PW, n](fill=PW.constant(0.0))
-    c[0] = PW.constant(1.0)
-    c[1] = PW.constant(2.0)
-    c[2] = PW.constant(3.0)
+    var c = Array[PW, n](fill=PW(0.0))
+    c[0] = PW(1.0)
+    c[1] = PW(2.0)
+    c[2] = PW(3.0)
     var x = PW(SIMD[dtype, w](-1.0, 0.0, 1.0, 2.0))
     var result = horner[PW, n](c, x)
     var expected = SIMD[dtype, w](2.0, 1.0, 6.0, 17.0)

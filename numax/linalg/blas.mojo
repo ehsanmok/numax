@@ -28,7 +28,7 @@ reductions wanted the same shape, which is the allowed direction --
 
 The two tiers together are the answer to a fair criticism of the `Array`
 versions: at
-`Plain[dtype, w]` each element holds a `w`-wide `SIMD`, so `axpy`'s loop is
+`SIMD[dtype, w]` each element holds a `w`-wide `SIMD`, so `axpy`'s loop is
 a `w`-wide FMA over the batch axis -- but at `w = 1` it is a scalar loop
 over `n`, and nothing in it could ever reach an accelerator. The fix was
 not to hand-vectorize that loop. It was to add the tier that hands the work

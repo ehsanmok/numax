@@ -15,7 +15,7 @@ count for the same reason). A caller wanting a 64-point transform writes
 
 Everything here inherits `numax`'s usual properties from `Complex`, and one
 of them is unusual for an FFT: this one differentiates. `fft` over
-`Complex[Dual[Plain[...]]]` returns the transform *and* its derivative with
+`Complex[Dual[SIMD[...]]]` returns the transform *and* its derivative with
 respect to whatever the input was seeded on, with no adjoint rule written
 anywhere -- the butterfly is built from `Complex` arithmetic, and `Complex`
 is built from `FloatLike` arithmetic, which `Dual` already knows how to

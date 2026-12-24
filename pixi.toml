@@ -241,8 +241,8 @@ tests-gen = "python3 tools/gen_test_aggregates.py"
 # Mojo instantiates generics lazily, so a body no test calls is never
 # type-checked. The JSON goes to the ignored target/; only the exit code matters.
 typecheck = "mkdir -p target && mojo doc -I . numax -o target/typecheck.json"
-# Every fenced `mojo` block in the quickstart and README must compile.
-doc-check = "python3 tools/check_snippets.py docs/quickstart.md README.md"
+# Every fenced `mojo` block in the docs and README must compile.
+doc-check = "python3 tools/check_snippets.py docs README.md"
 # Every program in tests/compile_fail/ must fail to build with the message
 # its `# expect:` lines name: the compile-time guards, which no test can run.
 compile-fail-check = "python3 tools/check_compile_fail.py"

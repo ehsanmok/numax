@@ -5,7 +5,7 @@ The claim under test is the library's: a kernel written once against
 `FloatLike` means an enclosure when called at `Interval` and exact decimal
 arithmetic when called at `Decimal`. So these tests instantiate the special
 functions at both and check the property each conformer promises --
-containment for `Interval`, agreement with `Plain` to the conformer's own
+containment for `Interval`, agreement with `SIMD` to the conformer's own
 precision for `Decimal` -- rather than a value table.
 
 What is deliberately not here: `gamma`, `lgamma` and `expi` at `Interval`.

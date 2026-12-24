@@ -1,7 +1,7 @@
 """Second derivatives across several variables, by nesting `Gradient` and
 `Dual` -- no second-order code of their own required.
 
-`Gradient[Dual[Plain], 2]` is `Gradient` whose `Inner` happens to be a
+`Gradient[Dual[Float64], 2]` is `Gradient` whose `Inner` happens to be a
 `Dual`. Seed variable `i` with value `Dual(x_i, u_i)` for some direction
 `u`, and each component of the resulting gradient carries a derivative
 alongside it:

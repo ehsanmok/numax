@@ -3,7 +3,7 @@
 `DevicePassable` -- the trait a value must conform to in order to cross the
 host/device boundary as a kernel argument -- only constrains what's passed
 *into* a kernel function (buffers, pointers, plain scalars, and `TileTensor`
-itself). `Plain`, `Dual`, and `Compensated` are all built entirely from
+itself). `SIMD`, `Dual`, and `Compensated` are all built entirely from
 `SIMD` lanes already on the device side, with no pointers or allocations of
 their own, so none of them need any changes to be used inside a kernel body:
 `gaussian` itself, and every `FloatLike` type it's called with here, are

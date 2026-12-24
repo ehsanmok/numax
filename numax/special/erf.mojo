@@ -5,7 +5,7 @@ two inverses at a fixed iteration count.
 
 `erf`/`erfc` are `FloatLike` trait methods (see `numax.core.numeric`), not
 freestanding formulas, so each conformer can supply whatever's fastest or
-most precise for it: `Plain` delegates straight to `std.math.erf`/`erfc`
+most precise for it: `SIMD` delegates straight to `std.math.erf`/`erfc`
 (a genuinely different, GPU-compatible implementation that doesn't share
 `default_erf_approx`'s cancellation error -- see this module's history and
 `tests/core/test_compensated.mojo`), `Dual` differentiates through the chain
@@ -63,7 +63,7 @@ def erfinv[T: FloatLike](y: T) -> T:
 
     Tier 1. A starting guess, then three Newton steps against the trait's
     own `erf`/`erfc`, so the result is limited by those two functions'
-    accuracy rather than the guess's -- at `Plain` that is one ulp for
+    accuracy rather than the guess's -- at `SIMD` that is one ulp for
     `erf` (`numax.core.libm`) and a few ulp for `erfc`, and `pixi run
     accuracy` reads `erfinv` at `1.4e-15` relative.
 
