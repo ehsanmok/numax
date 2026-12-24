@@ -394,9 +394,10 @@ Three things to read out of those, in order of how much they matter:
    expensive faster than they make the GEMM more efficient, which is the
    signature of point 2. This sweep predates the panel work, and the
    defaults have moved since: `cholesky` and `lu_factor` are now 64 and 32
-   on the host, 32 and 16 on a device. `qr_factor` stays at 16, which the
-   EPYC sweep found right at `n <= 512` and about 2x off at `n = 1024` --
-   an EPYC statement, since the M3 Pro sweep has since inverted it.
+   on the host, 32 and 16 on a device. `qr_factor` is 48 on the host since its
+   panel is factored in a dense copy; on the Xeon 8559C, 16 takes
+   6.1 ms against 9.7 at `n = 512` and 56 against 45 at `n = 1024`, so pass
+   `block=16` for small matrices.
 
 ### BLAS-1 on `Tensor`
 
@@ -1404,7 +1405,8 @@ reported in separate tables.
 The B200 BLAS-1 speedup comes from splitting `reduce_all[gpu=True]` (`n >=
 65536`) into 512 parallel CTAs via `rowwise.launch[axis=1]` followed by a
 512-element final reduction, rather than a single-CTA `axis=0` launch that
-left 147 of 148 SMs idle.
+left 147 of 148 SMs idle. The count has since gone to 2,048; the tables below
+have the newer times.
 
 ### Elements per device thread
 
@@ -1465,7 +1467,65 @@ With one input there is nothing to gain: over 23 special functions, tracing
 ran at 0.55x to 1.3x the speed of `Dual`, mostly below 1x, so `deriv` and `map_deriv`
 stay on `Dual`.
 
-## NVIDIA B200 (SM100) and Intel Xeon Platinum 8559C full baseline (v0.4)
+## From 0.4 to 0.5
+
+Both versions were built with the same toolchain (`mojo 1.3`, `max-core 26.8`)
+and run on the same day on an otherwise idle machine, each through its own
+copy of the benches. Milliseconds per call at `float32`; every bench averages
+over repeated calls.
+
+`matmul` is MAX's in both versions, so its rows show the noise: up to 1.6x on
+small host sizes and 1.1x on the device. Smaller differences than that mean
+nothing.
+
+### CPU, Xeon Platinum 8559C
+
+| Operation | `n` | 0.4 | 0.5 | Speedup | SciPy 1.18 (OpenBLAS) |
+|---|---:|---:|---:|---:|---:|
+| `matmul` (MAX in both) | 1,024 | 1.44 | 1.17 | 1.2x | 1.40 |
+| `cholesky` | 256 | 3.93 | 0.55 | 7.1x | **0.36** |
+| `cholesky` | 1,024 | 23.1 | 10.6 | 2.2x | **3.5** |
+| `cholesky` | 4,096 | 282 | 288 | 1.0x | **37.7** |
+| `lu_factor` | 256 | 8.23 | 0.87 | 9.4x | **0.29** |
+| `lu_factor` | 1,024 | 54.4 | 30.5 | 1.8x | **17.6** |
+| `lu_factor` | 4,096 | 415 | 297 | 1.4x | **260** |
+| `solve` | 256 | 8.52 | 0.88 | 9.7x | **0.48** |
+| `solve` | 1,024 | 55.4 | 30.4 | 1.8x | **19.3** |
+| `qr_factor` | 1,024 | 96.5 | **39.3** | 2.5x | 62.5 |
+| `qr_factor` | 4,096 | 1,821 | **451** | 4.0x | 1,166 |
+| `eigh` | 1,024 | 942 | 209 | 4.5x | **111** |
+| `svd` | 1,024 | 1,752 | 369 | 4.7x | **163** |
+| `eigvals` | 1,024 | 344 | 218 | 1.6x | **127** |
+| `fft2` | 512 x 512 | 2.99 | 1.33 | 2.2x | n/a |
+| SpMV, 498,016 nonzeros | 99,856 | 0.627 | 0.068 | 9.2x | n/a |
+| SpMM, `k = 16` | 99,856 | 0.819 | 0.218 | 3.7x | n/a |
+| `cg`, 50 iterations | 99,856 | 84.1 | 10.3 | 8.2x | n/a |
+
+`cholesky` gains nothing at 4,096, and LAPACK is 7.7x ahead there.
+
+### GPU, NVIDIA B200
+
+| Operation | `n` | 0.4 | 0.5 | Speedup |
+|---|---:|---:|---:|---:|
+| `matmul` (MAX in both) | 1,024 | 0.031 | 0.028 | 1.1x |
+| `cholesky` | 1,024 | 2.80 | 1.97 | 1.4x |
+| `cholesky` | 2,048 | 5.70 | 4.20 | 1.4x |
+| `lu_factor` | 1,024 | 9.56 | 4.86 | 2.0x |
+| `lu_factor` | 2,048 | 33.8 | 15.0 | 2.3x |
+| `solve` | 2,048 | 36.9 | 18.2 | 2.0x |
+| `qr_factor` | 1,024 | 13.4 | 7.66 | 1.8x |
+| `nrm2` | 67,108,864 | 0.120 | 0.076 | 1.6x |
+| `dot` | 67,108,864 | 0.141 | 0.110 | 1.3x |
+| SpMV, 4,996,000 nonzeros | 1,000,000 | 0.0192 | 0.0076 | 2.5x |
+| SpMM, `k = 16` | 1,000,000 | 0.560 | 0.140 | 4.0x |
+| `cg`, 47 iterations | 1,000,000 | 38.3 | 5.85 | 6.5x |
+
+The 0.4 factorizations were also less accurate here, because their inner
+products ran in TF32. The 0.5 times include the extra work that restores
+`float32` precision. In the sparse rows 0.4 waited for the device inside each
+product and 0.5 queues it, so part of that gain is the wait.
+
+## NVIDIA B200 (SM100) and Intel Xeon Platinum 8559C full baseline
 
 Measured on the same machine: **Intel Xeon Platinum 8559C** (host) and
 **NVIDIA B200 SM100** (183 GiB, 8 TB/s HBM3e, CUDA 13), `max-core 26.8`,
@@ -1577,9 +1637,9 @@ two-stage reduction, which none of this touches.
 ### CPU — Intel Xeon Platinum 8559C (`float32`, host-only)
 
 - **Elementwise Gaussian (67,108,864 elements)**: **numax `map_threaded`
-  30,086 M elem/s (2.23 ms)** vs. PyTorch `torch.compile` 2,536 M elem/s
+  24,000 to 30,000 M elem/s (2.2 to 2.8 ms) over five runs** vs. PyTorch `torch.compile` 2,536 M elem/s
   (26.5 ms), PyTorch eager 802 M elem/s (83.7 ms), NumPy 492 M elem/s
-  (136.3 ms) — **61.1x NumPy, 11.9x `torch.compile`**.
+  (136.3 ms) — **48 to 61x NumPy, 9 to 12x `torch.compile`**.
 - **SIMD radix-4/radix-2 CPU FFT (net of input construction)**:
   - `n = 65,536`: numax `rfft` 293 us vs. SciPy `pocketfft` 172 us; `fft` 588 us vs. 311 us.
   - `n = 262,144`: **numax `rfft` 1,269 us vs. SciPy `pocketfft` 1,323 us (1.04x faster)**; `irfft` **1,208 us vs. 1,203 us (parity)**; `fft2` (`512x512`) 1,686 us vs. 1,042 us.

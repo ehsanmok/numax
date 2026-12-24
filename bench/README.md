@@ -823,14 +823,14 @@ the short version:
 Measured on Intel Xeon Platinum 8559C + NVIDIA B200 SM100 (183 GiB, 8 TB/s
 HBM3e, CUDA 13), `max-core 26.8` and `mojo 1.3`, `float32`, CPU and GPU kept
 separate. Full tables are in
-[`docs/performance.md`](../docs/performance.md#nvidia-b200-sm100-and-intel-xeon-platinum-8559c-full-baseline-v04);
+[`docs/performance.md`](../docs/performance.md#nvidia-b200-sm100-and-intel-xeon-platinum-8559c-full-baseline);
 highlights:
 
 - **Elementwise Gaussian (`n = 67M`)**: numax `map[width=8, block=1024]` hits
   **844,877 M elem/s (6,759 GB/s, 84.5% of HBM3e peak)** amortized and
   **762,380 M elem/s** per-call against `torch.compile` (778,794 / 578,009)
   and CuPy's raw CUDA kernel (230,986 / 222,588). On the Xeon host,
-  `map_threaded` hits **30,086 M elem/s** against `torch.compile` (2,536) and
+  `map_threaded` hits **24,000 to 30,000 M elem/s** against `torch.compile` (2,536) and
   NumPy (492).
 - **BLAS-1 (`n = 67M`, per-call)**: `axpy` **6,356 GB/s** (vs. PyTorch 6,253,
   CuPy 1,341), `asum` **2,211 GB/s** (vs. PyTorch 1,789, CuPy 756), `dot`

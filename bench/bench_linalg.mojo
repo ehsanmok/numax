@@ -39,10 +39,8 @@ Three tables, because three different things limit them:
    paths' `ponytail:` notes ask for.
 4. **Block size** -- each factorization at its default block against its
    neighbors, at two sizes, because the best block is not the same at
-   both: `cholesky` and `lu_factor` hold their defaults (32 and 16) at
-   n = 512 and n = 1024, while `qr_factor`'s best block *shrinks* with n,
-   so its default of 16 is right at n = 512 and leaves about 2x on the
-   table at n = 1024. Pass `block` explicitly for a large QR. `eigvalsh`
+   both. The host defaults are 64 for `cholesky`, 32 for `lu_factor` and
+   48 for `qr_factor`, which was 16 before 0.5. `eigvalsh`
    is here for the same reason and it wants the *opposite* of `eigh`: its
    `block` is `sytrd`'s `latrd` panel, and a `latrd` column costs
    `O(n * block)` whatever it is threaded on while the trailing GEMM the
@@ -327,7 +325,7 @@ def bench_solve[n: Int, block: Int = 32](ctx: DeviceContext) raises:
 
 
 def bench_qr[
-    m: Int, n: Int, block: Int = 16
+    m: Int, n: Int, block: Int = 48
 ](ctx: DeviceContext) raises where m >= n:
     var a = _general_rect[m, n](ctx)
 
@@ -743,10 +741,10 @@ def main() raises:
     bench_lu[1024, 16](ctx)
     bench_lu[1024, 24](ctx)
     bench_lu[1024, 32](ctx)
-    bench_qr[512, 512, 4](ctx)
     bench_qr[512, 512, 16](ctx)
-    bench_qr[1024, 1024, 4](ctx)
+    bench_qr[512, 512, 48](ctx)
     bench_qr[1024, 1024, 16](ctx)
+    bench_qr[1024, 1024, 48](ctx)
     bench_eigvalsh[1024, 8](ctx)
     bench_eigvalsh[1024, 16](ctx)
     bench_eigvalsh[1024, 32](ctx)
