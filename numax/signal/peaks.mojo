@@ -348,8 +348,8 @@ def peak_prominences[
                 count,
                 Optional(ctx),
             )
-            var smallest = Int(lo.to_host()[0])
-            var largest = Int(hi.to_host()[0])
+            var smallest = Int(lo[0])
+            var largest = Int(hi[0])
             if smallest < 0 or largest >= n:
                 raise Error(
                     "peak_prominences: peak index ",

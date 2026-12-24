@@ -1069,7 +1069,7 @@ struct DynamicLU[dtype: DType, gpu: Bool](
         Raises:
             If the read-back fails.
         """
-        return Int(self.info.to_host()[0]) != 0
+        return Int(self.info[0]) != 0
 
     def solve[
         B: TensorLike

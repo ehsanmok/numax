@@ -95,7 +95,7 @@ def _max_of[
         reduce_all[monoid="max", gpu=True](
             t.tile(), out.tile(), identity, count, Optional(ctx)
         )
-        return Float64(out.to_host()[0])
+        return Float64(out[0])
     else:
         var values = t.to_host()
         var best = Float64(values[0])
@@ -122,7 +122,7 @@ def _sum_of[
         reduce_all[monoid="sum", gpu=True](
             t.tile(), out.tile(), identity, count, Optional(ctx)
         )
-        return Float64(out.to_host()[0])
+        return Float64(out[0])
     else:
         var values = t.to_host()
         var total = 0.0

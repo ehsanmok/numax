@@ -15,8 +15,7 @@ per SIMD lane over a register-resident frame.
 
 On the host, host-side is not the same as off-tensor, and the difference
 is most of what these three cost. The recurrence reads and writes through
-`buffer.map_to_host()` -- the accessor `Tensor.to_host` and
-`Tensor.copy_from_host` use internally, and the only one correct on both a
+`buffer.map_to_host()`, which is correct on both a
 CPU and a GPU context (`numax/core/tensor.mojo`'s docstring says why a raw
 `unsafe_ptr()` is not). Reaching for it directly is legitimate *inside*
 numax and nowhere else; what it buys is that no signal is ever copied into

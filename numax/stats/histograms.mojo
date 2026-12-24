@@ -145,7 +145,7 @@ def _nan_count_device[T: TensorLike](xs: T) raises -> Int:
 
     if xs.size() > 0:
         elementwise[simd_width=1, target="gpu"](spot, Coord(xs.size()), ctx)
-    return Int(nans.to_host()[0])
+    return Int(nans[0])
 
 
 def _device_range[T: TensorLike](xs: T) raises -> Tuple[Float64, Float64]:
@@ -172,8 +172,8 @@ def _device_range[T: TensorLike](xs: T) raises -> Tuple[Float64, Float64]:
     reduce_all[monoid="max", gpu=True](
         _flat_unchecked(xs), hi.tile(), identity, xs.size(), Optional(ctx)
     )
-    var low = Float64(lo.to_host()[0])
-    var high = Float64(hi.to_host()[0])
+    var low = Float64(lo[0])
+    var high = Float64(hi[0])
     if low == high:
         return (low - 0.5, high + 0.5)
     return (low, high)
@@ -1109,7 +1109,7 @@ def _int_range[T: TensorLike](xs: T) raises -> Tuple[Int, Int]:
     reduce_all[monoid="max", gpu=True](
         _flat_unchecked(xs), hi.tile(), identity, xs.size(), Optional(ctx)
     )
-    return (Int(lo.to_host()[0]), Int(hi.to_host()[0]))
+    return (Int(lo[0]), Int(hi[0]))
 
 
 def _bincount_device[

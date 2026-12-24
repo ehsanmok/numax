@@ -889,7 +889,7 @@ def _count_nonzero_device[T: TensorLike](a: T) raises -> Int:
     reduce_all[monoid="sum", gpu=True](
         _flat_unchecked(flags), total.tile(), identity, n, Optional(ctx)
     )
-    return Int(total.to_host()[0])
+    return Int(total[0])
 
 
 def _all_impl[

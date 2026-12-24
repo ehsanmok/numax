@@ -652,7 +652,7 @@ def _reduce_whole[
     reduce_all[monoid=monoid, gpu=gpu](
         _flat(xs), out.tile(), identity, xs.size(), Optional(ctx)
     )
-    return out.to_host()[0]
+    return out[0]
 
 
 def _sum_whole_impl[
@@ -813,7 +813,7 @@ def _welford[
     mean_variance_axis[dtype, _, _, axis=0, gpu=gpu](
         flat, mean_out.tile(), var_out.tile(), ddof, Optional(ctx)
     )
-    return (mean_out.to_host()[0], var_out.to_host()[0])
+    return (mean_out[0], var_out[0])
 
 
 def _welford_auto[
@@ -1235,7 +1235,7 @@ def mode[
             if n > 0:
                 _require_contiguous(xs)
                 var grouped = _grouped_sorted_device(xs, n, 1)
-                return _slice_modes_device(grouped, 1, n).to_host()[0]
+                return _slice_modes_device(grouped, 1, n)[0]
     else:
         _notice[gpu]("mode")
     return _mode_of(xs.to_host())

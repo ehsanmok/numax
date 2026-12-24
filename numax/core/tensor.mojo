@@ -80,11 +80,11 @@ constructor taking a `TileTensor`, `DeviceBuffer` or raw pointer.
 pointer.** `DeviceBuffer.unsafe_ptr()` is not a safe way to read a tensor's
 elements on the host: on CUDA it does not raise, it returns a *device*
 pointer, and the host read segfaults the process (verified on an A10G --
-a crash, not a catchable error). `map_to_host` is the one accessor correct on
-both devices (on a CPU context it maps the same memory; on a GPU it stages a
-transfer and flushes writes back on scope exit), so the two methods below
-wrap it. Scalar `a[i]` and `a[r, c]` go through the same mapping, one per
-access: correct on both devices, and a staged transfer per element on a GPU.
+a crash, not a catchable error). The two methods below are one
+`enqueue_copy` in the direction they name, which is correct on both devices.
+`map_to_host` is correct too but costs double: it copies the buffer out on
+entry and back on exit, whichever way the caller meant. Scalar `a[i]` and
+`a[r, c]` copy one element: a round trip per access on a GPU.
 
 **Compile-time and run-time shapes.** A `Static` carries `row_major[*dims]()`,
 which satisfies `numax.core.functional`'s `where all_dims_known and
@@ -433,13 +433,11 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
 
         On the host the `synchronize` is not optional: `enqueue_memset`
         only *queues* the fill, and `__getitem__`'s host-pointer fast path
-        does not order itself against queued work the way a host mapping
-        does. Without it, a read immediately after construction can see
+        does not order itself against queued work the way `to_host` does. Without it, a read immediately after construction can see
         unwritten memory (caught by `tests/core/test_tensor.mojo`'s
         zero-content check). A device tensor has no such path -- every
-        host read of it goes through a mapping, and every launch on its
-        context queues behind the fill -- so there the round trip is
-        skipped: on Metal it was about 100 us of every allocation.
+        host read of it is queued behind the fill, and so is every launch on its
+        context -- so there the round trip is skipped: on Metal it was about 100 us of every allocation.
 
         Args:
             layout: The layout giving the tensor's shape and strides.
@@ -535,9 +533,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
         self._ctx = device
         self._buffer = device.enqueue_create_buffer[Self.dtype](layout.size())
         self.host_addressable = device.api() == "cpu"
-        with self._buffer.map_to_host() as host:
-            for i in range(layout.size()):
-                host[i] = values[i]
+        self._write_host(values)
 
     def __init__(
         out self,
@@ -848,9 +844,9 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
     def to_host[dtype: DType = Self.dtype](self) raises -> List[Scalar[dtype]]:
         """A host copy of every element, row-major.
 
-        The bulk read path, and the only one that costs a single mapping
-        regardless of device -- see this module's docstring for why
-        `DeviceBuffer.unsafe_ptr()` alone is not a safe substitute. `dtype`
+        The bulk read path: one copy out, whatever the size -- see this
+        module's docstring for why `DeviceBuffer.unsafe_ptr()` alone is not
+        a safe substitute. `dtype`
         is the `TensorLike` escape for a two-conformer body and defaults to
         this tensor's own; the cast is the identity there.
 
@@ -862,22 +858,37 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
             Every element in row-major order, as a host `List`.
 
         Raises:
-            If mapping the buffer to the host fails.
+            If the copy to the host fails.
         """
         var n = self.size()
-        var out = List[Scalar[dtype]](capacity=n)
-        with self._buffer.map_to_host() as host:
+        if n == 0:
+            return List[Scalar[dtype]]()
+        var own = List[Scalar[Self.dtype]](unsafe_uninit_length=n)
+        self._ctx.enqueue_copy(own.unsafe_ptr(), self._buffer)
+        self._ctx.synchronize()
+        comptime if dtype == Self.dtype:
+            return rebind_var[List[Scalar[dtype]]](own^)
+        else:
+            var out = List[Scalar[dtype]](capacity=n)
             for i in range(n):
-                out.append(host[i].cast[dtype]())
-        return out^
+                out.append(own[i].cast[dtype]())
+            return out^
+
+    def _write_host(mut self, values: List[Scalar[Self.dtype]]) raises:
+        """Overwrite the buffer with `values`, whose length the caller has
+        checked. Waits for the copy, since `values` is only borrowed."""
+        if len(values) == 0:
+            return
+        self._ctx.enqueue_copy(self._buffer, values.unsafe_ptr())
+        self._ctx.synchronize()
 
     def __getitem__(self, i: Int) raises -> Scalar[Self.dtype]:
         """Flat (row-major) element read.
 
-        On a CPU context this is a direct pointer read. On a GPU it stages
-        a host mapping *per access*, which costs about 0.8 ms an element
-        (measured) -- take one `to_host()` copy and index that instead when
-        reading more than a handful of elements off a device tensor.
+        On a CPU context this is a direct pointer read. On a GPU it copies
+        that one element back and waits, about 10 us an access -- take one
+        `to_host()` copy and index that instead when reading more than a
+        handful of elements off a device tensor.
 
         An index outside `[0, size())` raises rather than reading past the
         buffer.
@@ -889,13 +900,18 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
             The element at flat index `i`.
 
         Raises:
-            If `i` is out of range, or if the host mapping fails.
+            If `i` is out of range, or if the copy fails.
         """
         self._check_flat(i)
         if self.host_addressable:
             return self._buffer.unsafe_ptr()[unsafe_offset=i]
-        with self._buffer.map_to_host() as host:
-            return host[i]
+        var value = Scalar[Self.dtype](0)
+        self._ctx.enqueue_copy(
+            Pointer(to=value),
+            self._buffer.create_sub_buffer[Self.dtype](i, 1),
+        )
+        self._ctx.synchronize()
+        return value
 
     def __getitem__(self, r: Int, c: Int) raises -> Scalar[Self.dtype]:
         """`a[r, c]` on a rank-2 tensor, row-major.
@@ -915,7 +931,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
             The element at row `r`, column `c`.
 
         Raises:
-            If an index is out of range for its axis, or if the host mapping
+            If an index is out of range for its axis, or if the copy
             fails.
         """
         self._check_axis(0, r)
@@ -938,7 +954,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
             The element at `(i, j, k)`.
 
         Raises:
-            If an index is out of range for its axis, or if the host mapping
+            If an index is out of range for its axis, or if the copy
             fails.
         """
         self._check_axis(0, i)
@@ -955,7 +971,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
             value: The element to store.
 
         Raises:
-            If an index is out of range for its axis, or if the host mapping
+            If an index is out of range for its axis, or if the copy
             fails.
         """
         self._check_axis(0, r)
@@ -974,7 +990,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
             value: The element to store.
 
         Raises:
-            If an index is out of range for its axis, or if the host mapping
+            If an index is out of range for its axis, or if the copy
             fails.
         """
         self._check_axis(0, i)
@@ -1199,8 +1215,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
         """Flat (row-major) element assignment.
 
         Same split as `__getitem__`: a direct pointer write on a CPU
-        context, a per-access host mapping on a GPU (flushed to the device
-        when this call's mapping scope exits). `copy_from_host` is the bulk
+        context, a one-element copy on a GPU. `copy_from_host` is the bulk
         path.
 
         Args:
@@ -1208,13 +1223,16 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
             value: The element to store.
 
         Raises:
-            If the host mapping fails on a device tensor.
+            If the copy fails on a device tensor.
         """
         if self.host_addressable:
             self._buffer.unsafe_ptr()[unsafe_offset=i] = value
             return
-        with self._buffer.map_to_host() as host:
-            host[i] = value
+        self._ctx.enqueue_copy(
+            self._buffer.create_sub_buffer[Self.dtype](i, 1),
+            Pointer(to=value),
+        )
+        self._ctx.synchronize()
 
     def format(
         self,
@@ -2434,15 +2452,13 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
         """Overwrite every element from a host buffer, row-major.
 
         `values` must have exactly `size()` entries, or this raises. On a
-        GPU context the write is flushed to the device when the mapping
-        scope exits, which is inside this call.
+        GPU context the write has reached the device when this returns.
 
         Args:
             values: The new elements in row-major order, `size()` of them.
 
         Raises:
-            If `len(values)` differs from `size()`, or if the host mapping
-            fails.
+            If `len(values)` differs from `size()`, or if the copy fails.
         """
         var n = self.size()
         if len(values) != n:
@@ -2453,9 +2469,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
                 n,
                 " elements",
             )
-        with self._buffer.map_to_host() as host:
-            for i in range(n):
-                host[i] = values[i]
+        self._write_host(values)
 
     def to(self, ctx: DeviceContext) raises -> Self:
         """Return a copy of this tensor resident on `ctx` (host or GPU).
@@ -2762,11 +2776,11 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
                 reduce_all[monoid=monoid, gpu=True](
                     view, out.tile(), identity, n, Optional(self._ctx)
                 )
-                return out.to_host()[0]
+                return out[0]
         reduce_all[monoid=monoid, gpu=False](
             view, out.tile(), identity, n, Optional(self._ctx)
         )
-        return out.to_host()[0]
+        return out[0]
 
     def sum(self) raises -> Scalar[Self.dtype] where is_row_major[Self]:
         """Sum of all elements, running on `self`'s device."""
@@ -2819,11 +2833,11 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
                 reduce_all[monoid="sum", gpu=True](
                     view, out.tile(), sq, n, Optional(self._ctx)
                 )
-                return _sqrt(out.to_host()[0])
+                return _sqrt(out[0])
         reduce_all[monoid="sum", gpu=False](
             view, out.tile(), sq, n, Optional(self._ctx)
         )
-        return _sqrt(out.to_host()[0])
+        return _sqrt(out[0])
 
     def argmin(self) raises -> Int:
         """Flat index of the first minimum element."""

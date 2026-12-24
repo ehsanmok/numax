@@ -224,7 +224,7 @@ def _sampled_device[
     reduce_all[monoid="sum", gpu=True](
         terms.tile(), total.tile(), identity, count, Optional(ctx)
     )
-    return total.to_host()[0]
+    return total[0]
 
 
 def _cumulative_device[

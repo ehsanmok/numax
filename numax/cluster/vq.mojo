@@ -183,7 +183,7 @@ def _mean_of[
         reduce_all[monoid="sum", gpu=True](
             v.tile(), out.tile(), identity, count, Optional(ctx)
         )
-        return Float64(out.to_host()[0]) / Float64(count)
+        return Float64(out[0]) / Float64(count)
     else:
         var host = v.to_host()
         var total = 0.0

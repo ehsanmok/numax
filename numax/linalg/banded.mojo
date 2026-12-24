@@ -788,7 +788,7 @@ def _circulant_divide[
     reduce_all[monoid="min", gpu=True](
         magnitudes.tile(), smallest.tile(), identity, n, Optional(ctx)
     )
-    if smallest.to_host()[0] == 0:
+    if smallest[0] == 0:
         raise Error(
             "solve_circulant: the matrix is singular -- an eigenvalue of the"
             " circulant is zero. Its eigenvalues are exactly the entries of"

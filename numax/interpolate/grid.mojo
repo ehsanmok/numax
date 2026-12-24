@@ -466,7 +466,7 @@ def interpn[
                 reduce_all[monoid="max", gpu=True](
                     flags.tile(), peak.tile(), identity, m, Optional(ctx)
                 )
-                worst = peak.to_host()[0]
+                worst = peak[0]
             else:
                 var host = flags.to_host()
                 for j in range(m):

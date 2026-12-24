@@ -624,7 +624,7 @@ def _argn_all[
     _rowwise_launch[axis=0, simd_width=simd_width, gpu=gpu](
         body, Coord(IndexList[1](n)), Optional(ctx)
     )
-    return Int(winner.to_host()[0])
+    return Int(winner[0])
 
 
 def argmax_all[

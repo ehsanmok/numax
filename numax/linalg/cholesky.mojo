@@ -385,7 +385,7 @@ def cholesky[
     var iv = info.tile()
     pack_block[target=_target[gpu]()](_mut_view(a), wv, 0, 0, n, n, ctx)
     _potrf_blocked[T.dtype, gpu, block](wv, iv, n, tile, ctx)
-    var flag = Int(info.to_host()[0])
+    var flag = Int(info[0])
     if flag != 0:
         raise Error(
             (
@@ -446,7 +446,7 @@ def cholesky[
     var wv = work.tile()
     var iv = info.tile()
     _potrf_blocked[T.dtype, gpu, block](wv, iv, n, n if gpu else 128, ctx)
-    var flag = Int(info.to_host()[0])
+    var flag = Int(info[0])
     if flag != 0:
         raise Error(
             (

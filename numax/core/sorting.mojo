@@ -594,8 +594,8 @@ def _check_index_bounds_device[
     reduce_all[monoid="max", gpu=True](
         _flat_unchecked(indices), hi.tile(), identity, count, Optional(ctx)
     )
-    var smallest = Int(lo.to_host()[0])
-    var largest = Int(hi.to_host()[0])
+    var smallest = Int(lo[0])
+    var largest = Int(hi[0])
     if smallest < 0 or largest >= length:
         raise Error(
             name,

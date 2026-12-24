@@ -267,7 +267,7 @@ def label[
             reduce_all[monoid="max", gpu=True](
                 flags.tile(), peak.tile(), identity, count, Optional(ctx)
             )
-            changed = Int(peak.to_host()[0])
+            changed = Int(peak[0])
         else:
             var host = flags.to_host()
             changed = 0

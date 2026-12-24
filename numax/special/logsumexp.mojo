@@ -147,4 +147,4 @@ def logsumexp[
     _rowwise_launch[axis=0, simd_width=simd_width, gpu=gpu](
         body, Coord(IndexList[1](n)), Optional(ctx)
     )
-    return out.to_host()[0]
+    return out[0]

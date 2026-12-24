@@ -483,7 +483,7 @@ def _valid_count[dtype: DType](mut s: Dynamic[dtype, 1]) raises -> Int:
         ov.store[1](Coord(0), Int64(lo))
 
     elementwise[simd_width=1, target="gpu"](search, Coord(1), ctx)
-    return Int(out.to_host()[0])
+    return Int(out[0])
 
 
 def _quantiles_device[

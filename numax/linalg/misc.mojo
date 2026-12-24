@@ -138,7 +138,7 @@ def trace[
     # Pinned until the launches above, queued on a device, have read it.
     _ = diagonal^
 
-    return out.to_host()[0]
+    return out[0]
 
 
 def norm[
@@ -232,7 +232,7 @@ def _matrix_norm[
         reduce_all[monoid="sum", gpu=gpu](
             flat, out.tile(), square, n * n, Optional(ctx)
         )
-        return _sqrt(out.to_host()[0])
+        return _sqrt(out[0])
 
     var magnitudes = Static[T.dtype, n, n](ctx)
     var mv = magnitudes.tile()
@@ -261,7 +261,7 @@ def _matrix_norm[
 
     var out = Static[T.dtype, 1](ctx)
     max_axis[axis=0, gpu=gpu](sums.tile(), out.tile(), ctx)
-    return out.to_host()[0]
+    return out[0]
 
 
 def norm[
@@ -378,7 +378,7 @@ def _vector_norm[
         reduce_all[monoid=monoid, gpu=gpu](
             magnitudes.tile(), best.tile(), identity, n, Optional(ctx)
         )
-        return best.to_host()[0]
+        return best[0]
 
 
 def cond[

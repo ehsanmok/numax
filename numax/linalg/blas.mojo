@@ -100,7 +100,7 @@ def _dot_impl[
     reduce_all[monoid="sum", gpu=gpu](
         _mut_view(a), out.tile(), times, n, Optional(ctx)
     )
-    return out.to_host()[0]
+    return out[0]
 
 
 def dot[
@@ -150,7 +150,7 @@ def _nrm2_impl[
     reduce_all[monoid="sum", gpu=gpu](
         _mut_view(a), out.tile(), square, n, Optional(ctx)
     )
-    return _sqrt(out.to_host()[0])
+    return _sqrt(out[0])
 
 
 def nrm2[
@@ -195,7 +195,7 @@ def _asum_impl[
     reduce_all[monoid="sum", gpu=gpu](
         _mut_view(a), out.tile(), magnitude, n, Optional(ctx)
     )
-    return out.to_host()[0]
+    return out[0]
 
 
 def asum[

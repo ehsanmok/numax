@@ -477,7 +477,7 @@ def _max_abs_ratio[
             reduce_all[monoid="max", gpu=True](
                 ratios.tile(), worst.tile(), identity, n, Optional(ctx)
             )
-            return Float64(worst.to_host()[0])
+            return Float64(worst[0])
     var a = y.to_host()
     var b = y_next.to_host()
     var c = y_hat.to_host()
