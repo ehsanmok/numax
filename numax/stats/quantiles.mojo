@@ -186,27 +186,21 @@ def _select_pair[
     """The `lo`-th and `hi`-th smallest of `values`, by selection.
 
     `hi` is `lo` or `lo + 1`; `values` is permuted in place and is *not*
-    left sorted. This is quickselect with a **three-way** (Dutch-flag)
-    partition and a median-of-three pivot: one `O(n)` pass per round,
-    halving the live range, where the pre-0.2 code sorted all `n`.
+    left sorted. This is Floyd and Rivest's SELECT: above 600 elements it
+    first selects on a small sample around `lo`, so the pivot lands next to
+    the answer and each pass discards almost everything.
 
-    The three-way split is not a refinement, it is the reason this is
-    written here rather than calling `std.builtin.sort.partition`. That
-    function's split is two-way, so an input whose live range is all one
-    value never shrinks and it goes quadratic -- measured at 89 s for
-    `2^18` equal elements, and 12 s for `2^18` elements with a *single*
-    different one, against 1 ms for distinct values. A constant column is
-    ordinary data, so the library cannot have that cliff. Equal elements
-    land in the middle block here and the range ends in one round.
+    The partition is Hoare's and its scans stop on equal elements, which is
+    why this does not call `std.builtin.sort.partition`: that one goes
+    quadratic when the live range is all one value, 89 s for `2^18` equal
+    elements, and a constant column is ordinary data. Here equal elements
+    split evenly.
 
-    A `rounds` budget of `32 + 3 log2 n` falls back to one full sort, so
-    even an adversarial pivot sequence costs `O(n log n)` rather than
-    `O(n^2)`.
+    There is no fallback to a sort, so an input built against the pivot
+    rule can still cost `O(n^2)`.
 
-    The upper neighbor comes out of the same walk: when `lo` lands inside
-    the equal block with room to spare it *is* the neighbor, and otherwise
-    the neighbor is the smallest of the strictly-greater side, which is
-    the last round's right stripe rather than the whole tail.
+    When `hi` is `lo + 1` it is the smallest element right of `lo`, found by
+    one scan of that side.
     """
     var n = len(values)
     var p = values.unsafe_ptr()
