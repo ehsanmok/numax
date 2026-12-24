@@ -65,7 +65,8 @@ check whether they still hold.
    call site in `numax` already used) is at or within ~1% of the best.
    `map[gpu=True]` was still taught to honor `width` -- it previously
    accepted and silently discarded it, which is worse than either answer --
-   but `width=1` remains the default and the recommendation.
+   but `width=1` remains the default. **A B200 disagrees**: there
+   `width=8` is 2.4x the best `width=1`, so measure before assuming this.
 3. **The two real problems were in the benchmarks, not in `numax`.** Both
    were worth roughly 40% at 67M combined, and neither needed a library
    change to fix: `bench_tensor_map_gpu.mojo` accumulated its CPU and GPU

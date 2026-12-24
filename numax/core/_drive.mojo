@@ -23,7 +23,8 @@ their own buffer pointers, and hands one capturing body to `_launch`.
 `_launch` is the whole policy:
 
 - `gpu=True` runs `max.algorithm.elementwise[target="gpu"]`, one element per
-  thread. `elementwise` computes its grid from a run-time `Coord`, so a
+  thread unless the program was built with `-D NUMAX_GPU_LANES=<n>`.
+  `elementwise` computes its grid from a run-time `Coord`, so a
   run-time-shaped `Dynamic` launches exactly as a `Static` does; that is
   why there is one signature per driver and no static/runtime doubling.
 - `gpu=False` below `_THREADED_FROM` elements is a serial SIMD loop. Thread
@@ -55,7 +56,7 @@ No driver calls `ctx.synchronize()`. The launches are stream-ordered and
 from std.math import sqrt
 from std.memory import bitcast
 from std.os import getenv, setenv
-from std.sys.defines import is_defined
+from std.sys.defines import get_defined_int, is_defined
 from layout import Coord, TileTensor, coord_to_index_list
 from layout.layout import row_major, TensorLayout
 from layout.tile_tensor import DefaultEngine
@@ -354,12 +355,23 @@ def _precise_matmul[
         _max_matmul[transpose_b=transpose_b, target=target](c, a, b, ctx)
 
 
+comptime _GPU_LANES = get_defined_int["NUMAX_GPU_LANES", 1]()
+"""Elements one device thread handles in an elementwise launch. `mojo build
+-D NUMAX_GPU_LANES=8` raises it for the whole program.
+
+`1` is the default because no one value wins everywhere and numax does not
+ask which device it has: `1` is fastest or tied on Metal and on an A10G,
+while `8` more than doubles a B200's throughput on large arrays.
+`docs/performance.md` has the sweep.
+"""
+
+
 @always_inline
 def _width[dtype: DType, gpu: Bool]() -> Int:
-    """Native SIMD width on the host, one element per thread on the device
-    -- the same choice `numax.core.functional.map` documents measuring."""
+    """Native SIMD width on the host, `_GPU_LANES` elements per thread on
+    the device."""
     comptime if gpu:
-        return 1
+        return _GPU_LANES
     else:
         return simd_width_of[dtype]()
 

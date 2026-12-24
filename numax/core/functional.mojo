@@ -336,22 +336,15 @@ def map[
     silently leaves the tail of the tensor unwritten, since nothing checks
     that the grid covers `n`.
 
-    Coarsening is worth knowing about and not worth turning on: measured
-    across `width` in `{1, 2, 4, 8}` against `block_dim` in
-    `{128, 256, 512, 1024}` at 67M elements
-    (`bench/bench_gpu_roofline.mojo`), `width=1` was the fastest or tied
-    every time, and `width=8` was consistently a few percent slower. That
-    held on both backends measured -- Metal and CUDA -- which is worth more
-    than either result alone, since it says the conclusion is about the
-    access pattern rather than about one vendor's memory controller. The
-    reason is that this kernel is already at ~78-82% of the device's memory
-    bandwidth with scalar per-thread accesses: neighboring threads in a
-    warp read neighboring addresses, which the hardware coalesces into
-    wide transactions anyway, so widening each thread's own access has
-    nothing left to recover. The parameter is honored rather than ignored
-    because it is genuinely a per-target question -- it was silently
-    accepted and discarded here before, which was worse than either
-    answer -- and because CUDA validation is still outstanding.
+    Whether coarsening pays is a question about the device. Across `width`
+    in `{1, 2, 4, 8}` against `block_dim` in `{128, 256, 512, 1024}` at 67M
+    elements (`bench/bench_gpu_roofline.mojo`), `width=1` was fastest or
+    tied on Metal and on an NVIDIA A10G, which it already takes to about
+    80% of their memory bandwidth, and `width=8` was a few percent slower.
+    On a B200 `width=1` reaches about a third of the bandwidth and
+    `width=8` is 2.4x faster at the best block size of each. `1` is the
+    default because numax does not ask which device it is on; measure on
+    yours.
 
     The scalar tail (`for i in range(base, n)`) is an ordinary `if`/loop on
     a *thread* index, which is not a breach of this library's

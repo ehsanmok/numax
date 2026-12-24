@@ -158,6 +158,7 @@ compile-fail-check = "python3 tools/check_compile_fail.py"
 # its host answer at float32 (Metal has no double). Needs a real device, so
 # it is a local gate; CI compiles the same tests for `sm_80` below.
 tests-gpu = "python3 tools/run_tests.py tests/gpu"
+tests-gpu-lanes = { cmd = "python3 tools/run_tests.py tests/gpu", env = { TEST_BUILD_FLAGS = "-D NUMAX_GPU_LANES=8", BUILD_DIR = "build/tests_gpu_lanes" } }
 tests-gpu-build = { cmd = "python3 tools/run_tests.py tests/gpu --build-only", env = { TEST_BUILD_FLAGS = "--target-accelerator sm_80", BUILD_DIR = "build/tests_gpu_sm80" } }
 example-gaussian = "mojo -I . examples/basic/gaussian.mojo"
 example-array-creation = "mojo -I . examples/basic/array_creation.mojo"

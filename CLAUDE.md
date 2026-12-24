@@ -24,6 +24,7 @@ invocation needs this directory on the import path** — the tasks all spell out
 ```bash
 pixi run tests                    # every suite outside tests/gpu/
 pixi run tests-gpu                # gpu=True vs host, tests/gpu/ (needs a device)
+pixi run tests-gpu-lanes          # the same at eight elements per device thread
 pixi run test tests/core/test_dual.mojo   # one suite, or a directory of them
 pixi run run tests/core/test_dual.mojo   # arbitrary file with -I . supplied
 pixi run examples-cpu             # every example that does not need a GPU

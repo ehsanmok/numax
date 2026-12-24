@@ -58,13 +58,14 @@ environment, not a `numax` choice). See `bench/bench_elementwise.mojo`.
 ## GPU path
 
 `map[gpu=True]` is the body of one GPU thread, launched via
-`DeviceContext.enqueue_function` with one element per thread (the
-default `width=1`; thread coarsening with `width>1` is supported but
-buys nothing). That tuning has now been measured on
-both backends and agrees: sweeping `width` in `{1,2,4,8}` against
-`block_dim` in `{128,256,512,1024}` at 67M elements, `width=1` is
-fastest or tied on Metal *and* on CUDA, with `width=8` a few percent
-behind on both. On an Apple M3 Pro at ~150 GB/s peak bandwidth, the GPU
+`DeviceContext.enqueue_function` with one element per thread, the
+default `width=1`. No width wins everywhere. Sweeping `width` in
+`{1,2,4,8}` against `block_dim` in `{128,256,512,1024}` at 67M elements,
+`width=1` is fastest or tied on Metal and on an A10G, with `width=8` a few
+percent behind; on a B200 `width=8` is fastest at every block size, 2.4x
+the best `width=1` (757,794 against 310,692 M elem/s, per call). numax does
+not ask which device it has, so the wider launch is opt-in, see
+[below](#elements-per-device-thread). On an Apple M3 Pro at ~150 GB/s peak bandwidth, the GPU
 path reaches **84% of peak** (126 GB/s) at 67M elements; on an NVIDIA
 A10G at ~600 GB/s it reaches **~83% of peak** (498 GB/s) at the same
 size.
@@ -1404,6 +1405,30 @@ The B200 BLAS-1 speedup comes from splitting `reduce_all[gpu=True]` (`n >=
 65536`) into 512 parallel CTAs via `rowwise.launch[axis=1]` followed by a
 512-element final reduction, rather than a single-CTA `axis=0` launch that
 left 147 of 148 SMs idle.
+
+### Elements per device thread
+
+`map` takes `width=` at the launch. Everything numax launches itself, the
+operators and ufuncs over `Tensor`, reads one build-time define instead:
+
+```bash
+mojo build -D NUMAX_GPU_LANES=8 -I . program.mojo
+```
+
+B200, `float32`, microseconds per call over ten queued calls, best of 30:
+
+| Operation | Size | 1 lane (default) | 4 lanes | 8 lanes |
+|---|---:|---:|---:|---:|
+| `a + b` | 65,536 | 5.5 | 5.4 | 5.5 |
+| `a + b` | 1,048,576 | 11.4 | 5.5 | 5.3 |
+| `a + b` | 16,777,219 | 85.7 | 38.7 | 31.3 |
+| `a + b` | 67,108,864 | 119.5 | 117.1 | 115.8 |
+| `exp(a)` | 1,048,576 | 11.2 | 5.6 | 5.5 |
+| `exp(a)` | 16,777,219 | 85.5 | 38.5 | 22.2 |
+| `exp(a)` | 67,108,864 | 96.1 | 88.0 | 79.1 |
+
+`pixi run tests-gpu-lanes` runs the device suite at 8. The define has been
+measured on this card only.
 
 ## NVIDIA B200 (SM100) and Intel Xeon Platinum 8559C full baseline (v0.4)
 
