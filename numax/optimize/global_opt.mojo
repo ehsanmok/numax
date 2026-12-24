@@ -290,7 +290,6 @@ def differential_evolution_batched[
         recombination: Crossover probability `CR`.
         tol: Population objective standard-deviation tolerance.
         seed: PRNG seed.
-        ctx: Optional `DeviceContext` (defaults to GPU if `gpu=True`, else CPU).
 
     Returns:
         A `GlobalOptResult[dtype]` on the target device.

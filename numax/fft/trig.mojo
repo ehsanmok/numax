@@ -360,7 +360,7 @@ def dct[
     and (type != 1 or n >= 2)
 ):
     """The discrete cosine transform of `x`. `scipy.fft.dct(x, type,
-    norm=norm)`, types I-IV, with SciPy's definitions:
+    norm=norm)`, types I-IV, with SciPy's definitions.
 
     - I: `y[k] = x[0] + (-1)^k x[N-1] + 2 sum_{j=1}^{N-2} x[j] cos(pi j k /
       (N-1))`, which needs `N >= 2`
@@ -451,7 +451,7 @@ def dst[
     dtype.is_floating_point() and n > 0 and (type >= 1 and type <= 4)
 ):
     """The discrete sine transform of `x`. `scipy.fft.dst(x, type,
-    norm=norm)`, types I-IV, with SciPy's definitions:
+    norm=norm)`, types I-IV, with SciPy's definitions.
 
     - I: `y[k] = 2 sum_j x[j] sin(pi (j+1)(k+1) / (N+1))`
     - II (the default): `y[k] = 2 sum_j x[j] sin(pi (2j+1)(k+1) / 2N)`

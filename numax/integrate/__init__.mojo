@@ -1,4 +1,4 @@
-"""numax.integrate: quadrature and initial-value problem solvers.
+"""`numax.integrate`: quadrature and initial-value problem solvers.
 
 ```mojo
 from numax.integrate import trapezoid, simpson, cumulative_trapezoid, quad, solve_ivp

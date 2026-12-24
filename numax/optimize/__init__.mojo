@@ -1,4 +1,4 @@
-"""numax.optimize: minimization, root finding and nonlinear fitting.
+"""`numax.optimize`: minimization, root finding and nonlinear fitting.
 
 ```mojo
 from numax.optimize import least_squares, curve_fit

@@ -453,7 +453,7 @@ def kmeans[
     and O.LayoutType.rank == 2
     and G.LayoutType.rank == 2
 ):
-    """k-means from an initial codebook. `scipy.cluster.vq.kmeans(obs,
+    """K-means from an initial codebook. `scipy.cluster.vq.kmeans(obs,
     guess, thresh=thresh)`, which runs once from a given codebook.
 
     Parameters:
@@ -493,7 +493,7 @@ def kmeans[
 ) raises -> KMeansResult[O.dtype] where (
     O.dtype.is_floating_point() and O.LayoutType.rank == 2
 ):
-    """k-means with `iter` random restarts, each from `k` distinct
+    """K-means with `iter` random restarts, each from `k` distinct
     observations; the lowest distortion wins. `scipy.cluster.vq.kmeans(obs,
     k, iter, thresh, rng=...)`, with numax's generator.
 
@@ -562,7 +562,7 @@ def kmeans2[
     and D.LayoutType.rank == 2
     and G.LayoutType.rank == 2
 ):
-    """k-means for a fixed number of Lloyd steps from a given codebook.
+    """K-means for a fixed number of Lloyd steps from a given codebook.
     `scipy.cluster.vq.kmeans2(data, guess, iter, minit="matrix")`; an empty
     cluster keeps its previous centroid.
 
@@ -600,7 +600,7 @@ def kmeans2[
 ](data: D, k: Int, mut rng: Generator, iter: Int = 10) raises -> KMeans2Result[
     D.dtype
 ] where (D.dtype.is_floating_point() and D.LayoutType.rank == 2):
-    """k-means for a fixed number of Lloyd steps from `k` distinct
+    """K-means for a fixed number of Lloyd steps from `k` distinct
     observations. `scipy.cluster.vq.kmeans2(data, k, iter,
     minit="points", rng=...)`, with numax's generator.
 

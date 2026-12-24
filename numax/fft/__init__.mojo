@@ -1,4 +1,4 @@
-"""numax.fft: discrete Fourier transforms.
+"""`numax.fft`: discrete Fourier transforms.
 
 ```mojo
 from numax.fft import fft, ifft, rfft, irfft, fft2, fftn, fftfreq, fftshift

@@ -741,7 +741,7 @@ def solve_discrete_are[
     and R.dtype == A.dtype
     and R.rank == 2
 ):
-    """**Tier 2.** Solve the discrete-time algebraic Riccati equation (`scipy.linalg.solve_discrete_are`):
+    """**Tier 2.** Solve the discrete-time algebraic Riccati equation (`scipy.linalg.solve_discrete_are`).
 
         A^T X A - X - A^T X B (R + B^T X B)^{-1} B^T X A + Q = 0
 

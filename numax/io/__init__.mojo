@@ -1,4 +1,4 @@
-"""numax.io: tensor I/O and printing.
+"""`numax.io`: tensor I/O and printing.
 
 ```mojo
 from numax.io import numpy, nmx

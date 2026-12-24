@@ -295,6 +295,7 @@ struct KDTree[dtype: DType, gpu: Bool = False](Movable):
 
         Args:
             x: The query points, one per row, on the tree's device.
+            p: The Minkowski exponent, at least 1. `2` is Euclidean distance.
 
         Returns:
             A `KDQuery` of `q x count` distances and indices, nearest
@@ -485,6 +486,7 @@ struct KDTree[dtype: DType, gpu: Bool = False](Movable):
             x: The query points, one per row, on the tree's device.
             r: The radius; a point at exactly `r` is included, as SciPy's
                 is.
+            p: The Minkowski exponent, at least 1. `2` is Euclidean distance.
 
         Returns:
             A `BallPoints` with `q + 1` offsets and the neighbors.

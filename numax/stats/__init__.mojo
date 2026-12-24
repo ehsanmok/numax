@@ -1,4 +1,4 @@
-"""numax.stats: descriptive statistics, distributions, and sampling.
+"""`numax.stats`: descriptive statistics, distributions, and sampling.
 
 ```mojo
 from numax.stats import mean, variance, norm, uniform, seed

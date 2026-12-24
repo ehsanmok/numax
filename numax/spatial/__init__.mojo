@@ -1,4 +1,4 @@
-"""numax.spatial: pairwise distances, nearest-neighbor search, computational
+"""`numax.spatial`: pairwise distances, nearest-neighbor search, computational
 geometry, and 3D rotations (`scipy.spatial`).
 
 ```mojo

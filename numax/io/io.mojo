@@ -57,7 +57,7 @@ def _read_i64_le(data: List[UInt8], offset: Int) -> Int64:
 
 
 struct nmx:
-    """numax's own `NMX1` binary tensor format.
+    """The library's own `NMX1` binary tensor format.
 
     `from numax.io import nmx` then `nmx.save(a, path)` / `nmx.load`. The
     format is named in the call, because the alternative -- an unprefixed

@@ -1,4 +1,4 @@
-"""numax.core: the numeric types and the tensor engine.
+"""`numax.core`: the numeric types and the tensor engine.
 
 `FloatLike` and its conformers, the `Tensor` that owns its storage, the
 walks that drive a kernel over one, and the NumPy-named surface over them.

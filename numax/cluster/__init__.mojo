@@ -1,4 +1,4 @@
-"""numax.cluster: vector quantization, k-means and hierarchical clustering,
+"""`numax.cluster`: vector quantization, k-means and hierarchical clustering,
 `scipy.cluster`'s.
 
 ```mojo

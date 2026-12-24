@@ -1,4 +1,4 @@
-"""numax.signal: convolution, correlation, windows, filtering and spectral
+"""`numax.signal`: convolution, correlation, windows, filtering and spectral
 estimation.
 
 ```mojo

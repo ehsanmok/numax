@@ -438,7 +438,7 @@ struct dirichlet:
         var out = Dynamic[DType.float64, 1](
             row_major(_dyn_shape[1](k)), alpha.context()
         )
-        out.copy_from_host(res^)
+        out.copy_from_host(res)
         return out^
 
     @staticmethod

@@ -1,4 +1,4 @@
-"""numax.linalg: dense linear algebra over `Tensor`, through MAX.
+"""`numax.linalg`: dense linear algebra over `Tensor`, through MAX.
 
 ```mojo
 from numax.linalg import cholesky, qr_factor, solve, det, norm, matmul

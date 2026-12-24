@@ -1,4 +1,4 @@
-"""numax.interpolate: interpolation and polynomial evaluation.
+"""`numax.interpolate`: interpolation and polynomial evaluation.
 
 ```mojo
 from numax.interpolate import interp, CubicSpline, Chebyshev, RegularGridInterpolator

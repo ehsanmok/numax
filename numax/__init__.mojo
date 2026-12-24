@@ -1,4 +1,4 @@
-"""numax: numerical computing for Mojo on MAX.
+"""`numax`: numerical computing for Mojo on MAX.
 
 One kernel, several meanings, any device.
 

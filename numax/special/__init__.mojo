@@ -1,4 +1,4 @@
-"""numax.special: special functions and activations.
+"""`numax.special`: special functions and activations.
 
 Each one is written once against `FloatLike`, so the same source is
 differentiable (`Dual`), extra-precise (`Compensated`), complex

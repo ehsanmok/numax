@@ -1,4 +1,4 @@
-"""numax.ndimage: N-dimensional image processing, `scipy.ndimage`'s.
+"""`numax.ndimage`: N-dimensional image processing, `scipy.ndimage`'s.
 
 ```mojo
 from numax.ndimage import gaussian_filter, median_filter, convolve
