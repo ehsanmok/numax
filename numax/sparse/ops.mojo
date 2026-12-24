@@ -13,15 +13,15 @@ from max.algorithm.functional import parallelize as _parallelize
 from max.gpu import (
     AddressSpace,
     barrier,
-    block_dim,
     block_idx,
     global_idx,
     thread_idx,
 )
 from max.gpu.host import DeviceContext
 from std.memory import stack_allocation
+from std.sys.info import simd_width_of
 
-from numax.core._drive import _can_auto_gpu
+from numax.core._drive import _can_auto_gpu, _tasks
 from numax.core.tensor import Dynamic, _dyn_shape
 from numax.core.tensorlike import TensorLike
 from numax.sparse.formats import CSRMatrix
@@ -30,7 +30,6 @@ from numax.sparse.formats import CSRMatrix
 comptime _SPMV_BLOCK = 256
 comptime _SPMV_GROUP = 32  # threads cooperating on one CSR row in vector mode
 comptime _SPMV_ROWS_PER_BLOCK = _SPMV_BLOCK // _SPMV_GROUP
-comptime _SPMV_PARALLEL_MIN_NNZ = 4096
 
 
 # ===========================================================================
@@ -139,9 +138,12 @@ def _csr_spmm_kernel[
     nrows: Int32,
     k_cols: Int32,
 ):
-    var row = Int(block_idx.x)
-    var col = Int(block_idx.y) * Int(block_dim.x) + Int(thread_idx.x)
-    if row >= Int(nrows) or col >= Int(k_cols):
+    # Flat over the output, so a block holds several short rows instead of
+    # idling past the end of one.
+    var at = Int(global_idx.x)
+    var row = at // Int(k_cols)
+    var col = at - row * Int(k_cols)
+    if row >= Int(nrows):
         return
     var start = Int(indptr.unsafe_ptr()[unsafe_offset=row])
     var end = Int(indptr.unsafe_ptr()[unsafe_offset=row + 1])
@@ -210,8 +212,10 @@ def spmv_into[
 ):
     """In-place sparse matrix-vector product `y = A @ x` (zero allocations).
 
-    Dispatches automatically to GPU when `a`, `x`, or `y` is device-resident
-    (unless `gpu=False` is passed). Uses adaptive 32-thread cooperative rows
+    Launches on the GPU when `a`, `x` and `y` all live there (unless
+    `gpu=False` is passed); with the operands split between host and device
+    it runs on the host and copies. The launch is queued, not waited for:
+    reading `y` on the host is what waits. Uses adaptive 32-thread cooperative rows
     when average row length >= 8 and 1-thread-per-row for very sparse rows.
     """
     if a.ncols != x.size():
@@ -240,7 +244,7 @@ def spmv_into[
             return
 
     comptime if _can_auto_gpu[dtype]():
-        if a.is_on_device() or not x.on_host() or not y.on_host():
+        if a.is_on_device() and not x.on_host() and not y.on_host():
             _spmv_gpu[dtype](a, x, y)
             return
     _spmv_cpu[dtype](a, x, y)
@@ -262,69 +266,81 @@ def spmv[
     return y^
 
 
+def _row_ranges[
+    Body: ImplicitlyCopyable & RegisterPassable & def(Int, Int) -> None,
+    origin: ImmOrigin,
+    //,
+](body: Body, indptr: ImmPointer[Int32, origin], nrows: Int, work: Int,):
+    """Run `body(first, last)` over row ranges that cover `[0, nrows)`.
+
+    `_tasks` decides how many from `work`, the multiply-adds in the product.
+    The cuts are at equal shares of nonzeros plus rows, found by bisection
+    in `indptr`, so one dense row does not leave the other cores idle.
+    """
+    var tasks = _tasks(nrows, work)
+    if tasks == 1:
+        body(0, nrows)
+        return
+    var total = Int(indptr[unsafe_offset=nrows]) + nrows
+
+    @always_inline
+    def cut(task: Int) {var indptr, var nrows, var tasks, var total} -> Int:
+        var share = total * task // tasks
+        var lo = 0
+        var hi = nrows
+        while lo < hi:
+            var mid = (lo + hi) // 2
+            if Int(indptr[unsafe_offset=mid]) + mid < share:
+                lo = mid + 1
+            else:
+                hi = mid
+        return lo
+
+    def run(task: Int) {var body, var cut}:
+        body(cut(task), cut(task + 1))
+
+    _parallelize(run, tasks, tasks)
+
+
 def _spmv_cpu[
     dtype: DType, X: TensorLike
 ](a: CSRMatrix[dtype], x: X, mut y: Dynamic[dtype, 1]) raises:
-    var nrows = a.nrows
-    if nrows == 0:
+    if a.nrows == 0:
         return
     if a.is_on_device() or not x.on_host() or not y.on_host():
-        var a_h = a.cpu()
-        var x_h = x.to_host()
-        var d_ptr = a_h.data.tile().unsafe_ptr()
-        var i_ptr = a_h.indices.tile().unsafe_ptr()
-        var p_ptr = a_h.indptr.tile().unsafe_ptr()
-        var out = List[Scalar[dtype]](length=nrows, fill=Scalar[dtype](0))
-        for r in range(nrows):
-            var s = Int(p_ptr[unsafe_offset=r])
-            var e = Int(p_ptr[unsafe_offset=r + 1])
-            var acc = Scalar[dtype](0)
-            for p in range(s, e):
-                acc += (
-                    d_ptr[unsafe_offset=p]
-                    * x_h[Int(i_ptr[unsafe_offset=p])].cast[dtype]()
-                )
-            out[r] = acc
-        y.copy_from_host(out)
+        # Bring the operands to the host, then run the walk below on them.
+        var cpu = DeviceContext.cpu()
+        var x_h = Dynamic[dtype, 1](
+            row_major(_dyn_shape[1](a.ncols)), x.to_host[dtype](), cpu
+        )
+        var y_h = Dynamic[dtype, 1]._uninitialized(
+            cpu, row_major(_dyn_shape[1](a.nrows))
+        )
+        _spmv_cpu[dtype](a.cpu(), x_h, y_h)
+        y.copy_from_host(y_h.to_host())
         return
 
-    var d_ptr = a.data.tile().unsafe_ptr()
-    var i_ptr = a.indices.tile().unsafe_ptr()
-    var p_ptr = a.indptr.tile().unsafe_ptr()
-    var x_ptr = x.tile().unsafe_ptr()
-    var y_ptr = y.tile().unsafe_ptr()
+    var data = a.data.tile().unsafe_ptr()
+    var cols = a.indices.tile().unsafe_ptr()
+    var rows = a.indptr.tile().unsafe_ptr()
+    var xs = x.tile_as[dtype]().unsafe_ptr()
+    var ys = y.tile().unsafe_ptr()
 
-    if a.nnz() >= _SPMV_PARALLEL_MIN_NNZ and nrows >= 64:
-
-        def run_row(
-            r: Int,
-        ) {var d_ptr, var i_ptr, var p_ptr, var x_ptr, var y_ptr}:
-            var s = Int(p_ptr[unsafe_offset=r])
-            var e = Int(p_ptr[unsafe_offset=r + 1])
+    def walk(
+        first: Int, last: Int
+    ) {var data, var cols, var rows, var xs, var ys}:
+        for r in range(first, last):
             var acc = Scalar[dtype](0)
-            for p in range(s, e):
+            for p in range(
+                Int(rows[unsafe_offset=r]), Int(rows[unsafe_offset=r + 1])
+            ):
                 acc += (
-                    d_ptr[unsafe_offset=p]
-                    * x_ptr[unsafe_offset=Int(i_ptr[unsafe_offset=p])].cast[
-                        dtype
-                    ]()
+                    data[unsafe_offset=p]
+                    * xs[unsafe_offset=Int(cols[unsafe_offset=p])]
                 )
-            y_ptr[unsafe_offset=r] = acc
+            ys[unsafe_offset=r] = acc
 
-        _parallelize(run_row, nrows)
-    else:
-        for r in range(nrows):
-            var s = Int(p_ptr[unsafe_offset=r])
-            var e = Int(p_ptr[unsafe_offset=r + 1])
-            var acc = Scalar[dtype](0)
-            for p in range(s, e):
-                acc += (
-                    d_ptr[unsafe_offset=p]
-                    * x_ptr[unsafe_offset=Int(i_ptr[unsafe_offset=p])].cast[
-                        dtype
-                    ]()
-                )
-            y_ptr[unsafe_offset=r] = acc
+    _row_ranges(walk, rows, a.nrows, a.nnz() + a.nrows)
 
 
 def _spmv_gpu[
@@ -381,7 +397,6 @@ def _spmv_gpu[
             grid_dim=grid,
             block_dim=_SPMV_BLOCK,
         )
-    ctx.synchronize()
 
 
 # ===========================================================================
@@ -417,7 +432,7 @@ def spmm[
             return c^
 
     comptime if _can_auto_gpu[dtype]():
-        if a.is_on_device() or not b.on_host():
+        if a.is_on_device() and not b.on_host():
             _spmm_gpu[dtype](a, b, c, k_cols)
             return c^
     _spmm_cpu[dtype](a, b, c, k_cols)
@@ -427,57 +442,71 @@ def spmm[
 def _spmm_cpu[
     dtype: DType, B: TensorLike
 ](a: CSRMatrix[dtype], b: B, mut c: Dynamic[dtype, 2], k_cols: Int) raises:
-    var nrows = a.nrows
-    if nrows == 0 or k_cols == 0:
+    if a.nrows == 0 or k_cols == 0:
         return
     if a.is_on_device() or not b.on_host() or not c.on_host():
-        var a_h = a.cpu()
-        var b_h = b.to_host()
-        var d_ptr = a_h.data.tile().unsafe_ptr()
-        var i_ptr = a_h.indices.tile().unsafe_ptr()
-        var p_ptr = a_h.indptr.tile().unsafe_ptr()
-        var out = List[Scalar[dtype]](
-            length=nrows * k_cols, fill=Scalar[dtype](0)
+        var cpu = DeviceContext.cpu()
+        var b_h = Dynamic[dtype, 2](
+            row_major(_dyn_shape[2](a.ncols, k_cols)), b.to_host[dtype](), cpu
         )
-        for r in range(nrows):
-            var s = Int(p_ptr[unsafe_offset=r])
-            var e = Int(p_ptr[unsafe_offset=r + 1])
-            var c_base = r * k_cols
-            for p in range(s, e):
-                var v = d_ptr[unsafe_offset=p]
-                var b_base = Int(i_ptr[unsafe_offset=p]) * k_cols
-                for col in range(k_cols):
-                    out[c_base + col] += v * b_h[b_base + col].cast[dtype]()
-        c.copy_from_host(out)
+        var c_h = Dynamic[dtype, 2]._uninitialized(
+            cpu, row_major(_dyn_shape[2](a.nrows, k_cols))
+        )
+        _spmm_cpu[dtype](a.cpu(), b_h, c_h, k_cols)
+        c.copy_from_host(c_h.to_host())
         return
 
-    var d_ptr = a.data.tile().unsafe_ptr()
-    var i_ptr = a.indices.tile().unsafe_ptr()
-    var p_ptr = a.indptr.tile().unsafe_ptr()
-    var b_ptr = b.tile().unsafe_ptr()
-    var c_ptr = c.tile().unsafe_ptr()
+    comptime width = simd_width_of[dtype]()
+    var data = a.data.tile().unsafe_ptr()
+    var cols = a.indices.tile().unsafe_ptr()
+    var rows = a.indptr.tile().unsafe_ptr()
+    var bs = b.tile_as[dtype]().unsafe_ptr()
+    var cs = c.tile().unsafe_ptr()
 
-    def run_row(
-        r: Int,
-    ) {var d_ptr, var i_ptr, var p_ptr, var b_ptr, var c_ptr, var k_cols}:
-        var c_base = r * k_cols
-        for col in range(k_cols):
-            c_ptr[unsafe_offset=c_base + col] = Scalar[dtype](0)
-        var s = Int(p_ptr[unsafe_offset=r])
-        var e = Int(p_ptr[unsafe_offset=r + 1])
-        for p in range(s, e):
-            var v = d_ptr[unsafe_offset=p]
-            var b_base = Int(i_ptr[unsafe_offset=p]) * k_cols
-            for col in range(k_cols):
-                c_ptr[unsafe_offset=c_base + col] += (
-                    v * b_ptr[unsafe_offset=b_base + col].cast[dtype]()
-                )
+    def walk(
+        first: Int, last: Int
+    ) {var data, var cols, var rows, var bs, var cs, var k_cols}:
+        for r in range(first, last):
+            var start = Int(rows[unsafe_offset=r])
+            var end = Int(rows[unsafe_offset=r + 1])
+            var out = cs.unsafe_offset(r * k_cols)
 
-    if a.nnz() * k_cols >= _SPMV_PARALLEL_MIN_NNZ and nrows >= 32:
-        _parallelize(run_row, nrows)
-    else:
-        for r in range(nrows):
-            run_row(r)
+            # One tile of columns at a time, held in a register across the
+            # row's nonzeros, so `c` is written once per element.
+            @always_inline
+            def tile[
+                w: Int
+            ](at: Int) {
+                var data,
+                var cols,
+                var bs,
+                var k_cols,
+                var start,
+                var end,
+                var out,
+            }:
+                var acc = SIMD[dtype, w](0)
+                for p in range(start, end):
+                    acc += (
+                        data[unsafe_offset=p]
+                        * bs.unsafe_offset(
+                            Int(cols[unsafe_offset=p]) * k_cols + at
+                        ).unsafe_load[width=w]()
+                    )
+                out.unsafe_offset(at).unsafe_store(acc)
+
+            var at = 0
+            while at + 4 * width <= k_cols:
+                tile[4 * width](at)
+                at += 4 * width
+            while at + width <= k_cols:
+                tile[width](at)
+                at += width
+            while at < k_cols:
+                tile[1](at)
+                at += 1
+
+    _row_ranges(walk, rows, a.nrows, (a.nnz() + a.nrows) * k_cols)
 
 
 def _spmm_gpu[
@@ -499,8 +528,6 @@ def _spmm_gpu[
         type_of(b_t).LayoutType,
         type_of(c_t).LayoutType,
     ]
-    var block_x = 32 if k_cols <= 32 else 128
-    var grid_y = (k_cols + block_x - 1) // block_x
     rebind_var[DeviceContext[]](ctx).enqueue_function[k_mm](
         d_t,
         i_t,
@@ -509,10 +536,9 @@ def _spmm_gpu[
         c_t,
         Int32(a.nrows),
         Int32(k_cols),
-        grid_dim=(a.nrows, grid_y),
-        block_dim=block_x,
+        grid_dim=(a.nrows * k_cols + _SPMV_BLOCK - 1) // _SPMV_BLOCK,
+        block_dim=_SPMV_BLOCK,
     )
-    ctx.synchronize()
 
 
 # ===========================================================================
@@ -548,7 +574,7 @@ def spsolve_triangular[
             return _spsolve_triangular_cpu[dtype](a, b, lower, unit_diagonal)
 
     comptime if _can_auto_gpu[dtype]():
-        if a.is_on_device() or not b.on_host():
+        if a.is_on_device() and not b.on_host():
             return _spsolve_triangular_gpu[dtype](a, b, lower, unit_diagonal)
 
     return _spsolve_triangular_cpu[dtype](a, b, lower, unit_diagonal)
@@ -697,5 +723,5 @@ def _spsolve_triangular_gpu[
             grid_dim=grid,
             block_dim=_SPMV_BLOCK,
         )
-    ctx.synchronize()
+
     return x^

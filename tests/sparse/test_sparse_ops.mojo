@@ -120,6 +120,54 @@ def test_spmv_spmm_and_spdiags() raises:
     assert_equal(rnd.nrows, 20)
 
 
+def test_products_split_across_cores_match_dense() raises:
+    """Large enough to be cut into ranges, with one dense row and many empty
+    ones, which is what the cut at equal nonzeros has to survive. The column
+    counts cover the four-register tile, the single one and the tail."""
+    var ctx = DeviceContext.cpu()
+    var n = 600
+    var indptr: List[Int32] = [0]
+    var indices = List[Int32]()
+    var values = List[Float64]()
+    for r in range(n):
+        if r == 7:
+            for c in range(n):
+                indices.append(Int32(c))
+                values.append(Float64((c % 11) - 5))
+        elif r % 3 != 0:
+            for c in range(r % 5, n, 4):
+                indices.append(Int32(c))
+                values.append(Float64(((r + c) % 7) - 3))
+        indptr.append(Int32(len(indices)))
+    var nnz = len(indices)
+    var a = CSRMatrix[DType.float64](
+        n,
+        n,
+        Dynamic[DType.float64, 1](row_major(_dyn_shape[1](nnz)), values^, ctx),
+        Dynamic[DType.int32, 1](row_major(_dyn_shape[1](nnz)), indices^, ctx),
+        Dynamic[DType.int32, 1](row_major(_dyn_shape[1](n + 1)), indptr^, ctx),
+    )
+    var dense = a.todense()
+    for k in [1, 45]:
+        var b_vals = List[Float64](capacity=n * k)
+        for i in range(n * k):
+            b_vals.append(Float64((i % 13) - 6) * 0.5)
+        var b = Dynamic[DType.float64, 2](
+            row_major(_dyn_shape[2](n, k)), b_vals.copy(), ctx
+        )
+        var expect = matmul(dense, b).to_host()
+        var got = spmm(a, b).to_host()
+        for i in range(n * k):
+            assert_almost_equal(got[i], expect[i], atol=1e-9)
+        if k == 1:
+            var x = Dynamic[DType.float64, 1](
+                row_major(_dyn_shape[1](n)), b_vals^, ctx
+            )
+            var y = spmv(a, x).to_host()
+            for i in range(n):
+                assert_almost_equal(y[i], expect[i], atol=1e-9)
+
+
 def test_spsolve_triangular_lower_and_upper() raises:
     var ctx = DeviceContext.cpu()
     var l_dense = Static[DType.float64, 4, 4](

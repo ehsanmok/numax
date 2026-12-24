@@ -60,6 +60,37 @@ def test_spmv_gpu_short_and_long_rows() raises:
         assert_almost_equal(yr_gpu[i], yr_ref[i], atol=1e-3)
 
 
+def test_operands_split_between_host_and_device() raises:
+    """A host matrix with a device vector used to hand the kernel a host
+    pointer. It runs on the host instead, and answers on `a`'s device."""
+    var cpu = DeviceContext.cpu()
+    var gpu = DeviceContext()
+    var a_h = random_sparse[DType.float32](64, 64, density=0.2, seed=3, ctx=cpu)
+    var values = List[Float32](capacity=64 * 3)
+    for i in range(64 * 3):
+        values.append(Float32(i % 7) - 3.0)
+    var b_h = Dynamic[DType.float32, 2](
+        row_major(_dyn_shape[2](64, 3)), values.copy(), cpu
+    )
+    values.shrink(64)
+    var x_h = Dynamic[DType.float32, 1](
+        row_major(_dyn_shape[1](64)), values^, cpu
+    )
+    var y = spmv(a_h, x_h).to_host()
+    var c = spmm(a_h, b_h).to_host()
+
+    var host_a = spmv(a_h, x_h.to(gpu))
+    var device_a = spmv(a_h.to(gpu), x_h)
+    assert_true(host_a.on_host())
+    assert_true(not device_a.on_host())
+    var c_mixed = spmm(a_h, b_h.to(gpu)).to_host()
+    for i in range(64):
+        assert_almost_equal(host_a[i], y[i], atol=1e-5)
+        assert_almost_equal(device_a[i], y[i], atol=1e-5)
+    for i in range(64 * 3):
+        assert_almost_equal(c_mixed[i], c[i], atol=1e-5)
+
+
 def test_spmm_and_trsv_gpu() raises:
     var cpu = DeviceContext.cpu()
     var gpu = DeviceContext()
