@@ -78,8 +78,8 @@ def _write_upper[
     ctx: DeviceContext,
 ) raises:
     """`A[r0 + i, c0 + j] = src[i, j]` for `i <= j < p`: the panel's `R`."""
-    var ap = a.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-    var sp = src.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var ap = a.tile().unsafe_ptr()
+    var sp = src.tile().unsafe_ptr()
 
     @always_inline
     def write[
@@ -129,7 +129,7 @@ def _upload[
     var values: List[Scalar[dtype]], rows: Int, cols: Int, ctx: DeviceContext
 ) raises -> Dynamic[dtype, 2]:
     var out = Dynamic[dtype, 2](row_major(_dyn_shape[2](rows, cols)), ctx)
-    out.copy_from_host(values^)
+    out.copy_from_host(values)
     return out^
 
 
@@ -285,8 +285,8 @@ def _subtract_into[
     ctx: DeviceContext,
 ) raises:
     """`A[r0 + i, c0 + j] -= src[i, j]` over a `rows x cols` block."""
-    var ap = a.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-    var sp = src.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var ap = a.tile().unsafe_ptr()
+    var sp = src.tile().unsafe_ptr()
 
     @always_inline
     def sub[
@@ -322,13 +322,13 @@ def _subtract_product[
     the product is never staged back."""
     var av = a.tile()
     var product = Dynamic[dtype, 2](row_major(_dyn_shape[2](rows, cols)), ctx)
-    var pv: _Dense[dtype] = TileTensor(
+    var pv: _Dense[dtype, _] = TileTensor(
         product.tile().ptr_at_offset(Coord(0, 0)), row_major(Coord(rows, cols))
     )
-    var xv: _Dense[dtype] = TileTensor(
+    var xv: _Dense[dtype, _] = TileTensor(
         x.tile().ptr_at_offset(Coord(0, 0)), row_major(Coord(rows, inner))
     )
-    var yv: _Dense[dtype] = TileTensor(
+    var yv: _Dense[dtype, _] = TileTensor(
         y.tile().ptr_at_offset(Coord(0, 0)), row_major(Coord(inner, cols))
     )
 
@@ -369,9 +369,9 @@ def _concat_columns[
 ) raises -> Dynamic[dtype, 2]:
     """`[x | y]` for two dense `rows x p` operands."""
     var out = Dynamic[dtype, 2](row_major(_dyn_shape[2](rows, 2 * p)), ctx)
-    var xp = x.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-    var yp = y.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-    var op = out.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var xp = x.tile().unsafe_ptr()
+    var yp = y.tile().unsafe_ptr()
+    var op = out.tile().unsafe_ptr()
 
     @always_inline
     def cat[
@@ -403,9 +403,9 @@ def _concat_rows[
 ) raises -> Dynamic[dtype, 2]:
     """`[x; y]` for two dense `p x cols` operands."""
     var out = Dynamic[dtype, 2](row_major(_dyn_shape[2](2 * p, cols)), ctx)
-    var xp = x.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-    var yp = y.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-    var op = out.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var xp = x.tile().unsafe_ptr()
+    var yp = y.tile().unsafe_ptr()
+    var op = out.tile().unsafe_ptr()
     var half = p * cols
 
     @always_inline
@@ -429,8 +429,8 @@ def _transposed[
 ) raises -> Dynamic[dtype, 2]:
     """`x^T` for a dense `rows x cols` operand."""
     var out = Dynamic[dtype, 2](row_major(_dyn_shape[2](cols, rows)), ctx)
-    var xp = x.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-    var op = out.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var xp = x.tile().unsafe_ptr()
+    var op = out.tile().unsafe_ptr()
 
     @always_inline
     def tr[
@@ -482,8 +482,8 @@ def _sy2sb[
             _transposed[dtype, gpu](q.t, p, p, ctx), matmul[gpu=gpu](q.vt, x)
         )
         var vs = matmul[gpu=gpu](q.v, s)
-        var xp = x.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-        var vsp = vs.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+        var xp = x.tile().unsafe_ptr()
+        var vsp = vs.tile().unsafe_ptr()
 
         @always_inline
         def half_sub[
@@ -522,7 +522,6 @@ def _dsbtrd_lower[
     because the routine walks it with strides (`INCA`, `LDAB - 1`) that
     cut across columns."""
     var d = List[Scalar[dtype]](length=n + 1, fill=0)
-    var e = List[Scalar[dtype]](length=n + 1, fill=0)
     var work = List[Scalar[dtype]](length=n + 1, fill=0)
     if n == 0:
         return (List[Scalar[dtype]](), List[Scalar[dtype]]())
@@ -872,8 +871,8 @@ def _write_lower[
     ctx: DeviceContext,
 ) raises:
     """`A[r0 + i, c0 + j] = src[i, j]` for `j <= i`, `j < cols`."""
-    var ap = a.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-    var sp = src.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var ap = a.tile().unsafe_ptr()
+    var sp = src.tile().unsafe_ptr()
 
     @always_inline
     def write[

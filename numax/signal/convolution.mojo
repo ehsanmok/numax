@@ -55,7 +55,7 @@ without changing the answer.
 
 from layout import Coord, coord_to_index_list
 from layout.layout import row_major
-from numax.core._drive import elementwise
+from numax.core._drive import _dense, elementwise
 
 from ..core._drive import _check_device, _notice
 from ..core.tensorlike import TensorLike, TensorView, dim, is_row_major
@@ -329,12 +329,8 @@ def fftconvolve[
     var padded_b = Static[A.dtype, n]._uninitialized(ctx)
     var xs = a.tile()
     var taps = b.tile_as[A.dtype]()
-    # `pad` captures views of the two padded buffers, and the buffers are
-    # consumed by `_rfft` right after the launch; a tracked origin would
-    # hold them past that point, so erase it. The launch has completed by
-    # the time they are consumed.
-    var pa = padded_a.tile().as_unsafe_any_origin()
-    var pb = padded_b.tile().as_unsafe_any_origin()
+    var pa = padded_a.tile()
+    var pb = padded_b.tile()
 
     @always_inline
     def pad[
@@ -352,14 +348,12 @@ def fftconvolve[
     var spectrum_b = _rfft[gpu=gpu](padded_b^)
     var product_re = Static[A.dtype, keep]._uninitialized(ctx)
     var product_im = Static[A.dtype, keep]._uninitialized(ctx)
-    # The two halves of a `Spectrum` share the tuple's origin, so their
-    # tracked views read as aliasing when a body captures both; erase to
-    # `MutAnyOrigin`, which is the type the kernels take anyway. The owner
-    # outlives every launch below.
-    var ar = spectrum_a[0].tile().as_unsafe_any_origin()
-    var ai = spectrum_a[1].tile().as_unsafe_any_origin()
-    var br = spectrum_b[0].tile().as_unsafe_any_origin()
-    var bi = spectrum_b[1].tile().as_unsafe_any_origin()
+    # Read-only views: the two halves of a `Spectrum` share the tuple's
+    # origin, and only one of two views into it may be mutable.
+    var ar = _dense(spectrum_a[0])
+    var ai = _dense(spectrum_a[1])
+    var br = _dense(spectrum_b[0])
+    var bi = _dense(spectrum_b[1])
     var pr = product_re.tile()
     var pi = product_im.tile()
 
@@ -501,8 +495,8 @@ def _conv2d[
 
     @always_inline
     def value(
-        a: Pointer[Scalar[dtype], MutAnyOrigin],
-        k: Pointer[Scalar[dtype], MutAnyOrigin],
+        a: MutPointer[Scalar[dtype], _],
+        k: MutPointer[Scalar[dtype], _],
         i: Int,
         j: Int,
         fill: Scalar[dtype],
@@ -528,9 +522,9 @@ def _conv2d[
     var ctx = in1.context()
     if _check_device[A, gpu](in1) and _check_device[B, gpu](in2):
         var out = Static[dtype, rows, cols]._uninitialized(ctx)
-        var ap = in1.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-        var kp = in2.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-        var op = out.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+        var ap = in1.tile().unsafe_ptr()
+        var kp = in2.tile().unsafe_ptr()
+        var op = out.tile().unsafe_ptr()
 
         @always_inline
         def lane[
@@ -555,8 +549,8 @@ def _conv2d[
     _notice[gpu](name)
     var av = in1.to_host()
     var kv = in2.to_host[dtype]()
-    var ap = av.unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-    var kp = kv.unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var ap = av.unsafe_ptr()
+    var kp = kv.unsafe_ptr()
     var values = List[Scalar[dtype]](capacity=rows * cols)
     for f in range(rows * cols):
         values.append(value(ap, kp, f // cols, f % cols, fill))
@@ -858,5 +852,5 @@ def fftconvolve[
     for o in range(out_n):
         out_vals.append(Scalar[dtype](pr[o + off]))
     var out = Dynamic[dtype, 1](row_major(_dyn_shape[1](out_n)), a.context())
-    out.copy_from_host(out_vals^)
+    out.copy_from_host(out_vals)
     return out^

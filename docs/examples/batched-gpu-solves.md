@@ -70,7 +70,7 @@ def problems(ctx: DeviceContext.Optional) raises -> Problems:
 def solve_step[
     w: Int
 ](block: Array[SIMD[dtype, w], k_in]) -> Array[SIMD[dtype, w], k_out]:
-    """x = A^-1 b for w independent systems simultaneously."""
+    """Solve x = A^-1 b for w independent systems simultaneously."""
     comptime P = SIMD[dtype, w]
     var a = Array[P, n * n](uninitialized=True)
     comptime for j in range(n * n):
@@ -79,7 +79,7 @@ def solve_step[
     comptime for j in range(n):
         b[j] = P(block[n * n + j])
 
-    var x = cholesky_solve[P, n](cholesky[P, n](a^), b^)
+    var x = cholesky_solve[P, n](cholesky[P, n](a), b)
     var out = Array[SIMD[dtype, w], k_out](uninitialized=True)
     comptime for j in range(n):
         out[j] = x[j]
@@ -89,7 +89,7 @@ def solve_step[
 def sensitivity_step[
     w: Int
 ](block: Array[SIMD[dtype, w], k_in]) -> Array[SIMD[dtype, w], k_out]:
-    """dx/dA00 for all 4096 systems: same two calls at Dual, seeded on A[0,0]."""
+    """The sensitivity dx/dA00 for all 4096 systems: same two calls at Dual, seeded on A[0,0]."""
     comptime P = SIMD[dtype, w]
     comptime D = Dual[P]
     var a = Array[D, n * n](uninitialized=True)
@@ -99,7 +99,7 @@ def sensitivity_step[
     comptime for j in range(n):
         b[j] = D(P(block[n * n + j]), P.constant(0.0))
 
-    var x = cholesky_solve[D, n](cholesky[D, n](a^), b^)
+    var x = cholesky_solve[D, n](cholesky[D, n](a), b)
     var out = Array[SIMD[dtype, w], k_out](uninitialized=True)
     comptime for j in range(n):
         out[j] = x[j].deriv

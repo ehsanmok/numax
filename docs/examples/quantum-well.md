@@ -85,7 +85,7 @@ def energy_step[w: Int](ws: SIMD[dtype, w]) -> SIMD[dtype, w]:
 
 
 def sensitivity_step[w: Int](ws: SIMD[dtype, w]) -> SIMD[dtype, w]:
-    """dE0/dw for the same frequencies at Dual, seeded to 1."""
+    """The derivative dE0/dw for the same frequencies at Dual, seeded to 1."""
     comptime Pw = SIMD[dtype, w]
     return ground_energy(Dual[Pw](Pw(ws), Pw.constant(1.0))).deriv
 

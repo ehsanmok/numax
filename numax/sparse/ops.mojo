@@ -296,7 +296,6 @@ def _spmv_cpu[
 
     if a.nnz() >= _SPMV_PARALLEL_MIN_NNZ and nrows >= 64:
 
-        @__allow_legacy_any_origin_fields
         def run_row(
             r: Int,
         ) {var d_ptr, var i_ptr, var p_ptr, var x_ptr, var y_ptr}:
@@ -458,7 +457,6 @@ def _spmm_cpu[
     var b_ptr = b.tile().unsafe_ptr()
     var c_ptr = c.tile().unsafe_ptr()
 
-    @__allow_legacy_any_origin_fields
     def run_row(
         r: Int,
     ) {var d_ptr, var i_ptr, var p_ptr, var b_ptr, var c_ptr, var k_cols}:

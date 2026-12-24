@@ -445,7 +445,7 @@ struct PeakWidths[dtype: DType](Movable, Writable):
 def _peak_width[
     dtype: DType
 ](
-    xp: Pointer[Scalar[dtype], MutAnyOrigin],
+    xp: MutPointer[Scalar[dtype], _],
     n: Int,
     peak: Int,
     rel_height: Scalar[dtype],
@@ -558,24 +558,12 @@ def peak_widths[
             var l = Dynamic[dtype, 1]._uninitialized(ctx, shape)
             var r = Dynamic[dtype, 1]._uninitialized(ctx, shape)
             if count > 0:
-                var xp = (
-                    x.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-                )
-                var pp = (
-                    peaks.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-                )
-                var wp = (
-                    w.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-                )
-                var hp = (
-                    h.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-                )
-                var lp = (
-                    l.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-                )
-                var rp = (
-                    r.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-                )
+                var xp = x.tile().unsafe_ptr()
+                var pp = peaks.tile().unsafe_ptr()
+                var wp = w.tile().unsafe_ptr()
+                var hp = h.tile().unsafe_ptr()
+                var lp = l.tile().unsafe_ptr()
+                var rp = r.tile().unsafe_ptr()
 
                 @always_inline
                 def lane[
@@ -602,7 +590,7 @@ def peak_widths[
     else:
         _notice[gpu]("peak_widths")
     var xs = x.to_host()
-    var xp = xs.unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var xp = xs.unsafe_ptr()
     var widths = List[Scalar[dtype]](capacity=count)
     var heights = List[Scalar[dtype]](capacity=count)
     var lefts = List[Scalar[dtype]](capacity=count)
@@ -686,7 +674,7 @@ def argrelextrema[
             var flags = Dynamic[DType.int64, 1]._uninitialized(
                 ctx, row_major(_dyn_shape[1](n))
             )
-            var dp = data.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+            var dp = data.tile().unsafe_ptr()
             var fp = _flat_out(flags)
 
             @always_inline
@@ -707,7 +695,7 @@ def argrelextrema[
     else:
         _notice[gpu]("argrelextrema")
     var xs = data.to_host()
-    var xp = xs.unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var xp = xs.unsafe_ptr()
     var out = List[Scalar[DType.int64]]()
     for i in range(n):
         if _is_extremum[dtype, comparator, mode](xp, n, i, order):
@@ -719,7 +707,7 @@ def argrelextrema[
 @always_inline
 def _is_extremum[
     dtype: DType, comparator: StaticString, mode: StaticString
-](xp: Pointer[Scalar[dtype], MutAnyOrigin], n: Int, i: Int, order: Int) -> Bool:
+](xp: MutPointer[Scalar[dtype], _], n: Int, i: Int, order: Int) -> Bool:
     """`_boolrelextrema` at one sample: the comparison against every
     neighbor within `order`, the neighbor's index clipped or wrapped."""
     var here = xp[unsafe_offset=i]

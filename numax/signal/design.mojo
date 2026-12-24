@@ -2203,7 +2203,7 @@ def sosfreqz[
     var real = Static[dtype, worN]._uninitialized(ctx)
     var imag = Static[dtype, worN]._uninitialized(ctx)
     var ws = grid.tile()
-    var ss = sos.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var ss = sos.tile().unsafe_ptr()
     var rs = real.tile()
     var ims = imag.tile()
 
@@ -2570,8 +2570,7 @@ def group_delay[
         lane, Coord(worN), ctx
     )
     ctx.synchronize()
-    # The lane read both through erased pointers; on a host context a
-    # buffer is freed at its last named use, so both are held to here.
+    # Pinned until the launches above, queued on a device, have read them.
     _ = coeffs^
     _ = grid^
     return GroupDelay[dtype, worN](Static[dtype, worN](scaled^, ctx), gd^)
@@ -2831,7 +2830,7 @@ def _estimate_order(
                 ),
             )
     var order: Int
-    var wn = List[Float64]()
+    var wn: List[Float64]
     if family == "buttord":
         var gs = 10.0 ** (0.1 * abs(gstop))
         var gp = 10.0 ** (0.1 * abs(gpass))

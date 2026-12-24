@@ -250,8 +250,8 @@ def _dlanv2[
     var c = c_in
     var d = d_in
     var eps = _ulp[dtype]()
-    var cs = Scalar[dtype](1)
-    var sn = Scalar[dtype](0)
+    var cs: Scalar[dtype]
+    var sn: Scalar[dtype]
     if c == 0:
         cs = 1
         sn = 0

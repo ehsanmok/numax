@@ -56,10 +56,10 @@ comptime NORM_NEG_INF = -2
 rejects it."""
 
 
-comptime _Flat[dtype: DType] = TileTensor[
+comptime _Flat[dtype: DType, origin: ImmOrigin] = TileTensor[
     dtype,
     type_of(row_major(Coord(0))),
-    MutAnyOrigin,
+    origin,
     Engine=DefaultEngine[element_width=1],
 ]
 """A runtime-shaped rank-1 view over an existing pointer.
@@ -132,8 +132,7 @@ def trace[
         dv, out.tile(), identity, n, Optional(ctx)
     )
 
-    # `tile()` erases the origin, so `diagonal` is not kept alive by `dv`
-    # and destruction is ASAP. See `numax.linalg.qr`.
+    # Pinned until the launches above, queued on a device, have read it.
     _ = diagonal^
 
     return out.to_host()[0]
@@ -216,7 +215,7 @@ def _matrix_norm[
     var av = _mut_view(a)
 
     comptime if ord == NORM_FRO:
-        var flat: _Flat[T.dtype] = TileTensor(
+        var flat: _Flat[T.dtype, _] = TileTensor(
             av.unsafe_ptr(), row_major(Coord(n * n))
         )
         var out = Static[T.dtype, 1](ctx)
@@ -254,8 +253,7 @@ def _matrix_norm[
     else:
         sum_axis[axis=1, gpu=gpu](mv, sums.tile(), ctx)
 
-    # `tile()` erases the origin, so `magnitudes` is not kept alive by
-    # `mv` and destruction is ASAP. See `numax.linalg.qr`.
+    # Pinned until the launches above, queued on a device, have read it.
     _ = magnitudes^
 
     var out = Static[T.dtype, 1](ctx)

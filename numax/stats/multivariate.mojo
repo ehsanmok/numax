@@ -109,9 +109,9 @@ struct multivariate_normal:
         var log_det = _log_det_from_cholesky(lower)
         # The centered points, transposed: column `j` is `x[j] - mean`.
         var centered = Static[dtype, d, m]._uninitialized(ctx)
-        var xp = x.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-        var mp = mean.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-        var cp = centered.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+        var xp = x.tile().unsafe_ptr()
+        var mp = mean.tile().unsafe_ptr()
+        var cp = centered.tile().unsafe_ptr()
 
         @always_inline
         def center[
@@ -133,8 +133,8 @@ struct multivariate_normal:
         var z = solve_triangular[gpu=gpu](lower, centered)
         ctx.synchronize()
         var out = Static[dtype, m]._uninitialized(ctx)
-        var zp = z.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-        var op = out.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+        var zp = z.tile().unsafe_ptr()
+        var op = out.tile().unsafe_ptr()
         var offset = Scalar[dtype](Float64(d) * _LN_2PI + log_det)
 
         @always_inline
@@ -150,8 +150,7 @@ struct multivariate_normal:
 
         elementwise[simd_width=1, target=_target[gpu]()](fold, Coord(m), ctx)
         ctx.synchronize()
-        # The kernels read these through origin-erased pointers; keep them
-        # alive until the launches that read them have finished.
+        # Pinned until the launches above, queued on a device, have read them.
         _ = z^
         _ = centered^
         _ = lower^
@@ -389,7 +388,7 @@ struct dirichlet:
         var out = Dynamic[dtype, 2](
             row_major(_dyn_shape[2](count, k)), alpha.context()
         )
-        out.copy_from_host(out_vals^)
+        out.copy_from_host(out_vals)
         return out^
 
     @staticmethod
@@ -413,7 +412,7 @@ struct dirichlet:
         var out = Dynamic[DType.float64, 1](
             row_major(_dyn_shape[1](k)), alpha.context()
         )
-        out.copy_from_host(res^)
+        out.copy_from_host(res)
         return out^
 
     @staticmethod
@@ -609,7 +608,7 @@ struct wishart:
         var out = Dynamic[dtype, 2](
             row_major(_dyn_shape[2](p, p)), scale.context()
         )
-        out.copy_from_host(W^)
+        out.copy_from_host(W)
         return out^
 
     @staticmethod

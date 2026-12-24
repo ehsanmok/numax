@@ -190,21 +190,21 @@ def _width[dtype: DType, gpu: Bool]() -> Int:
         return simd_width_of[dtype]()
 
 
+comptime _MutOf[o: ImmOrigin] = o.unsafe_mut_cast[True]()
+"""`o`, writable: the borrow is unchanged, so a closure that captures a view
+at it still keeps the tensor alive."""
+
 comptime _FlatLayout = type_of(row_major(Coord(0)))
 """The rank-1 run-time layout every operand is flattened to."""
 
-comptime _FlatIn[dtype: DType] = TileTensor[
-    dtype,
-    _FlatLayout,
-    ImmAnyOrigin,
-    Engine=DefaultEngine[element_width=1],
+comptime _FlatIn[dtype: DType, origin: ImmOrigin] = TileTensor[
+    dtype, _FlatLayout, origin, Engine=DefaultEngine[element_width=1]
 ]
-"""A read-only flat view. Immutable because a driver takes its input
-borrowed, and `DeviceBuffer`'s tile constructor borrows the buffer's own
-origin -- an immutable `self` cannot produce a `MutAnyOrigin` view."""
+"""A read-only flat view at the borrow it was taken from, so a closure that
+captures it keeps the tensor alive."""
 
-comptime _FlatOut[dtype: DType] = TileTensor[
-    dtype, _FlatLayout, MutAnyOrigin, Engine=DefaultEngine[element_width=1]
+comptime _FlatOut[dtype: DType, origin: MutOrigin] = TileTensor[
+    dtype, _FlatLayout, origin, Engine=DefaultEngine[element_width=1]
 ]
 """A writable flat view, for a destination the driver owns."""
 
@@ -236,8 +236,8 @@ def _require_contiguous[T: TensorLike](a: T) raises:
 
 
 def _flat[
-    T: TensorLike, *, dtype: DType = T.dtype
-](a: T) raises -> _FlatIn[dtype] where is_row_major[T]:
+    T: TensorLike, origin: ImmOrigin, //, *, dtype: DType = T.dtype
+](ref[origin] a: T) raises -> _FlatIn[dtype, origin] where is_row_major[T]:
     """`a`'s elements as one rank-1 run-time view over the same storage.
 
     Valid for `Static` and `Dynamic` alike, which is what lets every driver
@@ -252,15 +252,15 @@ def _flat[
     """
     _require_contiguous(a)
     var v = a.tile()
-    return _FlatIn[dtype](
-        ptr=v.unsafe_ptr()
-        .unsafe_bitcast[Scalar[dtype]]()
-        .unsafe_origin_cast[ImmAnyOrigin](),
+    return _FlatIn[dtype, origin](
+        ptr=v.unsafe_ptr().unsafe_bitcast[Scalar[dtype]](),
         layout=row_major(Coord(a.size())),
     )
 
 
-def _flat_unchecked[T: TensorLike](a: T) raises -> _FlatIn[T.dtype]:
+def _flat_unchecked[
+    T: TensorLike, origin: ImmOrigin, //
+](ref[origin] a: T) raises -> _FlatIn[T.dtype, origin]:
     """`_flat` without the compile-time clause, for a caller generic over a
     layout it cannot prove row-major but built row-major itself -- a
     `Tensor` from a numax factory at a symbolic rank. The run-time check
@@ -268,13 +268,15 @@ def _flat_unchecked[T: TensorLike](a: T) raises -> _FlatIn[T.dtype]:
     refusal."""
     _require_contiguous(a)
     var v = a.tile()
-    return _FlatIn[T.dtype](
-        ptr=v.unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin](),
+    return _FlatIn[T.dtype, origin](
+        ptr=v.unsafe_ptr(),
         layout=row_major(Coord(a.size())),
     )
 
 
-def _flat_out[T: TensorLike](mut a: T) raises -> _FlatOut[T.dtype]:
+def _flat_out[
+    T: TensorLike, origin: MutOrigin, //
+](ref[origin] a: T) raises -> _FlatOut[T.dtype, origin]:
     """`_flat` for a destination, which the driver owns and may write.
 
     No `is_row_major` clause: every destination is a tensor a driver just
@@ -284,30 +286,32 @@ def _flat_out[T: TensorLike](mut a: T) raises -> _FlatOut[T.dtype]:
     """
     _require_contiguous(a)
     var v = a.tile()
-    return _FlatOut[T.dtype](
-        ptr=v.unsafe_ptr().unsafe_origin_cast[MutAnyOrigin](),
+    return _FlatOut[T.dtype, origin](
+        ptr=v.unsafe_ptr(),
         layout=row_major(Coord(a.size())),
     )
 
 
-comptime _DenseIn[dtype: DType, LayoutType: TensorLayout] = TileTensor[
-    dtype, LayoutType, ImmAnyOrigin, Engine=DefaultEngine[element_width=1]
-]
+comptime _DenseIn[
+    dtype: DType, LayoutType: TensorLayout, origin: ImmOrigin
+] = TileTensor[dtype, LayoutType, origin, Engine=DefaultEngine[element_width=1]]
 """A read-only view at the tensor's own rank and layout."""
 
 
-def _dense[T: TensorLike](a: T) raises -> _DenseIn[T.dtype, T.LayoutType]:
-    """`a`'s own layout as a read-only, origin-erased view.
+def _dense[
+    T: TensorLike, origin: ImmOrigin, //
+](ref[origin] a: T) raises -> _DenseIn[T.dtype, T.LayoutType, origin]:
+    """`a`'s own layout as a read-only view, whatever the binding.
 
-    The tracked `tile()` already lets a borrowed argument be viewed; this
-    is the spelling for a kernel whose parameter is fixed at
-    `ImmAnyOrigin`, at the tensor's rank rather than `_flat`'s rank 1 --
-    what the axis reductions want, since they need the extents. Strides
-    are kept, so a strided `TensorView` reads correctly here.
+    At the tensor's rank rather than `_flat`'s rank 1, which is what the
+    axis reductions want, since they need the extents. Read-only, so a
+    closure may capture two views of one owner, such as the halves of a
+    `Spectrum`. Strides are kept, so a strided `TensorView` reads correctly
+    here.
     """
     var v = a.tile()
-    return _DenseIn[T.dtype, T.LayoutType](
-        ptr=v.unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin](), layout=v.layout
+    return _DenseIn[T.dtype, T.LayoutType, origin](
+        ptr=v.unsafe_ptr(), layout=v.layout
     )
 
 

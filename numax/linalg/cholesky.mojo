@@ -43,7 +43,14 @@ from ..core.tensor import (
 
 from .blas import _target
 from .common import _mut_view, _mut_view_as, _Dense, _vector_aligned
-from .panel import _PANEL_THREADS, pack_block, potrf_diag, trsm_right_lower_t
+from .panel import (
+    _PANEL_THREADS,
+    _View,
+    _second_view,
+    pack_block,
+    potrf_diag,
+    trsm_right_lower_t,
+)
 from .qr import _MIN_GEMM_COLS
 from .triangular import (
     _solve_triangular_matrix,
@@ -63,8 +70,8 @@ def _potrf_blocked[
     WLayout: TensorLayout,
     ILayout: TensorLayout,
 ](
-    wv: TileTensor[dtype, WLayout, MutAnyOrigin],
-    iv: TileTensor[DType.int32, ILayout, MutAnyOrigin],
+    wv: _View[dtype, WLayout, _],
+    iv: _View[DType.int32, ILayout, _],
     n: Int,
     tile: Int,
     ctx: DeviceContext,
@@ -118,7 +125,7 @@ def _potrf_blocked[
             # `L21` made dense once for the whole trailing update. Every
             # tile below is a contiguous row range of it, which is itself
             # dense, so the tiling costs no extra packing.
-            var panel: _Dense[dtype] = TileTensor(
+            var panel: _Dense[dtype, _] = TileTensor(
                 ov.ptr_at_offset(Coord(0, 0)), row_major(Coord(m, nb))
             )
             pack_block[target=_target[gpu]()](wv, panel, base, k, m, nb, ctx)
@@ -137,15 +144,17 @@ def _potrf_blocked[
                     # Two views of the packed panel, because `matmul` takes
                     # both operands mutably and rejects two live views that
                     # share an origin.
-                    var left: _Dense[dtype] = TileTensor(
+                    var left: _Dense[dtype, _] = TileTensor(
                         ov.ptr_at_offset(Coord(row0, 0)),
                         row_major(Coord(rows, nb)),
                     )
-                    var right: _Dense[dtype] = TileTensor(
-                        ov.ptr_at_offset(Coord(col0, 0)),
-                        row_major(Coord(cols, nb)),
+                    var right = _second_view(
+                        TileTensor(
+                            ov.ptr_at_offset(Coord(col0, 0)),
+                            row_major(Coord(cols, nb)),
+                        )
                     )
-                    var product: _Dense[dtype] = TileTensor(
+                    var product: _Dense[dtype, _] = TileTensor(
                         sv.ptr_at_offset(Coord(0, 0)),
                         row_major(Coord(rows, cols)),
                     )
@@ -452,7 +461,7 @@ def cholesky[
             flag - 1,
             ")",
         )
-    var wp = work.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var wp = work.tile().unsafe_ptr()
 
     @always_inline
     def upper_zero[w: Int, alignment: Int = 1](coord: Coord) {var wp, var n}:

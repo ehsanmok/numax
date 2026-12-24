@@ -63,7 +63,6 @@ def mk_mask[n: Int](values: List[Bool]) raises -> Static[DType.bool, n]:
 
 
 def test_sort_orders_ascending() raises:
-    var ctx = DeviceContext.cpu()
     var a = mk[5]([3.0, 1.0, 4.0, 1.0, 5.0])
     var out = sort(a)
     var expected = [1.0, 1.0, 3.0, 4.0, 5.0]
@@ -72,7 +71,6 @@ def test_sort_orders_ascending() raises:
 
 
 def test_sort_of_an_already_sorted_tensor_is_unchanged() raises:
-    var ctx = DeviceContext.cpu()
     var a = mk[4]([1.0, 2.0, 3.0, 4.0])
     var out = sort(a)
     for i in range(4):
@@ -80,7 +78,6 @@ def test_sort_of_an_already_sorted_tensor_is_unchanged() raises:
 
 
 def test_sort_handles_negatives_and_zero() raises:
-    var ctx = DeviceContext.cpu()
     var a = mk[5]([0.0, -2.5, 3.0, -0.5, 1.0])
     var out = sort(a)
     var expected = [-2.5, -0.5, 0.0, 1.0, 3.0]
@@ -102,7 +99,6 @@ def test_sort_flattens_a_rank_two_tensor() raises:
 
 
 def test_argsort_matches_numpy() raises:
-    var ctx = DeviceContext.cpu()
     # numpy.argsort([3, 1, 4, 1, 5]) == [1, 3, 0, 2, 4]
     var a = mk[5]([3.0, 1.0, 4.0, 1.0, 5.0])
     var order = argsort(a)
@@ -112,7 +108,6 @@ def test_argsort_matches_numpy() raises:
 
 
 def test_argsort_is_stable_on_duplicates() raises:
-    var ctx = DeviceContext.cpu()
     # The two 1.0s are at indices 1 and 3; a stable sort keeps them in
     # that relative order, which is what the expectation above encodes.
     var a = mk[5]([3.0, 1.0, 4.0, 1.0, 5.0])
@@ -121,7 +116,6 @@ def test_argsort_is_stable_on_duplicates() raises:
 
 
 def test_argsort_indexes_back_into_sorted_order() raises:
-    var ctx = DeviceContext.cpu()
     var a = mk[6]([2.5, -1.0, 7.0, 0.0, 7.0, 3.5])
     var order = argsort(a)
     var sorted_copy = sort(a)
@@ -135,32 +129,27 @@ def test_argsort_indexes_back_into_sorted_order() raises:
 
 
 def test_searchsorted_finds_the_insertion_point() raises:
-    var ctx = DeviceContext.cpu()
     var a = mk[5]([1.0, 1.0, 3.0, 4.0, 5.0])
     assert_equal(searchsorted(a, Scalar[dtype](3.5)), 3)
 
 
 def test_searchsorted_uses_the_left_side_convention() raises:
-    var ctx = DeviceContext.cpu()
     # numpy.searchsorted([1, 1, 3, 4, 5], 1) == 0: before its equals.
     var a = mk[5]([1.0, 1.0, 3.0, 4.0, 5.0])
     assert_equal(searchsorted(a, Scalar[dtype](1.0)), 0)
 
 
 def test_searchsorted_below_everything_is_zero() raises:
-    var ctx = DeviceContext.cpu()
     var a = mk[3]([1.0, 2.0, 3.0])
     assert_equal(searchsorted(a, Scalar[dtype](-99.0)), 0)
 
 
 def test_searchsorted_above_everything_is_the_length() raises:
-    var ctx = DeviceContext.cpu()
     var a = mk[3]([1.0, 2.0, 3.0])
     assert_equal(searchsorted(a, Scalar[dtype](99.0)), 3)
 
 
 def test_searchsorted_agrees_with_a_linear_scan() raises:
-    var ctx = DeviceContext.cpu()
     # The binary search's answer must equal "how many elements are
     # strictly less than the value", which is its definition.
     var a = mk[6]([-2.0, 0.0, 0.0, 1.5, 4.0, 9.0])
@@ -180,7 +169,6 @@ def test_searchsorted_agrees_with_a_linear_scan() raises:
 
 
 def test_unique_returns_sorted_distinct_values() raises:
-    var ctx = DeviceContext.cpu()
     var a = mk[5]([3.0, 1.0, 4.0, 1.0, 5.0])
     var result = unique(a)
     assert_equal(result.size(), 4)
@@ -190,7 +178,6 @@ def test_unique_returns_sorted_distinct_values() raises:
 
 
 def test_unique_of_all_identical_values_is_one() raises:
-    var ctx = DeviceContext.cpu()
     var a = mk[4]([7.0, 7.0, 7.0, 7.0])
     var result = unique(a)
     assert_equal(result.size(), 1)
@@ -198,7 +185,6 @@ def test_unique_of_all_identical_values_is_one() raises:
 
 
 def test_unique_of_all_distinct_values_keeps_them_all() raises:
-    var ctx = DeviceContext.cpu()
     var a = mk[4]([4.0, 1.0, 3.0, 2.0])
     var result = unique(a)
     assert_equal(result.size(), 4)
@@ -212,19 +198,16 @@ def test_unique_of_all_distinct_values_keeps_them_all() raises:
 
 
 def test_count_nonzero_counts_nonzeros() raises:
-    var ctx = DeviceContext.cpu()
     var a = mk[5]([0.0, 1.0, 0.0, 1.0, 1.0])
     assert_equal(count_nonzero(a), 3)
 
 
 def test_count_nonzero_treats_negative_zero_as_zero() raises:
-    var ctx = DeviceContext.cpu()
     var a = mk[3]([-0.0, 0.0, 1.0])
     assert_equal(count_nonzero(a), 1)
 
 
 def test_any_nonzero_and_all_nonzero() raises:
-    var ctx = DeviceContext.cpu()
     var mixed = mk[3]([0.0, 1.0, 2.0])
     assert_true(any_nonzero(mixed))
     assert_true(not all_nonzero(mixed))
@@ -239,7 +222,6 @@ def test_any_nonzero_and_all_nonzero() raises:
 
 
 def test_nonzero_returns_ascending_flat_indices() raises:
-    var ctx = DeviceContext.cpu()
     var a = mk[5]([0.0, 1.0, 0.0, 1.0, 1.0])
     var indices = nonzero(a)
     assert_equal(indices.size(), 3)
@@ -249,7 +231,6 @@ def test_nonzero_returns_ascending_flat_indices() raises:
 
 
 def test_nonzero_length_matches_count_nonzero() raises:
-    var ctx = DeviceContext.cpu()
     var a = mk[6]([1.0, 0.0, -3.0, 0.0, 0.0, 2.5])
     assert_equal(nonzero(a).size(), count_nonzero(a))
 
@@ -260,7 +241,6 @@ def test_nonzero_length_matches_count_nonzero() raises:
 
 
 def test_extract_selects_where_the_mask_is_nonzero() raises:
-    var ctx = DeviceContext.cpu()
     var mask = mk_mask[5]([False, True, False, True, True])
     var a = mk[5]([3.0, 1.0, 4.0, 1.0, 5.0])
     var result = extract(mask, a)
@@ -271,7 +251,6 @@ def test_extract_selects_where_the_mask_is_nonzero() raises:
 
 
 def test_extract_with_an_all_true_mask_returns_everything() raises:
-    var ctx = DeviceContext.cpu()
     var mask = mk_mask[4]([True, True, True, True])
     var a = mk[4]([9.0, 8.0, 7.0, 6.0])
     var result = extract(mask, a)
@@ -281,21 +260,18 @@ def test_extract_with_an_all_true_mask_returns_everything() raises:
 
 
 def test_extract_with_an_all_false_mask_returns_nothing() raises:
-    var ctx = DeviceContext.cpu()
     var mask = mk_mask[4]([False, False, False, False])
     var a = mk[4]([9.0, 8.0, 7.0, 6.0])
     assert_equal(extract(mask, a).size(), 0)
 
 
 def test_extract_count_matches_the_masks_nonzero_count() raises:
-    var ctx = DeviceContext.cpu()
     var mask = mk_mask[6]([True, False, True, False, True, False])
     var a = mk[6]([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
     assert_equal(extract(mask, a).size(), count_nonzero(mask))
 
 
 def test_select_selects_elementwise() raises:
-    var ctx = DeviceContext.cpu()
     var mask = mk_mask[5]([False, True, False, True, True])
     var x = mk[5]([3.0, 1.0, 4.0, 1.0, 5.0])
     var y = mk[5]([9.0, 9.0, 9.0, 9.0, 9.0])
@@ -326,7 +302,6 @@ def test_select_preserves_the_input_shape() raises:
 
 
 def test_select_and_extract_agree_on_the_selected_values() raises:
-    var ctx = DeviceContext.cpu()
     # extract(mask, a) should be the where-selected values, packed.
     var mask = mk_mask[6]([True, False, True, False, False, True])
     var a = mk[6]([10.0, 20.0, 30.0, 40.0, 50.0, 60.0])
@@ -341,7 +316,6 @@ def test_the_masking_family_returns_its_own_length() raises:
     # The reason these are run-time-shaped: the result of a mask is only as
     # long as the data says, and a caller reads that off the tensor rather
     # than carrying a separate count.
-    var ctx = DeviceContext.cpu()
     var a = mk[6]([3.0, 3.0, 1.0, 0.0, 1.0, 0.0])
     assert_equal(unique(a).size(), 3)
     assert_equal(
@@ -351,7 +325,6 @@ def test_the_masking_family_returns_its_own_length() raises:
 
 
 def test_take_reads_the_index_lists_the_module_already_returns() raises:
-    var ctx = DeviceContext.cpu()
     var a = mk[5]([3.0, 1.0, 4.0, 1.0, 5.0])
 
     # take + argsort is the sorted copy.
@@ -370,7 +343,6 @@ def test_take_reads_the_index_lists_the_module_already_returns() raises:
 
 
 def test_take_rejects_an_out_of_range_index() raises:
-    var ctx = DeviceContext.cpu()
     var a = mk[3]([1.0, 2.0, 3.0])
     var raised = False
     try:
@@ -647,7 +619,6 @@ def test_select_broadcasts_all_three_arguments() raises:
 
 def test_select_stretches_a_row_against_a_matrix() raises:
     # A (3,) condition against a (2, 3) pair: the mask picks whole columns.
-    var ctx = DeviceContext.cpu()
     var a = _grid3[2, 3]([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
     var b = _grid3[2, 3]([10.0, 20.0, 30.0, 40.0, 50.0, 60.0])
     var mask = mk_mask[3]([True, False, True])
@@ -660,7 +631,6 @@ def test_select_stretches_a_row_against_a_matrix() raises:
 
 def test_select_at_one_shape_still_keeps_its_layout_type() raises:
     # The broadcasting overload must not shadow the same-layout one.
-    var ctx = DeviceContext.cpu()
     var a = _grid3[2, 3]([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
     var b = _grid3[2, 3]([9.0, 9.0, 9.0, 9.0, 9.0, 9.0])
     var same: Static[dtype, 2, 3] = select(greater(a, b), a, b)

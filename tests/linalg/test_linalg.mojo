@@ -460,7 +460,7 @@ def test_qr_q_is_orthogonal() raises:
     for i in range(3):
         for j in range(3):
             qt[i * 3 + j] = q[j * 3 + i].copy()
-    var product = matmul[P, 3](qt^, q^)
+    var product = matmul[P, 3](qt, q)
     for i in range(3):
         for j in range(3):
             var expected = 1.0 if i == j else 0.0
@@ -486,7 +486,7 @@ def test_qr_differentiates_through_at_dual() raises:
         a[0] = pv(a00)
         var factored = qr[P, 3](a)
         var r = factored[0].copy()
-        return s(trace[P, 3](r^))
+        return s(trace[P, 3](r))
 
     var a = general3()
     var ad = Array[D, 9](fill=D.constant(0.0))
@@ -723,7 +723,7 @@ def test_svd_of_a_singular_matrix_reports_a_zero_singular_value() raises:
 def test_pinv_of_an_invertible_matrix_is_its_inverse() raises:
     var a = general3()
     var pseudo = pinv[P, 3](a)
-    var product = matmul[P, 3](a.copy(), pseudo^)
+    var product = matmul[P, 3](a.copy(), pseudo)
     for i in range(3):
         for j in range(3):
             var expected = 1.0 if i == j else 0.0
@@ -759,8 +759,8 @@ def test_pinv_satisfies_the_moore_penrose_identity() raises:
     for i in range(9):
         a[i] = pv(entries[i])
     var pseudo = pinv[P, 3](a)
-    var left = matmul[P, 3](a.copy(), pseudo^)
-    var recovered = matmul[P, 3](left^, a.copy())
+    var left = matmul[P, 3](a.copy(), pseudo)
+    var recovered = matmul[P, 3](left, a.copy())
     for i in range(9):
         assert_almost_equal(s(recovered[i]), s(a[i]), atol=1e-9)
 

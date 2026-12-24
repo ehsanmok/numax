@@ -73,6 +73,7 @@ from .panel import (
     _PANEL_THREADS,
     gebd2_col,
     gebd2_row,
+    _KernelView,
     _View,
     labrd_column,
     labrd_row,
@@ -274,8 +275,7 @@ def _sytrd_run[
             latrd_w[target=_target[gpu]()](
                 vv, p.tile(), lv, rv, redv, tv, k0, j, width, n, ctx
             )
-            # `p`'s last mention is `.tile()`, and a view erases the
-            # origin; see `findings.mdc` on the queued free.
+            # Pinned until the launches above, queued on a device, have read it.
             _ = p^
 
         _subtract_panel[gpu=gpu](
@@ -292,10 +292,7 @@ def _sytrd_run[
         )
         k0 += nb
 
-    # `sv`, `lv`, `rv`, `redv` and `pv` are read by the launches above and
-    # their owners are named nowhere else, so without these Mojo would
-    # destroy them after `.tile()`; see `findings.mdc` on the origin-erased
-    # view and the queued free.
+    # Pinned until the launches above, queued on a device, have read them.
     _ = scratch^
     _ = left^
     _ = right^
@@ -447,10 +444,10 @@ def _subtract_panel[
     PLayout: TensorLayout,
     gpu: Bool = False,
 ](
-    target: _View[dtype, ALayout],
-    left: _View[dtype, LLayout],
-    right: _View[dtype, RLayout],
-    product: _View[dtype, PLayout],
+    target: _View[dtype, ALayout, _],
+    left: _View[dtype, LLayout, _],
+    right: _View[dtype, RLayout, _],
+    product: _View[dtype, PLayout, _],
     row_base: Int,
     col_base: Int,
     rows: Int,
@@ -459,10 +456,10 @@ def _subtract_panel[
     ctx: DeviceContext,
 ) raises where (
     dtype.is_floating_point()
-    and _View[dtype, ALayout].flat_rank == 2
-    and _View[dtype, LLayout].flat_rank == 2
-    and _View[dtype, RLayout].flat_rank == 2
-    and _View[dtype, PLayout].flat_rank == 2
+    and _KernelView[dtype, ALayout].flat_rank == 2
+    and _KernelView[dtype, LLayout].flat_rank == 2
+    and _KernelView[dtype, RLayout].flat_rank == 2
+    and _KernelView[dtype, PLayout].flat_rank == 2
 ):
     """`target[row_base:, col_base:] -= left[row_base:, :] @
     right[col_base:, :]^T`, in one GEMM with the subtraction fused into
@@ -539,13 +536,13 @@ def _subtract_panel[
                 - rebind[SIMD[dtype, lanes]](value),
             )
 
-    var la: _Dense[dtype] = TileTensor(
+    var la: _Dense[dtype, _] = TileTensor(
         left.ptr_at_offset(Coord(row_base, 0)), row_major(Coord(rows, width))
     )
-    var ra: _Dense[dtype] = TileTensor(
+    var ra: _Dense[dtype, _] = TileTensor(
         right.ptr_at_offset(Coord(col_base, 0)), row_major(Coord(cols, width))
     )
-    var out: _Dense[dtype] = TileTensor(
+    var out: _Dense[dtype, _] = TileTensor(
         product.ptr_at_offset(Coord(0, 0)), row_major(Coord(rows, cols))
     )
 
@@ -718,7 +715,7 @@ struct _RotationBatch[
         self.rot_q = List[Scalar[Self.dtype]]()
         self.rot_r = List[Scalar[Self.dtype]]()
         comptime if Self.vectors:
-            var seed: _Dense[Self.dtype] = TileTensor(
+            var seed: _Dense[Self.dtype, _] = TileTensor(
                 self.zt.tile().ptr_at_offset(Coord(0, 0)),
                 row_major(Coord(side, side)),
             )
@@ -864,18 +861,18 @@ struct _RotationBatch[
             self._build_ut(w, c_lo, ordered, first, last)
             self.u_dev.copy_from_host(self.ut_host)
 
-            var staged: _Dense[Self.dtype] = TileTensor(
+            var staged: _Dense[Self.dtype, _] = TileTensor(
                 self.staged.tile().ptr_at_offset(Coord(0, 0)),
                 row_major(Coord(w, cols)),
             )
             pack_block[target=_target[Self.gpu]()](
                 zv, staged, c_lo, 0, w, cols, ctx
             )
-            var ut: _Dense[Self.dtype] = TileTensor(
+            var ut: _Dense[Self.dtype, _] = TileTensor(
                 self.u_dev.tile().ptr_at_offset(Coord(0, 0)),
                 row_major(Coord(w, w)),
             )
-            var out: _Dense[Self.dtype] = TileTensor(
+            var out: _Dense[Self.dtype, _] = TileTensor(
                 zv.ptr_at_offset(Coord(c_lo, 0)), row_major(Coord(w, cols))
             )
             _max_matmul[target=_target[Self.gpu]()](out, ut, staged, ctx)
@@ -1099,7 +1096,7 @@ def _symmetric_from_lower[
     var full = rebind_var[Dynamic[T.dtype, 2]](
         _same_order(a, row_major(_dyn_shape[2](n, n)))
     )
-    var fp = full.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var fp = full.tile().unsafe_ptr()
 
     @always_inline
     def mirror[w: Int, alignment: Int = 1](coord: Coord) {var fp, var n}:
@@ -1434,9 +1431,7 @@ def _eigh_run[
 
     elementwise[simd_width=1, target=_target[gpu]()](gather, Coord(n, n), ctx)
     ctx.synchronize()
-    # Both owners' last mention is `.tile()` above, and a view erases the
-    # origin, so without these Mojo frees them while `gather` still reads
-    # through `src` and `pv`.
+    # Pinned until the launches above, queued on a device, have read them.
     _ = acc^
     _ = perm^
 
@@ -1760,7 +1755,7 @@ def _accumulate_reflectors_run[
     the `n x n` row-major `reflectors`, in panels of `block`."""
     var ctx = reflectors.context()
     var result = zeros_dyn[A.dtype, 2](n, n, ctx=ctx)
-    var out: _Dense[A.dtype] = TileTensor(
+    var out: _Dense[A.dtype, _] = TileTensor(
         result.tile().unsafe_ptr(), row_major(Coord(n, n))
     )
     _device_identity[gpu=gpu](out, n, n, ctx)
@@ -1768,7 +1763,7 @@ def _accumulate_reflectors_run[
         ctx.synchronize()
         return result^
 
-    var shifted: _Dense[A.dtype] = TileTensor(
+    var shifted: _Dense[A.dtype, _] = TileTensor(
         _mut_view(reflectors).unsafe_ptr().unsafe_offset(n),
         row_major(Coord(n - 1, n)),
     )
@@ -2105,8 +2100,7 @@ def _gehrd_run[
             lahr2_y[target=_target[gpu]()](
                 p.tile(), rfv, yv, ttv, redv, tv, k0, j, n, ctx
             )
-            # `p`'s last mention is `.tile()`, and a view erases the
-            # origin; see `findings.mdc` on the queued free.
+            # Pinned until the launches above, queued on a device, have read it.
             _ = p^
 
         # `V` is a column range of `reflectors`, not dense, so it is
@@ -2122,7 +2116,7 @@ def _gehrd_run[
         # The unit sits at row `k + 1` here and at row `k` in QR's frame,
         # so the reflectors reach `larfb` through a view shifted one row
         # down -- `_accumulate_reflectors`' adapter, the same one.
-        var shifted: _Dense[T.dtype] = TileTensor(
+        var shifted: _Dense[T.dtype, _] = TileTensor(
             rfv.ptr_at_offset(Coord(1, 0)), row_major(Coord(n - 1, n))
         )
         _apply_block_reflector[transposed=True, gpu=gpu](
@@ -2142,8 +2136,7 @@ def _gehrd_run[
         k0 += nb
 
     ctx.synchronize()
-    # Read by the launches above through origin-erased views whose owners
-    # are named nowhere else; see `findings.mdc` on the queued free.
+    # Pinned until the launches above, queued on a device, have read them.
     _ = scratch^
     _ = vpad^
     _ = yy^
@@ -2954,10 +2947,10 @@ def _left_products[
     `m x n` `A`."""
     var ctx = a.context()
     var result = zeros_dyn[A.dtype, 1](n, ctx=ctx)
-    var row: _Dense[A.dtype] = TileTensor(
+    var row: _Dense[A.dtype, _] = TileTensor(
         _mut_view_as[A.dtype](v).ptr_at_offset(Coord(0)), row_major(Coord(1, m))
     )
-    var out: _Dense[A.dtype] = TileTensor(
+    var out: _Dense[A.dtype, _] = TileTensor(
         result.tile().ptr_at_offset(Coord(0)), row_major(Coord(1, n))
     )
     _max_matmul[target=_target[gpu]()](out, row, _mut_view(a), ctx)
@@ -2999,7 +2992,7 @@ def _row_of[
     contiguous copy, so a `pack_block` of one row."""
     var ctx = dense.context()
     var out = zeros_dyn[T.dtype, 1](n, ctx=ctx)
-    var dst: _Dense[T.dtype] = TileTensor(
+    var dst: _Dense[T.dtype, _] = TileTensor(
         out.tile().ptr_at_offset(Coord(0)), row_major(Coord(1, n))
     )
     pack_block[target=_target[gpu]()](_mut_view(dense), dst, k, 0, 1, n, ctx)
@@ -3128,7 +3121,7 @@ def _orgbr_q_run[
     from the left reflectors packed in `left`, panels of `block`."""
     var ctx = left.context()
     var result = zeros_dyn[L.dtype, 2](m, n, ctx=ctx)
-    var out: _Dense[L.dtype] = TileTensor(
+    var out: _Dense[L.dtype, _] = TileTensor(
         result.tile().ptr_at_offset(Coord(0, 0)), row_major(Coord(m, n))
     )
     _device_identity[L.dtype, gpu](out, m, n, ctx)
@@ -3370,8 +3363,7 @@ def _gebrd_run[
             labrd_y[target=_target[gpu]()](
                 t1.tile(), lv, xv, yv, rv, redv, tlv, k0, j, m, n, ctx
             )
-            # `v` and `t1` are last mentioned through a view, and a view
-            # erases the origin; see `findings.mdc` on the queued free.
+            # Pinned until the launches above, queued on a device, have read them.
             _ = v^
             _ = t1^
 
@@ -3429,8 +3421,7 @@ def _gebrd_run[
         )
         k0 += nb
 
-    # Read by the launches above through origin-erased views whose owners
-    # are named nowhere else; see `findings.mdc` on the queued free.
+    # Pinned until the launches above, queued on a device, have read them.
     _ = scratch^
     _ = yy^
     _ = xx^
@@ -3457,10 +3448,7 @@ def _gebrd_run[
 
     elementwise[simd_width=1, target=_target[gpu]()](band, Coord(n), ctx)
     ctx.synchronize()
-    # `work` is not returned, and after the panel loop it is read only
-    # through `wv`, which erases the origin -- so without this Mojo frees
-    # it before `band` runs and the band comes back as heap garbage. See
-    # `findings.mdc` on the `.tile()` lifetime bug that `print` hides.
+    # Pinned until the launches above, queued on a device, have read it.
     _ = work^
 
 
@@ -4215,9 +4203,7 @@ def _svd_run[
 
     elementwise[simd_width=1, target=_target[gpu]()](gather, Coord(n, n), ctx)
     ctx.synchronize()
-    # The batches and the two index tensors are named nowhere past the
-    # `.tile()` a view erases the origin of; see `findings.mdc` on the
-    # queued free.
+    # Pinned until the launches above, queued on a device, have read them.
     _ = uacc^
     _ = vacc^
     _ = rows^

@@ -811,7 +811,7 @@ def _welford[
     var ctx = xs.context()
     var n = xs.size()
     var flat = TileTensor(
-        xs.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin](),
+        xs.tile().unsafe_ptr(),
         row_major(Coord(n)),
     )
     var mean_out = Static[dtype, 1](ctx)
@@ -1724,7 +1724,7 @@ def cumprod[
         _notice[gpu]("cumprod")
     return Tensor[dtype, LayoutType](
         xs.tile().layout,
-        _scan_axis[axis=axis, multiply=True](xs)^,
+        _scan_axis[axis=axis, multiply=True](xs),
         xs.context(),
     )
 
@@ -1929,7 +1929,7 @@ def cumsum[
             var ctx = xs.context()
             var out = Static[dtype, n]._uninitialized(ctx)
             var flat = TileTensor(
-                xs.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin](),
+                xs.tile().unsafe_ptr(),
                 row_major[n](),
             )
             _nn_cumsum[exclusive=False, reverse=False, axis=0](
@@ -1989,7 +1989,7 @@ def cumsum[
         _notice[gpu]("cumsum")
     return Tensor[dtype, LayoutType](
         xs.tile().layout,
-        _scan_axis[axis=axis, multiply=False](xs)^,
+        _scan_axis[axis=axis, multiply=False](xs),
         xs.context(),
     )
 

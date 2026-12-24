@@ -26,7 +26,7 @@ def main():
         var lr = leaky_relu(
             Dual[SIMD[dtype, width]](x.copy(), seed.copy()), alpha
         )
-        var g = gelu(Dual[SIMD[dtype, width]](x^, seed^))
+        var g = gelu(Dual[SIMD[dtype, width]](x, seed))
 
         print(
             "x=",

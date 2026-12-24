@@ -104,7 +104,7 @@ comptime dtype = DType.float64
 def oscillator(
     t: Scalar[dtype], y: Static[dtype, 2], ctx: DeviceContext.Unknown
 ) raises -> Static[dtype, 2]:
-    """y'' = -y written as y0' = y1, y1' = -y0."""
+    """The system y'' = -y, written as y0' = y1, y1' = -y0."""
     var h = y.to_host()
     return Static[dtype, 2]([h[1], -h[0]], ctx)
 
@@ -155,7 +155,7 @@ def trajectory_step[w: Int](y0: SIMD[dtype, w]) -> SIMD[dtype, w]:
 
 
 def sensitivity_step[w: Int](y0: SIMD[dtype, w]) -> SIMD[dtype, w]:
-    """dy(t_final)/dy0 from the same integrator by swapping SIMD for Dual."""
+    """The sensitivity dy(t_final)/dy0 from the same integrator by swapping SIMD for Dual."""
     comptime P = SIMD[dtype, w]
     comptime D = Dual[P]
     return rk4[f=cooling, num_steps=num_steps](

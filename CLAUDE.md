@@ -91,6 +91,12 @@ only because a neighbor instantiated something first.
 compilation cache. Caching `$MODULAR_HOME/cache` across runs is the remaining
 lever; the number to get first is what one clean CI run writes there.
 
+**Warnings are errors.** Every build script and bench task passes `--Werror`.
+A closure must capture a view at its tracked origin; do not cast
+to `MutAnyOrigin` to quiet the exclusivity check (`_second_view` in
+`numax/linalg/panel.mojo` is the one way through, for two views of one
+buffer).
+
 ### Type-check gate for generics
 
 Mojo instantiates generics lazily, so tests do **not** type-check

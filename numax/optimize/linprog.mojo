@@ -411,9 +411,9 @@ struct _Normal[dtype: DType, gpu: Bool](
             for i in range(m):
                 cols.append(Scalar[Self.dtype](a[i * n + j]))
         self.a = Dynamic[Self.dtype, 2](row_major(_dyn_shape[2](m, n)), ctx)
-        self.a.copy_from_host(rows^)
+        self.a.copy_from_host(rows)
         self.at = Dynamic[Self.dtype, 2](row_major(_dyn_shape[2](n, m)), ctx)
-        self.at.copy_from_host(cols^)
+        self.at.copy_from_host(cols)
         self.m = m
         self.n = n
 
@@ -431,9 +431,9 @@ struct _Normal[dtype: DType, gpu: Bool](
         var scaled = Dynamic[Self.dtype, 2](
             row_major(_dyn_shape[2](self.m, self.n)), ctx
         )
-        var ap = self.a.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-        var dp = dv.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-        var sp = scaled.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+        var ap = self.a.tile().unsafe_ptr()
+        var dp = dv.tile().unsafe_ptr()
+        var sp = scaled.tile().unsafe_ptr()
         var n = self.n
 
         @always_inline

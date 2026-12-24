@@ -172,7 +172,7 @@ def main() raises:
     var vector_start = Array[Float64, 2](fill=0)
     vector_start[0] = 1.0
     vector_start[1] = 3.0
-    var vector_root = root[2, circle_and_line](vector_start^)
+    var vector_root = root[2, circle_and_line](vector_start)
     print(
         "\n  root(method='lm')        x =",
         vector_root.x[0],

@@ -373,7 +373,6 @@ def test_fft2_is_rows_then_columns() raises:
     """`fft2` against the 1-D `fft` applied by hand to every row and then
     every column, on a `2 x 4` image. The separability `fft2` is built
     from, checked with the rank-1 engine as the reference."""
-    var ctx = _cpu()
     var re_values = List[Float64]()
     var im_values = List[Float64]()
     for i in range(8):
@@ -469,7 +468,6 @@ def test_fftshift_of_a_2d_spectrum_centers_dc() raises:
 def test_the_two_tiers_agree_on_fft2() raises:
     """`fft2` over `Tensor` against `numax.fft.fft2` on the one
     shape both can take, a `4 x 4`."""
-    var ctx = _cpu()
     var image = _image()
     var packed = Array[Complex[P], 16](uninitialized=True)
     for i in range(16):
@@ -778,7 +776,6 @@ def _check_power_of_two[n: Int]() raises where n > 0:
     and the reference is the naive `O(n^2)` DFT on a stride of bins.
     """
     comptime bits = _log2_exact(n)
-    var ctx = _cpu()
     var re_values = List[Float64]()
     var im_values = List[Float64]()
     for i in range(n):

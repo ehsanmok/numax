@@ -136,7 +136,6 @@ def test_load_raises_on_bad_magic_bytes() raises:
 
 
 def test_format_matches_a_frozen_small_array_string() raises:
-    var ctx = DeviceContext.cpu()
     var xs = _fixed_1d()
     # 0.125 rounds half-away-from-zero to 0.13, not banker's-rounding 0.12.
     assert_equal(xs.format(precision=2), "[1.5, -2.25, 3.0, 0.13]")

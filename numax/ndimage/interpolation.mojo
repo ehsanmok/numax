@@ -452,7 +452,7 @@ def _prepad[
     var out = Dynamic[dtype, 1](row_major(_dyn_shape[1](count)), ctx)
     var strides = _strides(dims, rank)
     var pstrides = _strides(padded_dims, rank)
-    var sp = src.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
+    var sp = src.tile().unsafe_ptr()
     var op = out.tile()
     var fill = Scalar[dtype](cval)
 
@@ -535,8 +535,8 @@ def _evaluate[
     var out = Dynamic[dtype, 1](row_major(_dyn_shape[1](count)), ctx)
     var strides = _strides(dims, rank)
     var ostrides = _strides(out_dims, rank)
-    var cp = coeffs.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
-    var xp = coordinates.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
+    var cp = coeffs.tile().unsafe_ptr()
+    var xp = coordinates.tile().unsafe_ptr()
     var op = out.tile()
     var spline = _spline_mode(mode)
     var footprint = 1
@@ -972,7 +972,7 @@ def _evaluate_affine[
     var out = Dynamic[dtype, 1](row_major(_dyn_shape[1](count)), ctx)
     var strides = _strides(dims, rank)
     var ostrides = _strides(out_dims, rank)
-    var cp = coeffs.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
+    var cp = coeffs.tile().unsafe_ptr()
     var op = out.tile()
     var spline = _spline_mode(mode)
     var footprint = 1

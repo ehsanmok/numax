@@ -389,7 +389,6 @@ def dopri5[
     comptime dtype = T.dtype
     comptime n = dim[T, 0]
     var h = (t1 - t0) / Float64(num_steps)
-    var ctx = y0.context()
     var y = _same_order(y0, Static[dtype, n]._static_layout())
     for step in range(num_steps):
         var t = t0 + Float64(step) * h

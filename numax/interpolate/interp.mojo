@@ -60,10 +60,6 @@ from std.collections import Array
 from ..core.numeric import FloatLike
 from ._array.interp import horner as _array_horner
 
-comptime _View[dtype: DType, LayoutType: TensorLayout] = TileTensor[
-    dtype, LayoutType, MutAnyOrigin
-]
-
 
 @always_inline
 def _interval[

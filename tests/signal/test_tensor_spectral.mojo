@@ -940,7 +940,7 @@ def test_coherence_of_a_scaled_copy_is_also_one() raises:
     for i in range(16):
         scaled.append(raw[i] * -2.5)
     var x = _from[16](_x())
-    var y = _from[16](scaled^)
+    var y = _from[16](scaled)
     var got = coherence[nperseg=8](x, y, 4.0)
     var values = got.power.to_host()
     for k in range(5):
@@ -962,9 +962,7 @@ def test_istft_output_covers_at_least_the_original_length() raises:
     var x = _from[16](_x())
     var spectra = stft[nperseg=8](x, 4.0)
     var back = istft[nperseg=8, noverlap=4](spectra)
-    assert_true(
-        back.num_elements >= 16, "istft should cover the original signal"
-    )
+    assert_true(back.size() >= 16, "istft should cover the original signal")
 
 
 # ------------------------------------------------------------------
@@ -1030,9 +1028,9 @@ def test_decimate_keeps_a_slow_signal_and_shortens_it() raises:
     happened."""
     comptime n = 256
     var values = List[Float64](capacity=n)
-    for i in range(n):
+    for _ in range(n):
         values.append(2.0)
-    var x = _from[n](values^)
+    var x = _from[n](values)
     var got = decimate[q=2](x)
     assert_equal(got.num_elements, 128)
     var host = got.to_host()
@@ -1048,7 +1046,7 @@ def test_decimate_attenuates_a_signal_above_the_new_nyquist() raises:
     var values = List[Float64](capacity=n)
     for i in range(n):
         values.append(1.0 if i % 2 == 0 else -1.0)
-    var x = _from[n](values^)
+    var x = _from[n](values)
     var got = decimate[q=2](x).to_host()
     # Away from the edges the passband is clean, so the tone is gone.
     for i in range(32, 96):
@@ -1072,7 +1070,7 @@ def test_zpk2tf_expands_a_real_root_pair() raises:
     pi.append(0.0)
     pi.append(0.0)
 
-    var tf = zpk2tf[dtype=dtype, nz=1, np=2](zr^, zi^, pr^, pi^, 2.0)
+    var tf = zpk2tf[dtype=dtype, nz=1, np=2](zr, zi, pr, pi, 2.0)
     var b = tf.b.to_host()
     var a = tf.a.to_host()
     assert_almost_equal(Float64(b[0]), 2.0, atol=1e-12)
@@ -1095,7 +1093,7 @@ def test_zpk2tf_of_a_conjugate_pair_is_real() raises:
     pi.append(0.5)
     pi.append(-0.5)
 
-    var tf = zpk2tf[dtype=dtype, nz=0, np=2](zr^, zi^, pr^, pi^, 1.0)
+    var tf = zpk2tf[dtype=dtype, nz=0, np=2](zr, zi, pr, pi, 1.0)
     var a = tf.a.to_host()
     assert_almost_equal(Float64(a[0]), 1.0, atol=1e-12)
     assert_almost_equal(Float64(a[1]), -1.0, atol=1e-12)

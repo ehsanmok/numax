@@ -93,7 +93,7 @@ def _solve_step[
     comptime for j in range(n):
         b[j] = P(block[n * n + j])
 
-    var x = solve[P, n](a^, b^)
+    var x = solve[P, n](a, b)
     var out = Array[SIMD[dtype, w], n](uninitialized=True)
     comptime for j in range(n):
         out[j] = x[j]
@@ -112,7 +112,7 @@ def _sensitivity_step[
     comptime for j in range(n):
         b[j] = D(P(block[n * n + j]), P(0.0))
 
-    var x = solve[D, n](a^, b^)
+    var x = solve[D, n](a, b)
     var out = Array[SIMD[dtype, w], n](uninitialized=True)
     comptime for j in range(n):
         out[j] = x[j].deriv
@@ -129,7 +129,7 @@ def _host_solve(a: List[Float64], b: List[Float64]) -> List[Float64]:
     for j in range(n):
         vector[j] = H(b[j])
 
-    var x = solve[H, n](matrix^, vector^)
+    var x = solve[H, n](matrix, vector)
     var out = List[Float64](length=n, fill=0.0)
     for j in range(n):
         out[j] = Float64(x[j])

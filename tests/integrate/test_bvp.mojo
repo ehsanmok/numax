@@ -37,7 +37,7 @@ def bratu(
     for j in range(m):
         out.append(-exp_f64(v[j]))
     var t = Dynamic[f64, 2](row_major(_dyn_shape[2](2, m)), ctx)
-    t.copy_from_host(out^)
+    t.copy_from_host(out)
     return t^
 
 
@@ -56,7 +56,7 @@ def _mesh(count: Int) raises -> Dynamic[f64, 1]:
     for i in range(count):
         values.append(Float64(i) / Float64(count - 1))
     var t = Dynamic[f64, 1](row_major(_dyn_shape[1](count)), _cpu())
-    t.copy_from_host(values^)
+    t.copy_from_host(values)
     return t^
 
 
@@ -67,7 +67,7 @@ def _guess(count: Int, level: Float64) raises -> Dynamic[f64, 2]:
     for _ in range(count):
         values.append(0.0)
     var t = Dynamic[f64, 2](row_major(_dyn_shape[2](2, count)), _cpu())
-    t.copy_from_host(values^)
+    t.copy_from_host(values)
     return t^
 
 

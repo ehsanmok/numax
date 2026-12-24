@@ -249,13 +249,13 @@ def test_ad_gradient_beats_a_central_difference() raises:
     var seeded = Array[G, 2](fill=G.constant(0.0))
     seeded[0] = G.variable(x0, 0)
     seeded[1] = G.variable(y0, 1)
-    var exact = Float64(rosenbrock[G](seeded^).grad[0])
+    var exact = Float64(rosenbrock[G](seeded).grad[0])
 
     def plain_at(x: Float64, y: Float64) -> Float64:
         var v = Array[P, 2](fill=P(0.0))
         v[0] = P(x)
         v[1] = P(y)
-        return Float64(rosenbrock[P](v^))
+        return Float64(rosenbrock[P](v))
 
     # Sweep h and keep the *best* central difference, so the comparison is
     # against finite differencing at its most favorable rather than a
@@ -286,17 +286,17 @@ def test_bfgs_objective_is_the_same_function_evaluated_three_ways() raises:
     var plain_v = Array[P, 2](fill=P(0.0))
     plain_v[0] = P(0.5)
     plain_v[1] = P(0.5)
-    var value_plain = Float64(rosenbrock[P](plain_v^))
+    var value_plain = Float64(rosenbrock[P](plain_v))
 
     var dual_v = Array[D, 2](fill=D.constant(0.0))
     dual_v[0] = D(P(0.5), P(1.0))
     dual_v[1] = D.constant(0.5)
-    var evaluated_dual = rosenbrock[D](dual_v^)
+    var evaluated_dual = rosenbrock[D](dual_v)
 
     var grad_v = Array[G, 2](fill=G.constant(0.0))
     grad_v[0] = G.variable(0.5, 0)
     grad_v[1] = G.variable(0.5, 1)
-    var evaluated_grad = rosenbrock[G](grad_v^)
+    var evaluated_grad = rosenbrock[G](grad_v)
 
     assert_almost_equal(value_plain, Float64(evaluated_dual.value))
     assert_almost_equal(value_plain, Float64(evaluated_grad.value))
@@ -412,7 +412,7 @@ def test_the_fitted_jacobian_is_exact_where_a_difference_is_not() raises:
     var p = Array[Gradient[P, 2], 2](fill=Gradient[P, 2].constant(0.0))
     p[0] = Gradient[P, 2].variable(P(2.5), 0)
     p[1] = Gradient[P, 2].variable(P(0.75), 1)
-    var evaluated = decay[Gradient[P, 2]](Gradient[P, 2].constant(1.5), p^)
+    var evaluated = decay[Gradient[P, 2]](Gradient[P, 2].constant(1.5), p)
 
     var exact = -1.5 * 2.5 * exp_f64(-0.75 * 1.5)
     var ad_error = abs(Float64(evaluated.grad[1]) - exact)
@@ -423,7 +423,7 @@ def test_the_fitted_jacobian_is_exact_where_a_difference_is_not() raises:
     plain[1] = P(0.75)
     var base = Float64(decay[P](P(1.5), plain.copy()))
     plain[1] = P(0.75 + h)
-    var shifted = Float64(decay[P](P(1.5), plain^))
+    var shifted = Float64(decay[P](P(1.5), plain))
     var difference_error = abs((shifted - base) / h - exact)
 
     # Both routes call the same `exp` -- numax's own, from `numax.core.libm`,

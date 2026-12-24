@@ -114,8 +114,11 @@ def test_is_row_major_refuses_a_strided_block() raises:
     assert_true(is_row_major[type_of(a)])
     assert_true(is_row_major[type_of(whole)])
     assert_false(is_row_major[type_of(block)])
+    assert_equal(block.stride_at(0), 4)
+    assert_equal(whole.stride_at(0), 4)
     var d = zeros_dyn[f64, 2](3, 3)
     assert_true(is_row_major[type_of(d)])
+    assert_equal(d.stride_at(0), 3)
 
 
 def test_tensor_device_type_is_the_erased_view() raises:

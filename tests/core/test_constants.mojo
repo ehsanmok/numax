@@ -73,7 +73,7 @@ def test_randbool_honours_the_extremes() raises:
 def test_randbool_preserves_rank() raises:
     var ctx = DeviceContext.cpu()
     var draws = randbool[DType.bool, 2, 3](ctx=ctx)
-    assert_equal(draws.num_elements, 6)
+    assert_equal(draws.size(), 6)
     assert_equal(draws.rank, 2)
 
 

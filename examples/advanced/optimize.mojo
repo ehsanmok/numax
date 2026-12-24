@@ -59,7 +59,7 @@ def value_at(x: Float64, y: Float64) -> Float64:
     var v = Array[P, 2](fill=P(0.0))
     v[0] = P(x)
     v[1] = P(y)
-    return Float64(rosenbrock[P](v^))
+    return Float64(rosenbrock[P](v))
 
 
 def main() raises:
@@ -70,18 +70,18 @@ def main() raises:
     var plain_v = Array[P, 2](fill=P(0.0))
     plain_v[0] = P(0.5)
     plain_v[1] = P(0.5)
-    print("Float64   f(0.5, 0.5)      =", rosenbrock[P](plain_v^))
+    print("Float64   f(0.5, 0.5)      =", rosenbrock[P](plain_v))
 
     var dual_v = Array[Dual[P], 2](fill=Dual[P].constant(0.0))
     dual_v[0] = Dual[P](P(0.5), P(1.0))
     dual_v[1] = Dual[P].constant(0.5)
-    var d = rosenbrock[Dual[P]](dual_v^)
+    var d = rosenbrock[Dual[P]](dual_v)
     print("Dual      df/dx            =", d.deriv)
 
     var grad_v = Array[G, 2](fill=G.constant(0.0))
     grad_v[0] = G.variable(0.5, 0)
     grad_v[1] = G.variable(0.5, 1)
-    var g = rosenbrock[G](grad_v^)
+    var g = rosenbrock[G](grad_v)
     print(
         "Gradient  [df/dx, df/dy]   =",
         g.grad[0],

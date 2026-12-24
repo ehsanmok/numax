@@ -2745,7 +2745,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
             raise Error("Tensor.", monoid, ": cannot reduce an empty tensor")
         var out = Static[Self.dtype, 1](self._ctx)
         var view = TileTensor(
-            self._buffer.unsafe_ptr().unsafe_origin_cast[MutAnyOrigin](),
+            self._buffer.unsafe_ptr(),
             row_major(_dyn_shape[1](n)),
         )
 
@@ -2802,7 +2802,7 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
             return Scalar[Self.dtype](0)
         var out = Static[Self.dtype, 1](self._ctx)
         var view = TileTensor(
-            self._buffer.unsafe_ptr().unsafe_origin_cast[MutAnyOrigin](),
+            self._buffer.unsafe_ptr(),
             row_major(_dyn_shape[1](n)),
         )
 
@@ -3212,7 +3212,7 @@ def _same_order[
         # Not at `float64`, which Metal cannot compile and numax cannot ask
         # about without naming an architecture; there it raises as before.
         comptime if _HAS_AUTO_GPU and T.dtype != DType.float64:
-            var src = a.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
+            var src = a.tile().unsafe_ptr()
             var dst = result._buffer.unsafe_ptr()
             var total = a.size()
 
@@ -3235,10 +3235,7 @@ def _same_order[
         _require_contiguous(a)
     var source = DeviceBuffer[T.dtype](
         ctx,
-        a.tile()
-        .unsafe_ptr()
-        .unsafe_origin_cast[MutAnyOrigin]()
-        .unsafe_mut_cast[True](),
+        a.tile().unsafe_ptr().unsafe_mut_cast[True](),
         a.size(),
         owning=False,
     )
@@ -3327,13 +3324,8 @@ def _join2[
     if total == 0:
         return result^
     var joined = a_len + b_len
-    var ap = a.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
-    var bp = (
-        b.tile()
-        .unsafe_ptr()
-        .unsafe_bitcast[Scalar[A.dtype]]()
-        .unsafe_origin_cast[ImmAnyOrigin]()
-    )
+    var ap = a.tile().unsafe_ptr()
+    var bp = b.tile().unsafe_ptr().unsafe_bitcast[Scalar[A.dtype]]()
     var dst = _flat_out(result)
 
     @always_inline
@@ -3432,7 +3424,7 @@ def _broadcast_gather[
     )
     if total == 0:
         return result^
-    var sp = a.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
+    var sp = a.tile().unsafe_ptr()
     var dst = _flat_out(result)
 
     @always_inline
@@ -6086,7 +6078,7 @@ def _pad_into[
             _max_pad_constant_gpu(
                 dst._buffer.unsafe_ptr(),
                 Coord(dst_shape),
-                src.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin](),
+                src.tile().unsafe_ptr(),
                 Coord(src_shape),
                 pads._storage,
                 constant,
@@ -6096,7 +6088,7 @@ def _pad_into[
             _max_pad_reflect_gpu(
                 dst._buffer.unsafe_ptr(),
                 Coord(dst_shape),
-                src.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin](),
+                src.tile().unsafe_ptr(),
                 Coord(src_shape),
                 pads._storage,
                 dev,
@@ -6105,7 +6097,7 @@ def _pad_into[
             _max_pad_repeat_gpu(
                 dst._buffer.unsafe_ptr(),
                 Coord(dst_shape),
-                src.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin](),
+                src.tile().unsafe_ptr(),
                 Coord(src_shape),
                 pads._storage,
                 dev,
@@ -6122,7 +6114,7 @@ def _pad_into[
             _max_pad_repeat(target, source, pads._storage)
 
     # `_storage` erases the origin, so `pads` does not keep `widths` alive
-    # and MAX would read a dead stack slot. See `numax.linalg.qr`.
+    # and MAX would read a dead stack slot.
     _ = widths^
 
 

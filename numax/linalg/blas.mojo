@@ -527,10 +527,7 @@ def matvec[
             rv.store[1](coord, read[coord])
 
         elementwise[simd_width=1, target=_target[gpu]()](trim, Coord(m), ctx)
-        # `wide`'s last *use* above is `.tile()`, and the view is
-        # origin-erased, so without this Mojo destroys `wide` before `trim`
-        # reads through `read`: the queued free ran at the next
-        # `synchronize` and `trim` copied a heap pointer into `result[0]`.
+        # Pinned until the launches above, queued on a device, have read them.
         _ = wide^
         _ = x_wide^
         return result^
@@ -650,8 +647,7 @@ def matvec[
 
     elementwise[simd_width=1, target=_target[gpu]()](trim, Coord(m), ctx)
     ctx.synchronize()
-    # Every owner above was last named at `.tile()`, and the views are
-    # origin-erased; see the static overload on the queued free.
+    # Pinned until the launches above, queued on a device, have read them.
     _ = padded^
     _ = x_wide^
     _ = wide^
@@ -725,9 +721,7 @@ def matmul[
                     var result = Static[A.dtype, m, n](ctx)
                     _matmul_auto_gpu_dyn[A.dtype](
                         TileTensor(
-                            result.tile()
-                            .unsafe_ptr()
-                            .unsafe_origin_cast[MutAnyOrigin](),
+                            result.tile().unsafe_ptr(),
                             row_major(_dyn_shape[2](m, n)),
                         ),
                         TileTensor(

@@ -137,7 +137,7 @@ def render(tests):
 def build(source, binary, area, debug=False):
     if os.path.exists(binary):
         os.remove(binary)
-    command = ["mojo", "build", *os.environ.get("TEST_BUILD_FLAGS", "").split()]
+    command = ["mojo", "build", "--Werror", *os.environ.get("TEST_BUILD_FLAGS", "").split()]
     command += ["-j", "4", "-I", ".", "-I", area, source, "-o", binary]
     if not area.startswith(GPU_ROOT):
         command += ["-D", "NUMAX_CPU_ONLY"]

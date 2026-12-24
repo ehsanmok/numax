@@ -98,9 +98,9 @@ def test_dynamic_rfft_fftconvolve() raises:
     var a_stat = Static[DType.float64, 6](a_vals.copy())
     var b_stat = Static[DType.float64, 3](b_vals.copy())
     var a_dyn = Dynamic[DType.float64, 1](row_major(_dyn_shape[1](6)))
-    a_dyn.copy_from_host(a_vals^)
+    a_dyn.copy_from_host(a_vals)
     var b_dyn = Dynamic[DType.float64, 1](row_major(_dyn_shape[1](3)))
-    b_dyn.copy_from_host(b_vals^)
+    b_dyn.copy_from_host(b_vals)
 
     var ref_full = convolve[mode=MODE_FULL](a_stat, b_stat).to_host()
     var got_full = fftconvolve[mode=MODE_FULL](a_dyn, b_dyn).to_host()

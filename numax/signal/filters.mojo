@@ -56,12 +56,12 @@ from std.collections import Array
 from std.math import cos as _cos, sin as _sin, sqrt as _sqrt
 
 from layout import Coord, coord_to_index_list
-from numax.core._drive import elementwise
+from numax.core._drive import _dense, elementwise
 from max.gpu.host import DeviceContext
 
 from layout.layout import row_major
 
-from ..core._drive import _check_device, _notice, _require_contiguous
+from ..core._drive import _MutOf, _check_device, _notice, _require_contiguous
 from ..core.tensorlike import TensorLike, TensorView, dim, is_row_major
 from ..core.tensor import (
     _axis_gather,
@@ -179,8 +179,8 @@ def _recurrence[
     b: List[Scalar[dtype]],
     a: List[Scalar[dtype]],
     mut state: List[Scalar[dtype]],
-    src: Pointer[Scalar[dtype], MutAnyOrigin],
-    dst: Pointer[Scalar[dtype], MutAnyOrigin],
+    src: MutPointer[Scalar[dtype], _],
+    dst: MutPointer[Scalar[dtype], _],
     count: Int,
     reverse: Bool = False,
 ):
@@ -243,8 +243,8 @@ def _iir_device[
 ](
     b: List[Scalar[dtype]],
     a: List[Scalar[dtype]],
-    src: Pointer[Scalar[dtype], MutAnyOrigin],
-    dst: Pointer[Scalar[dtype], MutAnyOrigin],
+    src: MutPointer[Scalar[dtype], _],
+    dst: MutPointer[Scalar[dtype], _],
     n: Int,
     zi: List[Scalar[dtype]],
     scale_zi: Bool,
@@ -893,17 +893,28 @@ def _lfiltic[
 
 
 def _device_ptr[
-    dtype: DType, T: TensorLike
-](x: T) -> Pointer[Scalar[dtype], MutAnyOrigin]:
-    """`x`'s device pointer at `dtype`, erased for a recurrence that reads it
-    and, in place, writes it."""
+    T: TensorLike, origin: ImmOrigin, //, dtype: DType
+](ref[origin] x: T) -> Pointer[Scalar[dtype], _MutOf[origin]]:
+    """`x`'s device pointer at `dtype`, writable for a recurrence that reads
+    it and, in place, writes it."""
     return (
         x.tile()
         .unsafe_ptr()
         .unsafe_bitcast[Scalar[dtype]]()
         .unsafe_mut_cast[True]()
-        .unsafe_origin_cast[MutAnyOrigin]()
+        .unsafe_origin_cast[_MutOf[origin]]()
     )
+
+
+def _same_buffer[
+    dtype: DType
+](p: MutPointer[Scalar[dtype], _]) -> Pointer[
+    Scalar[dtype], MutUntrackedOrigin
+]:
+    """`p` again, untracked, for the `src` of an in-place `_iir_device`:
+    Mojo rejects two tracked mutable views of one buffer in a call. `dst`,
+    tracked, is what keeps the buffer alive."""
+    return p.unsafe_origin_cast[MutUntrackedOrigin]()
 
 
 def _filtfilt_device[
@@ -941,8 +952,8 @@ def _filtfilt_device[
 
     elementwise[simd_width=1, target="gpu"](extend, Coord(m), ctx)
     var zi = _zi_host(b, a)
-    _iir_device(b, a, ep, ep, m, zi, True, False, ctx)
-    _iir_device(b, a, ep, ep, m, zi, True, True, ctx)
+    _iir_device(b, a, _same_buffer(ep), ep, m, zi, True, False, ctx)
+    _iir_device(b, a, _same_buffer(ep), ep, m, zi, True, True, ctx)
     return _axis_gather["offset"](
         ext, Static[dtype, n]._static_layout(), 0, edge
     )
@@ -1131,11 +1142,11 @@ def sosfilt[
                 for k in range(3):
                     b.append(table[s * 6 + k])
                     a.append(table[s * 6 + 3 + k])
-                var norm = _normalized(b^, a^)
+                var norm = _normalized(b, a)
                 _iir_device(
                     norm[0],
                     norm[1],
-                    rp,
+                    _same_buffer(rp),
                     rp,
                     n,
                     List[Scalar[A.dtype]](),
@@ -1159,7 +1170,7 @@ def sosfilt[
             for k in range(3):
                 b.append(table[s * 6 + k])
                 a.append(table[s * 6 + 3 + k])
-            var norm = _normalized(b^, a^)
+            var norm = _normalized(b, a)
             var state = List[Scalar[A.dtype]](length=2, fill=0)
             _recurrence(norm[0], norm[1], state, buffer, buffer, n)
     return out^
@@ -1180,7 +1191,7 @@ def _sections_of[
         for k in range(3):
             b.append(table[s * 6 + k])
             a.append(table[s * 6 + 3 + k])
-        out.append(_normalized(b^, a^))
+        out.append(_normalized(b, a))
     return out^
 
 
@@ -1331,7 +1342,17 @@ def sosfiltfilt[
                     var bq = rows[s][0].copy()
                     var aq = rows[s][1].copy()
                     var zi = _zi_host(bq, aq)
-                    _iir_device(bq, aq, ep, ep, m, zi, True, backward == 1, ctx)
+                    _iir_device(
+                        bq,
+                        aq,
+                        _same_buffer(ep),
+                        ep,
+                        m,
+                        zi,
+                        True,
+                        backward == 1,
+                        ctx,
+                    )
             return _axis_gather["offset"](
                 ext, Static[dtype, n]._static_layout(), 0, edge
             )
@@ -1841,8 +1862,8 @@ def _resample_device[
     comptime m2 = m // 2 + 1
     var yre = Static[dtype, num]._uninitialized(ctx)
     var yim = Static[dtype, num]._uninitialized(ctx)
-    var re = spectrum[0].tile().as_unsafe_any_origin()
-    var im = spectrum[1].tile().as_unsafe_any_origin()
+    var re = _dense(spectrum[0])
+    var im = _dense(spectrum[1])
     var ore = yre.tile()
     var oim = yim.tile()
     var gain = Scalar[dtype](Float64(num) / Float64(n))
@@ -1961,9 +1982,9 @@ def upfirdn[
     var ctx = x.context()
     var out = Static[dtype, m]._uninitialized(ctx)
     var taps = _same_order(h, row_major(_dyn_shape[1](nh)))
-    var hp = taps.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-    var xp = x.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-    var yp = out.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var hp = taps.tile().unsafe_ptr()
+    var xp = x.tile().unsafe_ptr()
+    var yp = out.tile().unsafe_ptr()
 
     @always_inline
     def lane[w: Int, alignment: Int = 1](coord: Coord) {var hp, var xp, var yp}:
@@ -2142,9 +2163,9 @@ def _upfirdn_device[
     var nh = h.size()
     var ctx = x.context()
     var out = Dynamic[dtype, 1]._uninitialized(ctx, row_major(_dyn_shape[1](m)))
-    var hp = h.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-    var xp = x.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-    var yp = out.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var hp = h.tile().unsafe_ptr()
+    var xp = x.tile().unsafe_ptr()
+    var yp = out.tile().unsafe_ptr()
 
     @always_inline
     def lane[
@@ -2405,7 +2426,7 @@ def decimate[
     var ctx = x.context()
     var cutoff = List[Float64](capacity=1)
     cutoff.append(1.0 / Float64(q))
-    var taps = firwin[dtype=T.dtype, numtaps=numtaps](cutoff^, True, ctx=ctx)
+    var taps = firwin[dtype=T.dtype, numtaps=numtaps](cutoff, True, ctx=ctx)
     var unit = List[Scalar[T.dtype]](capacity=1)
     unit.append(Scalar[T.dtype](1))
     var denominator = Static[T.dtype, 1](unit^, ctx)
@@ -2543,12 +2564,12 @@ def deconvolve[
     if n_sig < n_div:
         var q = Dynamic[dtype, 1](row_major(_dyn_shape[1](1)), ctx)
         var q_vals = List[Scalar[dtype]](length=1, fill=Scalar[dtype](0))
-        q.copy_from_host(q_vals^)
+        q.copy_from_host(q_vals)
         var r = Dynamic[dtype, 1](row_major(_dyn_shape[1](n_sig)), ctx)
         var r_vals = List[Scalar[dtype]](capacity=n_sig)
         for i in range(n_sig):
             r_vals.append(sig[i])
-        r.copy_from_host(r_vals^)
+        r.copy_from_host(r_vals)
         return DeconvolveResult[dtype](q^, r^)
 
     var n_q = n_sig - n_div + 1
@@ -2567,7 +2588,7 @@ def deconvolve[
         r_vals.append(Scalar[dtype](rem[i]))
 
     var q_t = Dynamic[dtype, 1](row_major(_dyn_shape[1](n_q)), ctx)
-    q_t.copy_from_host(quot^)
+    q_t.copy_from_host(quot)
     var r_t = Dynamic[dtype, 1](row_major(_dyn_shape[1](n_sig)), ctx)
-    r_t.copy_from_host(r_vals^)
+    r_t.copy_from_host(r_vals)
     return DeconvolveResult[dtype](q_t^, r_t^)

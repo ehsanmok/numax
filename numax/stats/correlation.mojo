@@ -157,28 +157,28 @@ def _normal_two_sided(z: Float64) -> Float64:
     return 2.0 * tail
 
 
-comptime _BlockIn[dtype: DType] = TileTensor[
+comptime _BlockIn[dtype: DType, origin: ImmOrigin] = TileTensor[
     dtype,
     type_of(row_major(Coord(0, 0))),
-    ImmAnyOrigin,
+    origin,
     Engine=DefaultEngine[element_width=1],
 ]
 """`_Block` for a matmul input, which is read and may come from a borrow."""
 
-comptime _Block[dtype: DType] = TileTensor[
+comptime _Block[dtype: DType, origin: MutOrigin] = TileTensor[
     dtype,
     type_of(row_major(Coord(0, 0))),
-    MutAnyOrigin,
+    origin,
     Engine=DefaultEngine[element_width=1],
 ]
 """A run-time-shaped contiguous rank-2 view over a buffer this module owns
 -- the operand type `linalg.matmul` accepts, the shape
 `numax.linalg.common` uses for the same reason."""
 
-comptime _Row[dtype: DType] = TileTensor[
+comptime _Row[dtype: DType, origin: MutOrigin] = TileTensor[
     dtype,
     type_of(row_major(Coord(0))),
-    MutAnyOrigin,
+    origin,
     Engine=DefaultEngine[element_width=1],
 ]
 """One row of a `_Block` retyped as a rank-1 destination, so a copy into it
@@ -224,10 +224,10 @@ def _stack_rows[
     var ov = out.tile()
     var xs = _flat(x)
     var ys = _flat(y)
-    var top: _Row[dtype] = TileTensor(
+    var top: _Row[dtype, _] = TileTensor(
         ov.ptr_at_offset(Coord(0, 0)), row_major(Coord(n))
     )
-    var bottom: _Row[dtype] = TileTensor(
+    var bottom: _Row[dtype, _] = TileTensor(
         ov.ptr_at_offset(Coord(1, 0)), row_major(Coord(n))
     )
 
@@ -312,13 +312,13 @@ def _gram[
     var ov = out.tile()
     # `cv.ptr` rather than `ptr_at_offset(Coord(0, 0))`: the offset is zero,
     # and `ptr_at_offset`'s rank clause is not provable for a generic `T`.
-    var left: _BlockIn[dtype] = TileTensor(
+    var left: _BlockIn[dtype, _] = TileTensor(
         cv.unsafe_ptr(), row_major(Coord(rows, n))
     )
-    var right: _BlockIn[dtype] = TileTensor(
+    var right: _BlockIn[dtype, _] = TileTensor(
         cv.unsafe_ptr(), row_major(Coord(rows, n))
     )
-    var product: _Block[dtype] = TileTensor(
+    var product: _Block[dtype, _] = TileTensor(
         ov.ptr_at_offset(Coord(0, 0)), row_major(Coord(rows, rows))
     )
     _max_matmul[transpose_b=True, target=_target[gpu]()](

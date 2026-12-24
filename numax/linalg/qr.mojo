@@ -51,7 +51,9 @@ from .blas import _target, matvec
 from .common import _mut_view, _mut_view_as, _Dense, _vector_aligned
 from .panel import (
     _PANEL_THREADS,
+    _KernelView,
     _View,
+    _second_view,
     geqr2_panel,
     larft_panel,
     pack_block,
@@ -130,9 +132,9 @@ def _apply_block_reflector[
     transposed: Bool,
     gpu: Bool = False,
 ](
-    a: _View[dtype, ALayout],
-    taus: _View[dtype, TauLayout],
-    c: _View[dtype, CLayout],
+    a: _View[dtype, ALayout, _],
+    taus: _View[dtype, TauLayout, _],
+    c: _View[dtype, CLayout, _],
     k: Int,
     nb: Int,
     m: Int,
@@ -144,7 +146,7 @@ def _apply_block_reflector[
     ctx: DeviceContext,
     full_rows: Bool = False,
 ) raises where (
-    dtype.is_floating_point() and _View[dtype, CLayout].flat_rank == 2
+    dtype.is_floating_point() and _KernelView[dtype, CLayout].flat_rank == 2
 ):
     """`C := (I - V T V^T) C` for the panel at `k`, or with `T^T` at
     `transposed=True`, where `C` is the `rows x width` block of `c` at
@@ -193,7 +195,7 @@ def _apply_block_reflector[
     # for the widest step carries that stride, so a wide write and a narrow
     # read disagree about where row `i` starts -- silent, and wrong only on
     # the ragged last panel.
-    var t_block: _Dense[dtype] = TileTensor(
+    var t_block: _Dense[dtype, _] = TileTensor(
         work.t_block.tile().ptr_at_offset(Coord(0, 0)),
         row_major(Coord(nb, nb)),
     )
@@ -222,15 +224,15 @@ def _apply_block_reflector[
             a, taus, t_block, Int32(k), Int32(nb), Int32(m)
         )
 
-    var v: _Dense[dtype] = TileTensor(
+    var v: _Dense[dtype, _] = TileTensor(
         work.v.tile().ptr_at_offset(Coord(0, 0)), row_major(Coord(rows, nb))
     )
-    var v_t: _Dense[dtype] = TileTensor(
+    var v_t: _Dense[dtype, _] = TileTensor(
         work.v_t.tile().ptr_at_offset(Coord(0, 0)), row_major(Coord(nb, rows))
     )
     pack_reflectors[target=_target[gpu]()](a, v, v_t, k, nb, rows, ctx)
 
-    var staged: _Dense[dtype] = TileTensor(
+    var staged: _Dense[dtype, _] = TileTensor(
         work.staged.tile().ptr_at_offset(Coord(0, 0)),
         row_major(Coord(rows, padded)),
     )
@@ -248,10 +250,9 @@ def _apply_block_reflector[
     # With no pad column this is `pack_block`, whose copy walks `j`
     # contiguously and takes the native SIMD width. A block spanning `c`'s
     # full rows is already dense, so it is read in place and not copied.
-    if full_rows and padded == width:
-        staged = TileTensor(
-            c.ptr_at_offset(Coord(row0, 0)), row_major(Coord(rows, width))
-        )
+    var in_place = full_rows and padded == width
+    if in_place:
+        pass
     elif padded == width:
         pack_block[target=_target[gpu]()](
             c, staged, row0, col0, rows, width, ctx
@@ -262,19 +263,25 @@ def _apply_block_reflector[
         )
 
     # `W = V^T C`.
-    var w: _Dense[dtype] = TileTensor(
+    var w: _Dense[dtype, _] = TileTensor(
         work.w.tile().ptr_at_offset(Coord(0, 0)), row_major(Coord(nb, padded))
     )
-    _max_matmul[target=_target[gpu]()](w, v_t, staged, ctx)
+    if in_place:
+        var whole: _Dense[dtype, _] = TileTensor(
+            c.ptr_at_offset(Coord(row0, 0)), row_major(Coord(rows, width))
+        )
+        _max_matmul[target=_target[gpu]()](w, v_t, whole, ctx)
+    else:
+        _max_matmul[target=_target[gpu]()](w, v_t, staged, ctx)
 
     # `Y = T W`, or `T^T W`: `larft_panel` built whichever was asked for,
     # since `matmul` transposes `b` and never `a`.
-    var y: _Dense[dtype] = TileTensor(
+    var y: _Dense[dtype, _] = TileTensor(
         work.y.tile().ptr_at_offset(Coord(0, 0)), row_major(Coord(nb, padded))
     )
     _max_matmul[target=_target[gpu]()](y, t_block, w, ctx)
 
-    var product: _Dense[dtype] = TileTensor(
+    var product: _Dense[dtype, _] = TileTensor(
         work.product.tile().ptr_at_offset(Coord(0, 0)),
         row_major(Coord(rows, padded)),
     )
@@ -612,10 +619,7 @@ struct QR[dtype: DType, m: Int, n: Int, gpu: Bool = False](
         )
         ctx.synchronize()
 
-        # `tile()` erases the origin, so `projected` is not kept alive by
-        # `pv` and destruction is ASAP: without this, its buffer is freed
-        # while `narrow` still reads through `pv`, and the allocator's
-        # free-list pointer lands in element zero.
+        # Pinned until the launches above, queued on a device, have read it.
         _ = projected^
 
         var upper = self.r()
@@ -736,7 +740,7 @@ def qr_factor[
         _apply_block_reflector[transposed=True, gpu=gpu](
             fv,
             tv,
-            fv,
+            _second_view(fv),
             k,
             nb,
             m,
@@ -752,8 +756,7 @@ def qr_factor[
 
     ctx.synchronize()
 
-    # `tile()` erases the origin, so `scratch` is not kept alive by `sv`
-    # and destruction is ASAP, the same hazard `QR.solve` names.
+    # Pinned until the launches above, queued on a device, have read it.
     _ = scratch^
 
     return QR[T.dtype, m, n, gpu](factored^, taus^, block)
@@ -1085,10 +1088,8 @@ struct DynamicQR[dtype: DType, gpu: Bool = False](
         """
         var ctx = self.factored.context()
         var out = zeros_dyn[Self.dtype, 2](self.n, self.n, ctx=ctx)
-        var fp = (
-            self.factored.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-        )
-        var op = out.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+        var fp = self.factored.tile().unsafe_ptr()
+        var op = out.tile().unsafe_ptr()
         var n = self.n
 
         @always_inline
@@ -1118,7 +1119,7 @@ struct DynamicQR[dtype: DType, gpu: Bool = False](
         """
         var ctx = self.factored.context()
         var out = zeros_dyn[Self.dtype, 2](self.m, self.n, ctx=ctx)
-        var op = out.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+        var op = out.tile().unsafe_ptr()
         var n = self.n
 
         @always_inline
@@ -1207,8 +1208,8 @@ struct DynamicQR[dtype: DType, gpu: Bool = False](
             )
         ctx.synchronize()
         var head = zeros_dyn[Self.dtype, 1](self.n, ctx=ctx)
-        var wp = wide.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-        var hp = head.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+        var wp = wide.tile().unsafe_ptr()
+        var hp = head.tile().unsafe_ptr()
 
         @always_inline
         def narrow[w: Int, alignment: Int = 1](coord: Coord) {var wp, var hp}:
@@ -1310,7 +1311,7 @@ def qr_factor[
         _apply_block_reflector[transposed=True, gpu=gpu](
             fv,
             tv,
-            fv,
+            _second_view(fv),
             k,
             nb,
             m,

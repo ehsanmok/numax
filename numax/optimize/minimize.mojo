@@ -590,19 +590,16 @@ def _bracket_line[
     Powell descending into the valley it is in."""
     comptime gold = 1.618033988749895
     var a = 0.0
-    var fa = f_x
     var b = min(1.0, hi_bound)
     if b <= 0:
         b = max(-1.0, lo_bound)
     var fb = _line_value[dtype, n, f](x, direction, b, ctx)
-    if fb > fa:
+    if fb > f_x:
         # Downhill is the other way.
         var t = a
         a = b
         b = t
-        var ft = fa
-        fa = fb
-        fb = ft
+        fb = f_x
     var c = b + gold * (b - a)
     c = min(max(c, lo_bound), hi_bound)
     var fc = _line_value[dtype, n, f](x, direction, c, ctx)
@@ -610,7 +607,6 @@ def _bracket_line[
         if fb <= fc or c == b:
             break
         a = b
-        fa = fb
         b = c
         fb = fc
         var next = b + gold * (b - a)

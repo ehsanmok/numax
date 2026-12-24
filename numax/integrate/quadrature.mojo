@@ -167,13 +167,8 @@ def _sampled_device[
     var terms = Dynamic[dtype, 1]._uninitialized(
         ctx, row_major(_dyn_shape[1](count))
     )
-    var yp = y.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
-    var xp = (
-        x.tile()
-        .unsafe_ptr()
-        .unsafe_bitcast[Scalar[dtype]]()
-        .unsafe_origin_cast[ImmAnyOrigin]()
-    )
+    var yp = y.tile().unsafe_ptr()
+    var xp = x.tile().unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
     var tp = terms.tile()
 
     @always_inline
@@ -246,13 +241,8 @@ def _cumulative_device[
     comptime if has_x:
         _require_contiguous(x)
     var terms = Static[dtype, m]._uninitialized(ctx)
-    var yp = y.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
-    var xp = (
-        x.tile()
-        .unsafe_ptr()
-        .unsafe_bitcast[Scalar[dtype]]()
-        .unsafe_origin_cast[ImmAnyOrigin]()
-    )
+    var yp = y.tile().unsafe_ptr()
+    var xp = x.tile().unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
     var tp = terms.tile()
 
     @always_inline
@@ -317,13 +307,8 @@ def _cumulative_simpson[
                 "integrate: x has ", x.size(), " points for ", count, " samples"
             )
     var terms = Static[dtype, m]._uninitialized(ctx)
-    var yp = y.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
-    var xp = (
-        x.tile()
-        .unsafe_ptr()
-        .unsafe_bitcast[Scalar[dtype]]()
-        .unsafe_origin_cast[ImmAnyOrigin]()
-    )
+    var yp = y.tile().unsafe_ptr()
+    var xp = x.tile().unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
     var tp = terms.tile()
 
     @always_inline
@@ -567,7 +552,7 @@ def romb[
             on_device = True
             _require_contiguous(y)
             var sums = Static[dtype, 64]._uninitialized(ctx)
-            var yp = y.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
+            var yp = y.tile().unsafe_ptr()
             var sp = sums.tile()
             var top = k
 

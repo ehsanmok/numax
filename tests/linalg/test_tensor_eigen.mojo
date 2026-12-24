@@ -2122,7 +2122,7 @@ def _hessenberg_form[
     the windowing test below pin `T` and `Z` entrywise.
     """
     var reduced = hessenberg[gpu=False, block=1](a)
-    return _copy_of(reduced.h)^
+    return _copy_of(reduced.h)
 
 
 def test_schur_blocking_does_not_change_the_answer() raises:

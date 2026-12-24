@@ -169,7 +169,7 @@ def sort[
     comptime n = LayoutType.static_product
     if _check_device[T, gpu](a):
         comptime if gpu:
-            return _sort_device(a)^.as_static[n]()
+            return _sort_device(a).as_static[n]()
     else:
         _notice[gpu]("sort")
     var values = a.to_host()
@@ -290,8 +290,7 @@ def argsort[
     var flat_view = flat.tile()
     var indices_view = indices.tile()
     _nn_argsort(indices_view, flat_view)
-    # `tile()` erases the origin, so `flat` is not kept alive by
-    # `flat_view` and destruction is ASAP. See `numax.linalg.qr`.
+    # Pinned until the launches above, queued on a device, have read it.
     _ = flat^
     return indices^
 
@@ -639,11 +638,11 @@ def _take_device[
     _nn_gather[axis=axis](
         result.tile(),
         TileTensor(
-            a.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin](),
+            a.tile().unsafe_ptr(),
             row_major(_dyn_shape_from[rank](in_extents)),
         ),
         TileTensor(
-            indices.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin](),
+            indices.tile().unsafe_ptr(),
             row_major(Coord(count)),
         ),
         context=rebind_var[DeviceContext[]](ctx),
@@ -1586,7 +1585,7 @@ def _pack_device[
     if count == 0:
         return result^
     var ov = _flat_unchecked(offsets)
-    var src = source.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
+    var src = source.tile().unsafe_ptr()
     var rv = _flat_out(result)
 
     @always_inline
@@ -1796,7 +1795,6 @@ def _put_device[
     def scatter[
         width: Int, alignment: Int = 1
     ](coord: Coord) {var iv, var vv, var dst, var single}:
-        var q = coord_to_index_list(coord)[0]
         var value = vv[Coord(0)][0] if single else vv[coord][0]
         dst.store[1](Coord(Int(iv[coord][0])), value)
 
@@ -2317,14 +2315,9 @@ def _select_broadcast_device[
     )
     if total == 0:
         return result^
-    var cp = condition.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
-    var xp = x.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
-    var yp = (
-        y.tile()
-        .unsafe_ptr()
-        .unsafe_bitcast[Scalar[B.dtype]]()
-        .unsafe_origin_cast[ImmAnyOrigin]()
-    )
+    var cp = condition.tile().unsafe_ptr()
+    var xp = x.tile().unsafe_ptr()
+    var yp = y.tile().unsafe_ptr().unsafe_bitcast[Scalar[B.dtype]]()
     var dst = _flat_out(result)
 
     @always_inline

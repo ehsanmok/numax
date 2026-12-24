@@ -32,6 +32,7 @@ from .blas import _target
 from .common import _mut_view, _mut_view_as, _Dense, _vector_aligned
 from .panel import (
     _View,
+    _second_view,
     gemv_sub,
     pack_block,
     pack_vector,
@@ -49,8 +50,8 @@ def _trsv[
     trans: Bool = False,
     gpu: Bool = False,
 ](
-    a: _View[dtype, ALayout],
-    x: _View[dtype, XLayout],
+    a: _View[dtype, ALayout, _],
+    x: _View[dtype, XLayout, _],
     n: Int,
     block: Int,
     ctx: DeviceContext,
@@ -119,8 +120,8 @@ def _trsm[
     trans: Bool = False,
     gpu: Bool = False,
 ](
-    a: _View[dtype, ALayout],
-    b: _Dense[dtype],
+    a: _View[dtype, ALayout, _],
+    b: _Dense[dtype, _],
     n: Int,
     rhs: Int,
     block: Int,
@@ -175,7 +176,7 @@ def _trsm[
         if rows <= 0:
             continue
 
-        var left: _Dense[dtype] = TileTensor(
+        var left: _Dense[dtype, _] = TileTensor(
             ov.ptr_at_offset(Coord(0, 0)), row_major(Coord(rows, nb))
         )
         pack_block[trans=trans, target=_target[gpu]()](
@@ -183,10 +184,11 @@ def _trsm[
         )
 
         # `b`'s own rows `k..k+nb`: dense already, because `b` is.
-        var right: _Dense[dtype] = TileTensor(
-            b.ptr_at_offset(Coord(k, 0)), row_major(Coord(nb, rhs))
+        # The epilogue below holds `b` itself.
+        var right = _second_view(
+            TileTensor(b.ptr_at_offset(Coord(k, 0)), row_major(Coord(nb, rhs)))
         )
-        var product: _Dense[dtype] = TileTensor(
+        var product: _Dense[dtype, _] = TileTensor(
             sv.ptr_at_offset(Coord(0, 0)), row_major(Coord(rows, rhs))
         )
 
@@ -215,8 +217,7 @@ def _trsm[
 
     ctx.synchronize()
 
-    # `tile()` erases the origin, so neither scratch tensor is kept alive
-    # by its view and destruction is ASAP. See `numax.linalg.qr`.
+    # Pinned until the launches above, queued on a device, have read them.
     _ = operand^
     _ = scratch^
 
@@ -409,7 +410,7 @@ def _solve_triangular_matrix[
     comptime rhs = dim[B, 1]
     var ctx = a.context()
     var x = Static[A.dtype, n, rhs](ctx)
-    var xd: _Dense[A.dtype] = TileTensor(
+    var xd: _Dense[A.dtype, _] = TileTensor(
         x.tile().ptr_at_offset(Coord(0, 0)), row_major(Coord(n, rhs))
     )
     pack_block[target=_target[gpu]()](

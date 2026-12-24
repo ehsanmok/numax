@@ -1407,8 +1407,8 @@ struct Generator(Copyable):
         var out = rebind_var[Static[dtype, count, d]](matmul[gpu=gpu](z, upper))
         # The shift below reads the product from its own launch.
         ctx.synchronize()
-        var mp = mean.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-        var op = out.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+        var mp = mean.tile().unsafe_ptr()
+        var op = out.tile().unsafe_ptr()
 
         @always_inline
         def shift[w: Int, alignment: Int = 1](coord: Coord) {var mp, var op}:

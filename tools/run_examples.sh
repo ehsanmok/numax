@@ -41,7 +41,7 @@ if [ "${1:-}" = "--gpu-build" ]; then
   echo "── type-checking ${#GPU[@]} GPU examples (jobs=$JOBS) ──"
   gpu_build_one() {
     local src="$1" out="$BUILD_DIR/gpu_$(basename "${1%.mojo}")"
-    if ! mojo build -j 4 --target-accelerator sm_80 -I . "$src" -o "$out" 2>"$out.log"; then
+    if ! mojo build --Werror -j 4 --target-accelerator sm_80 -I . "$src" -o "$out" 2>"$out.log"; then
       echo "BUILD FAILED: $src"; sed -n '1,25p' "$out.log"; return 1
     fi
   }
@@ -81,7 +81,7 @@ fi
 echo "── building ${#CPU[@]} CPU examples (jobs=$JOBS) ──"
 build_one() {
   local src="$1" out="$BUILD_DIR/ex_${1//\//_}"; out="${out%.mojo}"
-  if ! mojo build -j 4 -I . "$src" -o "$out" 2>"$out.log"; then
+  if ! mojo build --Werror -j 4 -I . "$src" -o "$out" 2>"$out.log"; then
     echo "BUILD FAILED: $src"; sed -n '1,25p' "$out.log"; return 1
   fi
 }

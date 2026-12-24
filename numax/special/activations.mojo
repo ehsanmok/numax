@@ -173,13 +173,14 @@ def softmax[
     xs: TileTensor[
         dtype,
         RowsLayout,
-        MutAnyOrigin,
+        _,
         Engine=DefaultEngine[element_width=1],
     ],
     ys: TileTensor[
+        mut=True,
         dtype,
         RowsLayout,
-        MutAnyOrigin,
+        _,
         Engine=DefaultEngine[element_width=1],
     ],
     axis: Int = Int(RowsLayout.rank) - 1,
@@ -292,18 +293,7 @@ def softmax[
     """
     var ctx = xs.context()
     var ys = Tensor[T.dtype, T.LayoutType]._uninitialized(ctx, xs.tile().layout)
-    var src = xs.tile()
-    var input = TileTensor[
-        T.dtype,
-        T.LayoutType,
-        MutAnyOrigin,
-        Engine=DefaultEngine[element_width=1],
-    ](
-        ptr=src.unsafe_ptr()
-        .unsafe_mut_cast[True]()
-        .unsafe_origin_cast[MutAnyOrigin](),
-        layout=src.layout,
-    )
+    var input = xs.tile()
     if _check_device[T, gpu](xs):
         comptime if gpu:
             softmax[target="gpu"](input, ys.tile(), axis, ctx)

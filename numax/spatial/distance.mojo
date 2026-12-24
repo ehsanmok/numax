@@ -72,8 +72,8 @@ def _metric_code(metric: StaticString) raises -> Int:
 def _pair_distance[
     dtype: DType
 ](
-    a: Pointer[Scalar[dtype], ImmAnyOrigin],
-    b: Pointer[Scalar[dtype], ImmAnyOrigin],
+    a: ImmPointer[Scalar[dtype], _],
+    b: ImmPointer[Scalar[dtype], _],
     k: Int,
     code: Int,
     p: Scalar[dtype],
@@ -134,8 +134,8 @@ def _cdist[
     var mb = xb.dim[0]()
     var k = xa.dim[1]()
     var out = Dynamic[dtype, 2](row_major(_dyn_shape[2](ma, mb)), ctx)
-    var ap = xa.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
-    var bp = xb.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
+    var ap = xa.tile().unsafe_ptr()
+    var bp = xb.tile().unsafe_ptr()
     var op = out.tile()
     var pp = Scalar[dtype](p)
 
@@ -223,7 +223,7 @@ def _pdist[
     var out = Dynamic[dtype, 1](row_major(_dyn_shape[1](max(count, 0))), ctx)
     if count <= 0:
         return out^
-    var xp = x.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
+    var xp = x.tile().unsafe_ptr()
     var op = out.tile()
     var pp = Scalar[dtype](p)
 
@@ -319,7 +319,7 @@ def squareform[
     var ctx = v.context()
     var src = _same_order(v, row_major(_dyn_shape[1](count)))
     var out = Dynamic[dtype, 2](row_major(_dyn_shape[2](m, m)), ctx)
-    var sp = src.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var sp = src.tile().unsafe_ptr()
     var op = out.tile()
 
     @always_inline
@@ -379,7 +379,7 @@ def squareform[
     var out = Dynamic[dtype, 1](row_major(_dyn_shape[1](max(count, 0))), ctx)
     if count <= 0:
         return out^
-    var sp = src.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var sp = src.tile().unsafe_ptr()
     var op = out.tile()
 
     @always_inline

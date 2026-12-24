@@ -148,8 +148,8 @@ def _vq[
     var c = book.dim[0]()
     var code = Dynamic[DType.int64, 1](row_major(_dyn_shape[1](n)), ctx)
     var dist = Dynamic[dtype, 1](row_major(_dyn_shape[1](n)), ctx)
-    var op = obs.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
-    var bp = book.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
+    var op = obs.tile().unsafe_ptr()
+    var bp = book.tile().unsafe_ptr()
     var cp = code.tile()
     var dp = dist.tile()
 
@@ -222,9 +222,9 @@ def _update[
     var c = old.dim[0]()
     var means = Dynamic[dtype, 2](row_major(_dyn_shape[2](c, k)), ctx)
     var members = Dynamic[DType.int64, 1](row_major(_dyn_shape[1](c)), ctx)
-    var op = obs.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
-    var cp = code.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
-    var gp = old.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
+    var op = obs.tile().unsafe_ptr()
+    var cp = code.tile().unsafe_ptr()
+    var gp = old.tile().unsafe_ptr()
     var mp = means.tile()
     var hp = members.tile()
 
@@ -268,7 +268,7 @@ def _keep_rows[
         idx.append(0)
     var ip = asarray(idx^, ctx)
     var out = Dynamic[dtype, 2](row_major(_dyn_shape[2](rows, k)), ctx)
-    var bp = book.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
+    var bp = book.tile().unsafe_ptr()
     var ipp = ip.tile()
     var op = out.tile()
 
@@ -340,7 +340,7 @@ def whiten[
     var k = x.dim[1]()
     var scale = Dynamic[dtype, 1](row_major(_dyn_shape[1](k)), ctx)
     var out = Dynamic[dtype, 2](row_major(_dyn_shape[2](n, k)), ctx)
-    var xp = x.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var xp = x.tile().unsafe_ptr()
     var sp = scale.tile()
     var op = out.tile()
 

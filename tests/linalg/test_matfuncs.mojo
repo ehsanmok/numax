@@ -202,7 +202,7 @@ def test_expm_differentiates_at_dual() raises:
     var t = D(P(1.0), P(1.0))
     for i in range(4):
         seeded[i] = t * D(P(base[i]), P(0.0))
-    var differentiated = expm[D, 2](seeded^)
+    var differentiated = expm[D, 2](seeded)
 
     # For this `N`, `expm(t N) = I + t N`, so d/dt at the (0,1) entry is 1.
     assert_almost_equal(differentiated[1].value, 1.0, atol=1e-12)

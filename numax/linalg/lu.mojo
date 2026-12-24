@@ -333,7 +333,7 @@ struct LU[dtype: DType, n: Int, gpu: Bool = False](
         var x = Static[Self.dtype, Self.n, rhs](ctx)
         var fv = self.factored.tile()
         var pv = self.pivots.tile()
-        var xd: _Dense[Self.dtype] = TileTensor(
+        var xd: _Dense[Self.dtype, _] = TileTensor(
             x.tile().ptr_at_offset(Coord(0, 0)),
             row_major(Coord(Self.n, rhs)),
         )
@@ -600,13 +600,13 @@ def lu_factor[
     while k < n:
         var nb = min(block, n - k)
 
-        var panel_left: _Dense[T.dtype] = TileTensor(
+        var panel_left: _Dense[T.dtype, _] = TileTensor(
             lv.ptr_at_offset(Coord(0, 0)), row_major(Coord(n, block))
         )
-        var panel_right: _Dense[T.dtype] = TileTensor(
+        var panel_right: _Dense[T.dtype, _] = TileTensor(
             rv.ptr_at_offset(Coord(0, 0)), row_major(Coord(block, n))
         )
-        var panel_product: _Dense[T.dtype] = TileTensor(
+        var panel_product: _Dense[T.dtype, _] = TileTensor(
             sv.ptr_at_offset(Coord(0, 0)), row_major(Coord(n, n))
         )
         getrf2[
@@ -634,16 +634,16 @@ def lu_factor[
         if m > 0:
             var base = k + nb
 
-            var left: _Dense[T.dtype] = TileTensor(
+            var left: _Dense[T.dtype, _] = TileTensor(
                 lv.ptr_at_offset(Coord(0, 0)), row_major(Coord(m, nb))
             )
-            var right: _Dense[T.dtype] = TileTensor(
+            var right: _Dense[T.dtype, _] = TileTensor(
                 rv.ptr_at_offset(Coord(0, 0)), row_major(Coord(nb, m))
             )
             pack_block[target=_target[gpu]()](wv, left, base, k, m, nb, ctx)
             pack_block[target=_target[gpu]()](wv, right, k, base, nb, m, ctx)
 
-            var product: _Dense[T.dtype] = TileTensor(
+            var product: _Dense[T.dtype, _] = TileTensor(
                 sv.ptr_at_offset(Coord(0, 0)), row_major(Coord(m, m))
             )
 
@@ -680,8 +680,7 @@ def lu_factor[
 
     ctx.synchronize()
 
-    # `tile()` erases the origin, so none of these is kept alive by its
-    # view and destruction is ASAP. See `numax.linalg.qr`.
+    # Pinned until the launches above, queued on a device, have read them.
     _ = info^
     _ = left_operand^
     _ = right_operand^
@@ -700,7 +699,7 @@ def lu_factor[
         head.append(recorded[j])
         if Int(recorded[j]) != j:
             sign = -sign
-    trimmed.copy_from_host(head^)
+    trimmed.copy_from_host(head)
 
     return LU[T.dtype, n, gpu](work^, trimmed^, sign)
 
@@ -1151,10 +1150,8 @@ struct DynamicLU[dtype: DType, gpu: Bool](
         var diagonal = Dynamic[Self.dtype, 1](
             row_major(_dyn_shape[1](self.n)), ctx
         )
-        var fp = (
-            self.factored.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-        )
-        var dp = diagonal.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+        var fp = self.factored.tile().unsafe_ptr()
+        var dp = diagonal.tile().unsafe_ptr()
         var n = self.n
 
         @always_inline
@@ -1254,13 +1251,13 @@ def _lu_factor_runtime[
     var k = 0
     while k < n:
         var nb = min(block, n - k)
-        var panel_left: _Dense[dtype] = TileTensor(
+        var panel_left: _Dense[dtype, _] = TileTensor(
             lv.ptr_at_offset(Coord(0, 0)), row_major(Coord(n, block))
         )
-        var panel_right: _Dense[dtype] = TileTensor(
+        var panel_right: _Dense[dtype, _] = TileTensor(
             rv.ptr_at_offset(Coord(0, 0)), row_major(Coord(block, n))
         )
-        var panel_product: _Dense[dtype] = TileTensor(
+        var panel_product: _Dense[dtype, _] = TileTensor(
             sv.ptr_at_offset(Coord(0, 0)), row_major(Coord(n, n))
         )
         getrf2[
@@ -1285,15 +1282,15 @@ def _lu_factor_runtime[
         var m = n - k - nb
         if m > 0:
             var start = k + nb
-            var left: _Dense[dtype] = TileTensor(
+            var left: _Dense[dtype, _] = TileTensor(
                 lv.ptr_at_offset(Coord(0, 0)), row_major(Coord(m, nb))
             )
-            var right: _Dense[dtype] = TileTensor(
+            var right: _Dense[dtype, _] = TileTensor(
                 rv.ptr_at_offset(Coord(0, 0)), row_major(Coord(nb, m))
             )
             pack_block[target=_target[gpu]()](wv, left, start, k, m, nb, ctx)
             pack_block[target=_target[gpu]()](wv, right, k, start, nb, m, ctx)
-            var product: _Dense[dtype] = TileTensor(
+            var product: _Dense[dtype, _] = TileTensor(
                 sv.ptr_at_offset(Coord(0, 0)), row_major(Coord(m, m))
             )
 

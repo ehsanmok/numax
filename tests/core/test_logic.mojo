@@ -99,7 +99,7 @@ def test_comparisons_preserve_rank() raises:
     var a = Static[dtype, 2, 3](ctx)
     var b = Static[dtype, 2, 3](ctx)
     var mask = greater(a, b)
-    assert_equal(mask.num_elements, 6)
+    assert_equal(mask.size(), 6)
     assert_equal(mask.rank, 2)
 
 

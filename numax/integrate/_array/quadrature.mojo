@@ -122,7 +122,7 @@ def gauss_legendre[
         comptime node = nodes[i]
         comptime weight = weights[i]
         var x = midpoint + half_width * T.constant(node)
-        total = total + T.constant(weight) * f[T](x^)
+        total = total + T.constant(weight) * f[T](x)
 
     return total * half_width
 
@@ -152,7 +152,7 @@ def trapezoid[
 
     for _ in range(1, num_intervals):
         var x = a + kf * h
-        total = total + f[T](x^)
+        total = total + f[T](x)
         kf = kf + T.one()
 
     return total * h
@@ -190,7 +190,7 @@ def simpson[
     for k in range(1, num_intervals):
         var x = a + kf * h
         var coefficient = 4.0 if k % 2 == 1 else 2.0
-        total = total + T.constant(coefficient) * f[T](x^)
+        total = total + T.constant(coefficient) * f[T](x)
         kf = kf + T.one()
 
     return total * h / T.constant(3.0)

@@ -38,11 +38,11 @@ def _build_laplacian_2d[
             indptr.append(Int32(len(indices)))
     var nnz = len(indices)
     var d_t = Dynamic[dtype, 1](row_major(_dyn_shape[1](nnz)), ctx)
-    d_t.copy_from_host(data^)
+    d_t.copy_from_host(data)
     var i_t = Dynamic[DType.int32, 1](row_major(_dyn_shape[1](nnz)), ctx)
-    i_t.copy_from_host(indices^)
+    i_t.copy_from_host(indices)
     var p_t = Dynamic[DType.int32, 1](row_major(_dyn_shape[1](n + 1)), ctx)
-    p_t.copy_from_host(indptr^)
+    p_t.copy_from_host(indptr)
     return CSRMatrix[dtype](n, n, d_t^, i_t^, p_t^)
 
 
@@ -51,11 +51,11 @@ def _bench_grid[gpu: Bool](grid: Int, ctx: DeviceContext.Unknown) raises:
     var A = _build_laplacian_2d[DType.float32](grid, ctx)
     var x_vals = List[Float32](length=n, fill=1.0)
     var x = Dynamic[DType.float32, 1](row_major(_dyn_shape[1](n)), ctx)
-    x.copy_from_host(x_vals^)
+    x.copy_from_host(x_vals)
     var k_cols = 16
     var B_vals = List[Float32](length=n * k_cols, fill=1.0)
     var B = Dynamic[DType.float32, 2](row_major(_dyn_shape[2](n, k_cols)), ctx)
-    B.copy_from_host(B_vals^)
+    B.copy_from_host(B_vals)
 
     # Warmup
     _ = spmv[gpu=gpu](A, x)

@@ -170,7 +170,7 @@ def dopri5_with_error[
 
     for _ in range(num_steps):
         var t = t0 + step_index * h
-        var stepped = dopri5_step[T, f](t^, y.copy(), h.copy())
+        var stepped = dopri5_step[T, f](t, y.copy(), h.copy())
         error_sum = error_sum + stepped[1]
         y = stepped[0].copy()
         step_index = step_index + T.one()

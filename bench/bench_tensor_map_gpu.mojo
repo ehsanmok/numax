@@ -162,7 +162,7 @@ def bench_at_size[n: Int](mut ctx: DeviceContext[]) raises -> Bool:
         "wins per-call)",
     )
 
-    with xs_gpu_buf.map_to_host() as xs_h, ys_gpu_buf.map_to_host() as ys_h:
+    with ys_gpu_buf.map_to_host() as ys_h:
         var max_diff = Float64(0)
         for i in range(n):
             var diff = abs(Float64(ys_cpu_storage[i]) - Float64(ys_h[i]))

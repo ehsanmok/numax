@@ -1240,7 +1240,7 @@ struct gamma:
     def cdf[T: FloatLike](x: T, shape: T, scale: T) -> T:
         """The gamma CDF -- `gammainc` under the substitution `x/scale`."""
         var z = max_of(x, T.constant(0.0)) / scale
-        return gammainc(shape.copy(), z^) * ge_indicator(x, T.constant(0.0))
+        return gammainc(shape.copy(), z) * ge_indicator(x, T.constant(0.0))
 
     @staticmethod
     def sf[T: FloatLike](x: T, shape: T, scale: T) -> T:
@@ -1249,7 +1249,7 @@ struct gamma:
         var z = max_of(x, T.constant(0.0)) / scale
         return blend(
             ge_indicator(x, T.constant(0.0)),
-            gammaincc(shape.copy(), z^),
+            gammaincc(shape.copy(), z),
             T.one(),
         )
 
@@ -1647,14 +1647,14 @@ struct beta:
     def cdf[T: FloatLike](x: T, a: T, b: T) -> T:
         """The beta CDF -- `betainc` directly, clamped to its support."""
         var xc = min_of(max_of(x, T.constant(0.0)), T.one())
-        return betainc(xc^, a, b)
+        return betainc(xc, a, b)
 
     @staticmethod
     def sf[T: FloatLike](x: T, a: T, b: T) -> T:
         """`P(X > x)` -- `betaincc`, which is `I_{1-x}(b, a)` and so reads
         the upper tail directly rather than as `1 - cdf`."""
         var xc = min_of(max_of(x, T.constant(0.0)), T.one())
-        return betaincc(xc^, a, b)
+        return betaincc(xc, a, b)
 
     @staticmethod
     def logcdf[T: FloatLike](x: T, a: T, b: T) -> T:
@@ -1683,7 +1683,7 @@ struct beta:
                 beta.pdf(x.copy(), a.copy(), b.copy()), T.constant(_TINY)
             )
             var proposal = x - ((residual - p) / density)
-            x = min_of(max_of(proposal^, lo.copy()), hi.copy())
+            x = min_of(max_of(proposal, lo.copy()), hi.copy())
 
         return x^
 
@@ -1885,7 +1885,7 @@ struct t:
         `I_1 = 1`, and exactly `0.5`.
         """
         var z = df / (df + x * x)
-        var tail = betainc(z^, df / T.constant(2.0), T.constant(0.5))
+        var tail = betainc(z, df / T.constant(2.0), T.constant(0.5))
         var sign = T.one().copysign(x)
         return T.constant(0.5) + T.constant(0.5) * sign * (T.one() - tail)
 
@@ -2089,7 +2089,7 @@ struct f:
         var d1x = df1 * max_of(x, T.constant(0.0))
         var z = d1x / (d1x + df2)
         return betainc(
-            z^, df1 / T.constant(2.0), df2 / T.constant(2.0)
+            z, df1 / T.constant(2.0), df2 / T.constant(2.0)
         ) * ge_indicator(x, T.constant(0.0))
 
     @staticmethod
@@ -2100,7 +2100,7 @@ struct f:
         var z = d1x / (d1x + df2)
         return blend(
             ge_indicator(x, T.constant(0.0)),
-            betaincc(z^, df1 / T.constant(2.0), df2 / T.constant(2.0)),
+            betaincc(z, df1 / T.constant(2.0), df2 / T.constant(2.0)),
             T.one(),
         )
 
@@ -2546,8 +2546,8 @@ struct binom:
         # Flooring the parameter keeps that lane finite; the blend then
         # discards it in favour of the exact answer, `P(X <= n) = 1`.
         var trials_left = max_of(n - kc, T.constant(1e-8))
-        var upper = betainc(T.one() - p, trials_left^, kc + T.one())
-        return blend(ge_indicator(k, n.copy()), T.one(), upper^)
+        var upper = betainc(T.one() - p, trials_left, kc + T.one())
+        return blend(ge_indicator(k, n.copy()), T.one(), upper)
 
     @staticmethod
     def sf[T: FloatLike](k: T, n: T, p: T) -> T:
@@ -2558,9 +2558,9 @@ struct binom:
         # As in `cdf`: the second parameter is exactly `0` at `k = n`, and
         # `betainc` returns NaN there, which no indicator can discard.
         var trials_left = max_of(n - kc, T.constant(1e-8))
-        var upper = betainc(p.copy(), kc + T.one(), trials_left^)
-        var above = blend(ge_indicator(k, n.copy()), T.constant(0.0), upper^)
-        return blend(ge_indicator(k, T.constant(0.0)), above^, T.one())
+        var upper = betainc(p.copy(), kc + T.one(), trials_left)
+        var above = blend(ge_indicator(k, n.copy()), T.constant(0.0), upper)
+        return blend(ge_indicator(k, T.constant(0.0)), above, T.one())
 
     @staticmethod
     def ppf[T: FloatLike, max_k: Int = 64](p: T, n: T, prob: T) -> T:

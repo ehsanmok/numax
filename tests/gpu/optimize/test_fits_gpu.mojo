@@ -71,7 +71,6 @@ def test_least_squares_on_the_device() raises:
 
 def test_curve_fit_on_the_device_recovers_the_parameters() raises:
     var gpu = DeviceContext()
-    var cpu = DeviceContext.cpu()
     var xs = linspace[n, f32](0.0, 2.0, ctx=gpu)
     var ys = _model(
         linspace[n, f32](0.0, 2.0, ctx=gpu), _truth(gpu), xs.context()

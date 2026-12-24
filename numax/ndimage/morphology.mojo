@@ -94,7 +94,7 @@ def _morph[
     var count = src.size()
     var out = Dynamic[dtype, 1](row_major(_dyn_shape[1](count)), ctx)
     var strides = _strides(dims, rank)
-    var sp = src.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
+    var sp = src.tile().unsafe_ptr()
     var op = out.tile()
     var neighbors = 1
     for _ in range(rank):
@@ -280,7 +280,7 @@ def distance_transform_edt[
     var src = _same_order(input, row_major(_dyn_shape[1](count)))
     var ctx = src.context()
     var f = Dynamic[dtype, 1](row_major(_dyn_shape[1](count)), ctx)
-    var sp = src.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var sp = src.tile().unsafe_ptr()
     var fp = f.tile()
     var inf = Scalar[dtype].max
 
@@ -609,7 +609,7 @@ def binary_fill_holes[
     for i in range(count):
         out_vals.append(Scalar[dtype](0) if ext[i] == 1 else Scalar[dtype](1))
     var flat = Dynamic[dtype, 1](row_major(_dyn_shape[1](count)), ctx)
-    flat.copy_from_host(out_vals^)
+    flat.copy_from_host(out_vals)
     return _shaped[dtype, rank](flat^, dims)
 
 

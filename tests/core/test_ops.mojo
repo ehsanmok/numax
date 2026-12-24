@@ -179,7 +179,7 @@ def test_astype_preserves_shape() raises:
     var ctx = DeviceContext.cpu()
     var a = zeros[dtype, 2, 2](ctx)
     var converted = astype[DType.float32](a)
-    assert_equal(converted.num_elements, 4)
+    assert_equal(converted.size(), 4)
     assert_equal(converted.rank, 2)
 
 

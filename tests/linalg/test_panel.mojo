@@ -388,13 +388,13 @@ def test_getrf2_agrees_with_the_single_block_panel_at_every_base() raises:
     var left0 = zeros_dyn[dtype, 2](n, nb, ctx=ctx)
     var right0 = zeros_dyn[dtype, 2](nb, n, ctx=ctx)
     var prod0 = zeros_dyn[dtype, 2](n, n, ctx=ctx)
-    var wl0: _Dense[dtype] = TileTensor(
+    var wl0: _Dense[dtype, _] = TileTensor(
         left0.tile().ptr_at_offset(Coord(0, 0)), row_major(Coord(n, nb))
     )
-    var wr0: _Dense[dtype] = TileTensor(
+    var wr0: _Dense[dtype, _] = TileTensor(
         right0.tile().ptr_at_offset(Coord(0, 0)), row_major(Coord(nb, n))
     )
-    var wp0: _Dense[dtype] = TileTensor(
+    var wp0: _Dense[dtype, _] = TileTensor(
         prod0.tile().ptr_at_offset(Coord(0, 0)), row_major(Coord(n, n))
     )
     getrf2(
@@ -424,13 +424,13 @@ def test_getrf2_agrees_with_the_single_block_panel_at_every_base() raises:
         var left = zeros_dyn[dtype, 2](n, nb, ctx=ctx)
         var right = zeros_dyn[dtype, 2](nb, n, ctx=ctx)
         var prod = zeros_dyn[dtype, 2](n, n, ctx=ctx)
-        var wl: _Dense[dtype] = TileTensor(
+        var wl: _Dense[dtype, _] = TileTensor(
             left.tile().ptr_at_offset(Coord(0, 0)), row_major(Coord(n, nb))
         )
-        var wr: _Dense[dtype] = TileTensor(
+        var wr: _Dense[dtype, _] = TileTensor(
             right.tile().ptr_at_offset(Coord(0, 0)), row_major(Coord(nb, n))
         )
-        var wp: _Dense[dtype] = TileTensor(
+        var wp: _Dense[dtype, _] = TileTensor(
             prod.tile().ptr_at_offset(Coord(0, 0)), row_major(Coord(n, n))
         )
         getrf2(

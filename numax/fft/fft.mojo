@@ -132,7 +132,7 @@ from layout import Coord, TileTensor, coord_to_index_list
 from layout.layout import TensorLayout, row_major
 from max.algorithm.functional import parallelize
 from max.gpu import AddressSpace, barrier, block_dim, block_idx, thread_idx
-from numax.core._drive import _can_auto_gpu, elementwise
+from numax.core._drive import _MutOf, _can_auto_gpu, _dense, elementwise
 from max.gpu.host import DeviceContext
 from std.collections import Array
 
@@ -185,9 +185,9 @@ Parameters:
     dims: The shape shared by the real and imaginary tensors.
 """
 
-comptime _Lanes[dtype: DType, LayoutType: TensorLayout] = TileTensor[
-    dtype, LayoutType, MutAnyOrigin
-]
+comptime _Lanes[
+    dtype: DType, LayoutType: TensorLayout, origin: MutOrigin
+] = TileTensor[dtype, LayoutType, origin]
 """What the engine transforms along: a rank-2 view whose `[b, i]` is
 element `i` of lane `b`.
 
@@ -255,9 +255,13 @@ def next_fast_len(n: Int) -> Int:
 
 def _as_matrix[
     T: TensorLike,
+    origin: ImmOrigin,
+    //,
     rows: Int,
     cols: Int,
-](t: T) -> _Lanes[T.dtype, type_of(row_major[rows, cols]())]:
+](ref[origin] t: T) -> _Lanes[
+    T.dtype, type_of(row_major[rows, cols]()), _MutOf[origin]
+]:
     """`t`'s storage seen as a `rows x cols` row-major matrix, with no copy.
 
     The tensor's elements are contiguous and row-major, so a rank-2 layout
@@ -266,16 +270,16 @@ def _as_matrix[
     flatten, run the other way. `rows * cols` must equal `t`'s element
     count; every caller here passes `t`'s own shape or `(1, n)`.
 
-    Valid only while `t` is alive, like `tile()`; the origin is erased.
+    Writable whatever the binding, because the engine takes both halves of
+    a transform through one type; it only writes the destination's.
     """
-    var v: _Lanes[T.dtype, type_of(row_major[rows, cols]())] = TileTensor(
+    return TileTensor(
         t.tile()
         .unsafe_ptr()
         .unsafe_mut_cast[True]()
-        .unsafe_origin_cast[MutAnyOrigin](),
+        .unsafe_origin_cast[_MutOf[origin]](),
         row_major[rows, cols](),
     )
-    return v
 
 
 def _build_twiddles_octant[
@@ -320,10 +324,10 @@ def _fft_shared_gpu[
     SrcLayout: TensorLayout,
     DstLayout: TensorLayout,
 ](
-    src_re: _Lanes[dtype, SrcLayout],
-    src_im: _Lanes[dtype, SrcLayout],
-    dst_re: _Lanes[dtype, DstLayout],
-    dst_im: _Lanes[dtype, DstLayout],
+    src_re: _Lanes[dtype, SrcLayout, MutAnyOrigin],
+    src_im: _Lanes[dtype, SrcLayout, MutAnyOrigin],
+    dst_re: _Lanes[dtype, DstLayout, MutAnyOrigin],
+    dst_im: _Lanes[dtype, DstLayout, MutAnyOrigin],
 ):
     """Single-CTA shared-memory FFT for one lane per block (`2 * n * sizeof <= 32 KB`).
 
@@ -404,13 +408,13 @@ def _radix2_cpu_lane[
     inverse: Bool,
     SrcLayout: TensorLayout,
 ](
-    src_re: _Lanes[dtype, SrcLayout],
-    src_im: _Lanes[dtype, SrcLayout],
+    src_re: _Lanes[dtype, SrcLayout, _],
+    src_im: _Lanes[dtype, SrcLayout, _],
     b: Int,
-    out_re: Pointer[Scalar[dtype], MutAnyOrigin],
-    out_im: Pointer[Scalar[dtype], MutAnyOrigin],
-    tw_re: Pointer[Scalar[dtype], MutAnyOrigin],
-    tw_im: Pointer[Scalar[dtype], MutAnyOrigin],
+    out_re: MutPointer[Scalar[dtype], _],
+    out_im: MutPointer[Scalar[dtype], _],
+    tw_re: MutPointer[Scalar[dtype], _],
+    tw_im: MutPointer[Scalar[dtype], _],
 ):
     """SIMD-vectorized Stockham/Cooley-Tukey radix-4 + radix-2 FFT for one
     contiguous CPU lane `b`, operating directly on `out_re`/`out_im`."""
@@ -612,10 +616,10 @@ def _radix2[
     SrcLayout: TensorLayout,
     DstLayout: TensorLayout,
 ](
-    src_re: _Lanes[dtype, SrcLayout],
-    src_im: _Lanes[dtype, SrcLayout],
-    dst_re: _Lanes[dtype, DstLayout],
-    dst_im: _Lanes[dtype, DstLayout],
+    src_re: _Lanes[dtype, SrcLayout, _],
+    src_im: _Lanes[dtype, SrcLayout, _],
+    dst_re: _Lanes[dtype, DstLayout, _],
+    dst_im: _Lanes[dtype, DstLayout, _],
     ctx: DeviceContext,
 ) raises:
     """The engine: `batch` transforms of length `n`, lane `b` of `src` into
@@ -657,12 +661,12 @@ def _radix2[
     # Fast path 2: CPU SIMD-vectorized direct host-pointer engine.
     comptime if not gpu:
         var tw = _build_twiddles_octant[dtype, n]()
-        var tw_re_ptr = tw[0].unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-        var tw_im_ptr = tw[1].unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+        var tw_re_ptr = tw[0].unsafe_ptr()
+        var tw_im_ptr = tw[1].unsafe_ptr()
         var dst_s0 = Int(dst_re.layout.stride[0]().value())
         var dst_s1 = Int(dst_re.layout.stride[1]().value())
-        var dst_re_base = dst_re.unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-        var dst_im_base = dst_im.unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+        var dst_re_base = dst_re.unsafe_ptr()
+        var dst_im_base = dst_im.unsafe_ptr()
 
         @always_inline
         def run_lane(
@@ -700,8 +704,8 @@ def _radix2[
                     src_re,
                     src_im,
                     b,
-                    tmp_re.unsafe_ptr().unsafe_origin_cast[MutAnyOrigin](),
-                    tmp_im.unsafe_ptr().unsafe_origin_cast[MutAnyOrigin](),
+                    tmp_re.unsafe_ptr(),
+                    tmp_im.unsafe_ptr(),
                     tw_re_ptr,
                     tw_im_ptr,
                 )
@@ -947,8 +951,7 @@ def _radix2[
 
     ctx.synchronize()
 
-    # `tile()` erases the origin, so the twiddle tables are not kept alive
-    # by the views the launches read through.
+    # Pinned until the launches above, queued on a device, have read them.
     _ = wr_all^
     _ = wi_all^
 
@@ -962,10 +965,10 @@ def _bluestein[
     SrcLayout: TensorLayout,
     DstLayout: TensorLayout,
 ](
-    src_re: _Lanes[dtype, SrcLayout],
-    src_im: _Lanes[dtype, SrcLayout],
-    dst_re: _Lanes[dtype, DstLayout],
-    dst_im: _Lanes[dtype, DstLayout],
+    src_re: _Lanes[dtype, SrcLayout, _],
+    src_im: _Lanes[dtype, SrcLayout, _],
+    dst_re: _Lanes[dtype, DstLayout, _],
+    dst_im: _Lanes[dtype, DstLayout, _],
     ctx: DeviceContext,
 ) raises:
     """Bluestein's chirp-z: `batch` length-`n` DFTs at any `n`, each as one
@@ -1121,7 +1124,7 @@ def _bluestein[
     )
     ctx.synchronize()
 
-    # Every table and workspace was read through an origin-erased view.
+    # Pinned until the launches above, queued on a device, have read them.
     _ = chirp_re^
     _ = chirp_im^
     _ = h_re^
@@ -1143,10 +1146,10 @@ def _dft[
     SrcLayout: TensorLayout,
     DstLayout: TensorLayout,
 ](
-    src_re: _Lanes[dtype, SrcLayout],
-    src_im: _Lanes[dtype, SrcLayout],
-    dst_re: _Lanes[dtype, DstLayout],
-    dst_im: _Lanes[dtype, DstLayout],
+    src_re: _Lanes[dtype, SrcLayout, _],
+    src_im: _Lanes[dtype, SrcLayout, _],
+    dst_re: _Lanes[dtype, DstLayout, _],
+    dst_im: _Lanes[dtype, DstLayout, _],
     ctx: DeviceContext,
 ) raises:
     """`batch` length-`n` DFTs along the lanes of `src`, into `dst`. The one
@@ -1183,7 +1186,7 @@ def _scale_in_place[
 ](mut t: Tensor[dtype, L], factor: Float64) raises:
     """`t *= factor`, one launch on `t`'s device."""
     var ctx = t.context()
-    var ptr = t.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var ptr = t.tile().unsafe_ptr()
     var f = Scalar[dtype](factor)
 
     @always_inline
@@ -1371,9 +1374,9 @@ def _rfft[
         comptime m = n // 2
         var z_re = Static[dtype, m]._uninitialized(ctx)
         var z_im = Static[dtype, m]._uninitialized(ctx)
-        var xv = x.tile().as_unsafe_any_origin()
-        var zrv = z_re.tile().as_unsafe_any_origin()
-        var ziv = z_im.tile().as_unsafe_any_origin()
+        var xv = _dense(x)
+        var zrv = z_re.tile()
+        var ziv = z_im.tile()
 
         @always_inline
         def pack[
@@ -1391,8 +1394,8 @@ def _rfft[
         var Z = _dft1[gpu=gpu, inverse=False]((z_re^, z_im^))
         var re = Static[dtype, keep]._uninitialized(ctx)
         var im = Static[dtype, keep]._uninitialized(ctx)
-        var zr = Z[0].tile().as_unsafe_any_origin()
-        var zi = Z[1].tile().as_unsafe_any_origin()
+        var zr = _dense(Z[0])
+        var zi = _dense(Z[1])
         var hre = re.tile()
         var him = im.tile()
         comptime two_pi_over_n = Scalar[dtype](
@@ -1439,12 +1442,10 @@ def _rfft[
 
     var re = Static[dtype, keep]._uninitialized(ctx)
     var im = Static[dtype, keep]._uninitialized(ctx)
-    # The two halves of a `Spectrum` share the tuple's origin, so their
-    # tracked views read as aliasing when a body captures both; erase to
-    # `MutAnyOrigin`, which is the type the kernels take anyway. The owner
-    # outlives every launch below.
-    var fre = full[0].tile().as_unsafe_any_origin()
-    var fim = full[1].tile().as_unsafe_any_origin()
+    # Read-only views: the two halves of a `Spectrum` share the tuple's
+    # origin, and only one of two views into it may be mutable.
+    var fre = _dense(full[0])
+    var fim = _dense(full[1])
     var hre = re.tile()
     var him = im.tile()
 
@@ -1461,8 +1462,7 @@ def _rfft[
     )
     ctx.synchronize()
 
-    # `tile()` erases the origin, so `full` is not kept alive by `fre`/`fim`
-    # and its buffers would be freed while `truncate` still reads them.
+    # Pinned until the launches above, queued on a device, have read it.
     _ = full^
 
     return (re^, im^)
@@ -1529,8 +1529,8 @@ def _irfft_impl[
         comptime m = n // 2
         var Z_re = Static[dtype, m]._uninitialized(ctx)
         var Z_im = Static[dtype, m]._uninitialized(ctx)
-        var hre = x[0].tile().as_unsafe_any_origin()
-        var him = x[1].tile().as_unsafe_any_origin()
+        var hre = _dense(x[0])
+        var him = _dense(x[1])
         var zrv = Z_re.tile()
         var ziv = Z_im.tile()
         comptime two_pi_over_n = Scalar[dtype](
@@ -1584,8 +1584,8 @@ def _irfft_impl[
         _ = Z_im^
 
         var out = Static[dtype, n]._uninitialized(ctx)
-        var zr2 = z_re.tile().as_unsafe_any_origin()
-        var zi2 = z_im.tile().as_unsafe_any_origin()
+        var zr2 = _dense(z_re)
+        var zi2 = _dense(z_im)
         var ov = out.tile()
 
         @always_inline
@@ -1606,12 +1606,10 @@ def _irfft_impl[
 
     var full_re = Static[dtype, n]._uninitialized(ctx)
     var full_im = Static[dtype, n]._uninitialized(ctx)
-    # The two halves of a `Spectrum` share the tuple's origin, so their
-    # tracked views read as aliasing when a body captures both; erase to
-    # `MutAnyOrigin`, which is the type the kernels take anyway. The owner
-    # outlives every launch below.
-    var hre = x[0].tile().as_unsafe_any_origin()
-    var him = x[1].tile().as_unsafe_any_origin()
+    # Read-only views: the two halves of a `Spectrum` share the tuple's
+    # origin, and only one of two views into it may be mutable.
+    var hre = _dense(x[0])
+    var him = _dense(x[1])
     var fre = full_re.tile()
     var fim = full_im.tile()
 
@@ -1639,8 +1637,7 @@ def _irfft_impl[
         ctx,
     )
 
-    # `mirror` read `x` through origin-erased views; keep it alive past the
-    # launch that read it, the way every driver here pins its inputs.
+    # Pinned until the launches above, queued on a device, have read them.
     _ = x^
     _ = full_re^
     _ = full_im^
@@ -2210,10 +2207,10 @@ def _mirror_rows[
     **bin-major** -- bin `k` of lane `b` at `k * lanes + b`, the layout a
     transposing pass leaves -- and writing the full one lane-major."""
     var ctx = full_re.context()
-    var hre = half_re.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
-    var him = half_im.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
-    var fre = full_re.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-    var fim = full_im.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var hre = half_re.tile().unsafe_ptr()
+    var him = half_im.tile().unsafe_ptr()
+    var fre = full_re.tile().unsafe_ptr()
+    var fim = full_im.tile().unsafe_ptr()
 
     @always_inline
     def mirror[
@@ -2356,10 +2353,10 @@ def rfftn[
     # The kept half, bin-major: `(keep, d0, d1)`.
     var rot_re = Static[dtype, keep, d0, d1]._uninitialized(ctx)
     var rot_im = Static[dtype, keep, d0, d1]._uninitialized(ctx)
-    var fre = full_re.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-    var fim = full_im.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-    var rre = rot_re.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-    var rim = rot_im.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var fre = full_re.tile().unsafe_ptr()
+    var fim = full_im.tile().unsafe_ptr()
+    var rre = rot_re.tile().unsafe_ptr()
+    var rim = rot_im.tile().unsafe_ptr()
 
     @always_inline
     def keep_half[

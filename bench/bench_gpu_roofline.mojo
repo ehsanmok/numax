@@ -448,7 +448,14 @@ def check_coarse_correct[n: Int, width: Int](mut ctx: DeviceContext[]) raises:
 
 def main() raises:
     var ctx = DeviceContext()
-    print("GPU API:", ctx.api(), " device:", ctx.name(), " dtype:", dtype)
+    print(
+        "GPU API:",
+        ctx.api(),
+        " device:",
+        ctx.device().get_name(),
+        " dtype:",
+        dtype,
+    )
 
     print()
     print("== 1. Gate: is the memory path or std.math.exp the ceiling? ==")

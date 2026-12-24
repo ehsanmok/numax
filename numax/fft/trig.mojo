@@ -272,12 +272,12 @@ def _trig_pass[
     # `u[b, j] = w[j] * x[b, source[j]]`, or zero where `source[j] < 0`.
     var u_re = Static[dtype, batch, m]._uninitialized(ctx)
     var u_im = Static[dtype, batch, m]._uninitialized(ctx)
-    var xs = x.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var xs = x.tile().unsafe_ptr()
     var ix = index.tile()
     var wre = weight_re.tile()
     var wim = weight_im.tile()
-    var ure = u_re.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-    var uim = u_im.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var ure = u_re.tile().unsafe_ptr()
+    var uim = u_im.tile().unsafe_ptr()
 
     @always_inline
     def gather[
@@ -310,11 +310,11 @@ def _trig_pass[
     )
 
     # `y[k, b] = Re(p[k] * U[b, k + offset])`, bin-major.
-    var bre = big_re.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-    var bim = big_im.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var bre = big_re.tile().unsafe_ptr()
+    var bim = big_im.tile().unsafe_ptr()
     var pre = post_re.tile()
     var pim = post_im.tile()
-    var ys = out.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var ys = out.tile().unsafe_ptr()
 
     @always_inline
     def project[
@@ -335,7 +335,7 @@ def _trig_pass[
     )
     ctx.synchronize()
 
-    # Everything the kernels read went through an origin-erased view.
+    # Pinned until the launches above, queued on a device, have read them.
     _ = index^
     _ = weight_re^
     _ = weight_im^

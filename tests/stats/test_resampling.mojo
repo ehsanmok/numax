@@ -210,7 +210,6 @@ def test_monte_carlo_other_types_are_permutations() raises:
         x, y, rng, permutation_type="pairings", n_resamples=500
     )
     # A reordering of `y` keeps `sum(x y)` within Cauchy-Schwarz.
-    var bound = 0.0
     var xx = 0.0
     var yy = 0.0
     var xh = x.to_host()
@@ -218,7 +217,7 @@ def test_monte_carlo_other_types_are_permutations() raises:
     for i in range(30):
         xx += xh[i] * xh[i]
         yy += yh[i] * yh[i]
-    bound = sqrt(xx * yy)
+    var bound = sqrt(xx * yy)
     var null = dot.null_distribution.to_host()
     for i in range(500):
         assert_true(abs(null[i]) <= bound + 1e-12)

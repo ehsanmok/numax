@@ -122,16 +122,39 @@ is the behavior wanted.
 """
 
 
-comptime _View[dtype: DType, Lay: TensorLayout] = TileTensor[
+comptime _KernelView[dtype: DType, Lay: TensorLayout] = TileTensor[
     dtype, Lay, MutAnyOrigin, Engine=DefaultEngine[element_width=1]
 ]
-"""What every routine here takes: an origin-erased, element-at-a-time view.
+"""What a routine passed by name to `enqueue_function` takes. Its parameters
+must all be bound at the call, and a `TileTensor` argument reaches the device
+with its origin erased whatever it was on the host, so there is no origin to
+name. A host caller's tracked tile converts on its own."""
 
-Origin-erased because a blocked factorization reads and writes one matrix
-through several names at once, and Mojo's exclusivity checker rejects two
-live views of one buffer. `numax.core.tensor`'s `Tensor.tile()` already
-returns this type, so a caller passes `a.tile()` and nothing else.
+
+comptime _View[dtype: DType, Lay: TensorLayout, origin: MutOrigin] = TileTensor[
+    dtype, Lay, origin, Engine=DefaultEngine[element_width=1]
+]
+"""What a routine that captures its operands in a closure takes: an
+element-at-a-time view at the borrow it was built from, so the closure keeps
+the tensor behind it alive until the launch has been made.
+
+Mojo's exclusivity check rejects two tracked mutable views of one buffer in
+one call, which a blocked factorization makes when it reads one block of a
+matrix and writes another. Such a caller passes the first tracked and the
+second through `_second_view`.
 """
+
+
+def _second_view[
+    dtype: DType, Lay: TensorLayout
+](view: _View[dtype, Lay, _]) -> _View[dtype, Lay, MutUntrackedOrigin]:
+    """`view` with its origin untracked, to pass beside another view of the
+    same buffer. Sound only there: that other view, tracked, is what keeps
+    the buffer alive."""
+    return _View[dtype, Lay, MutUntrackedOrigin](
+        ptr=view.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin](),
+        layout=view.layout,
+    )
 
 
 @always_inline
@@ -202,7 +225,7 @@ def _block_sum[
 @always_inline
 def _at[
     trans: Bool, dtype: DType, Lay: TensorLayout
-](a: _View[dtype, Lay], i: Int, j: Int) -> Scalar[dtype]:
+](a: _View[dtype, Lay, _], i: Int, j: Int) -> Scalar[dtype]:
     """`a[i, j]`, or `a[j, i]` at `trans=True`.
 
     The one place the transposed solves differ from the untransposed ones,
@@ -220,8 +243,8 @@ def potrf_diag[
     ILayout: TensorLayout,
     gpu: Bool = False,
 ](
-    a: _View[dtype, ALayout],
-    info: _View[DType.int32, ILayout],
+    a: _KernelView[dtype, ALayout],
+    info: _KernelView[DType.int32, ILayout],
     k: Int32,
     nb: Int32,
 ) where dtype.is_floating_point():
@@ -294,9 +317,9 @@ def getrf_panel[
     ILayout: TensorLayout,
     gpu: Bool = False,
 ](
-    a: _View[dtype, ALayout],
-    pivots: _View[DType.int32, PLayout],
-    info: _View[DType.int32, ILayout],
+    a: _KernelView[dtype, ALayout],
+    pivots: _KernelView[DType.int32, PLayout],
+    info: _KernelView[DType.int32, ILayout],
     k: Int32,
     nb: Int32,
     n: Int32,
@@ -474,12 +497,12 @@ def getrf2[
     ILayout: TensorLayout,
     gpu: Bool = False,
 ](
-    a: _View[dtype, ALayout],
-    pivots: _View[DType.int32, PLayout],
-    info: _View[DType.int32, ILayout],
-    left: _Dense[dtype],
-    right: _Dense[dtype],
-    product: _Dense[dtype],
+    a: _View[dtype, ALayout, _],
+    pivots: _View[DType.int32, PLayout, _],
+    info: _View[DType.int32, ILayout, _],
+    left: _Dense[dtype, _],
+    right: _Dense[dtype, _],
+    product: _Dense[dtype, _],
     k: Int,
     nb: Int,
     n: Int,
@@ -562,10 +585,10 @@ def getrf2[
     if rows > 0 and cols > 0:
         var r0 = k + half
 
-        var l21: _Dense[dtype] = TileTensor(
+        var l21: _Dense[dtype, _] = TileTensor(
             left.ptr_at_offset(Coord(0, 0)), row_major(Coord(rows, half))
         )
-        var u12: _Dense[dtype] = TileTensor(
+        var u12: _Dense[dtype, _] = TileTensor(
             right.ptr_at_offset(Coord(0, 0)), row_major(Coord(half, cols))
         )
         pack_block[target="gpu" if gpu else "cpu"](
@@ -575,7 +598,7 @@ def getrf2[
             a, u12, k, r0, half, cols, ctx
         )
 
-        var out: _Dense[dtype] = TileTensor(
+        var out: _Dense[dtype, _] = TileTensor(
             product.ptr_at_offset(Coord(0, 0)), row_major(Coord(rows, cols))
         )
 
@@ -617,10 +640,10 @@ def sytd2_column[
     SLayout: TensorLayout,
     gpu: Bool = False,
 ](
-    a: _View[dtype, ALayout],
-    vpad: _View[dtype, VLayout],
-    tau: _View[dtype, TauLayout],
-    scratch: _View[dtype, SLayout],
+    a: _KernelView[dtype, ALayout],
+    vpad: _KernelView[dtype, VLayout],
+    tau: _KernelView[dtype, TauLayout],
+    scratch: _KernelView[dtype, SLayout],
     k: Int32,
     n: Int32,
 ) where dtype.is_floating_point():
@@ -714,8 +737,8 @@ def latrd_column[
     LLayout: TensorLayout,
     target: StaticString = "cpu",
 ](
-    a: _View[dtype, ALayout],
-    left: _View[dtype, LLayout],
+    a: _View[dtype, ALayout, _],
+    left: _View[dtype, LLayout, _],
     k0: Int,
     j: Int,
     half: Int,
@@ -795,12 +818,12 @@ def latrd_w[
     TauLayout: TensorLayout,
     target: StaticString = "cpu",
 ](
-    vpad: _View[dtype, VLayout],
-    p: _View[dtype, PLayout],
-    left: _View[dtype, LLayout],
-    right: _View[dtype, LLayout],
-    red: _View[dtype, RLayout],
-    tau: _View[dtype, TauLayout],
+    vpad: _View[dtype, VLayout, _],
+    p: _View[dtype, PLayout, _],
+    left: _View[dtype, LLayout, _],
+    right: _View[dtype, LLayout, _],
+    red: _View[dtype, RLayout, _],
+    tau: _View[dtype, TauLayout, _],
     k0: Int,
     j: Int,
     half: Int,
@@ -871,7 +894,7 @@ def latrd_w[
     def reduce_one(r: Int) {var}:
         var total = Scalar[dtype](0)
         for row in range(first, n):
-            var value = Scalar[dtype](0)
+            var value: Scalar[dtype]
             if r == 0:
                 value = p[Coord(row)]
             elif r <= j:
@@ -991,11 +1014,11 @@ def labrd_column[
     RLayout: TensorLayout,
     target: StaticString = "cpu",
 ](
-    a: _View[dtype, ALayout],
-    left: _View[dtype, LLayout],
-    x: _View[dtype, XLayout],
-    y: _View[dtype, YLayout],
-    right: _View[dtype, RLayout],
+    a: _View[dtype, ALayout, _],
+    left: _View[dtype, LLayout, _],
+    x: _View[dtype, XLayout, _],
+    y: _View[dtype, YLayout, _],
+    right: _View[dtype, RLayout, _],
     k0: Int,
     j: Int,
     m: Int,
@@ -1075,11 +1098,11 @@ def labrd_row[
     RLayout: TensorLayout,
     target: StaticString = "cpu",
 ](
-    a: _View[dtype, ALayout],
-    left: _View[dtype, LLayout],
-    x: _View[dtype, XLayout],
-    y: _View[dtype, YLayout],
-    right: _View[dtype, RLayout],
+    a: _View[dtype, ALayout, _],
+    left: _View[dtype, LLayout, _],
+    x: _View[dtype, XLayout, _],
+    y: _View[dtype, YLayout, _],
+    right: _View[dtype, RLayout, _],
     k0: Int,
     j: Int,
     n: Int,
@@ -1151,13 +1174,13 @@ def labrd_y[
     TauLayout: TensorLayout,
     target: StaticString = "cpu",
 ](
-    t1: _View[dtype, PLayout],
-    left: _View[dtype, LLayout],
-    x: _View[dtype, XLayout],
-    y: _View[dtype, YLayout],
-    right: _View[dtype, RLayout],
-    red: _View[dtype, RedLayout],
-    tau: _View[dtype, TauLayout],
+    t1: _View[dtype, PLayout, _],
+    left: _View[dtype, LLayout, _],
+    x: _View[dtype, XLayout, _],
+    y: _View[dtype, YLayout, _],
+    right: _View[dtype, RLayout, _],
+    red: _View[dtype, RedLayout, _],
+    tau: _View[dtype, TauLayout, _],
     k0: Int,
     j: Int,
     m: Int,
@@ -1277,13 +1300,13 @@ def labrd_x[
     TauLayout: TensorLayout,
     target: StaticString = "cpu",
 ](
-    t2: _View[dtype, PLayout],
-    left: _View[dtype, LLayout],
-    x: _View[dtype, XLayout],
-    y: _View[dtype, YLayout],
-    right: _View[dtype, RLayout],
-    red: _View[dtype, RedLayout],
-    tau: _View[dtype, TauLayout],
+    t2: _View[dtype, PLayout, _],
+    left: _View[dtype, LLayout, _],
+    x: _View[dtype, XLayout, _],
+    y: _View[dtype, YLayout, _],
+    right: _View[dtype, RLayout, _],
+    red: _View[dtype, RedLayout, _],
+    tau: _View[dtype, TauLayout, _],
     k0: Int,
     j: Int,
     m: Int,
@@ -1398,11 +1421,11 @@ def lahr2_column[
     RedLayout: TensorLayout,
     target: StaticString = "cpu",
 ](
-    a: _View[dtype, ALayout],
-    v: _View[dtype, VLayout],
-    y: _View[dtype, YLayout],
-    t_block: _View[dtype, TLayout],
-    red: _View[dtype, RedLayout],
+    a: _View[dtype, ALayout, _],
+    v: _View[dtype, VLayout, _],
+    y: _View[dtype, YLayout, _],
+    t_block: _View[dtype, TLayout, _],
+    red: _View[dtype, RedLayout, _],
     k0: Int,
     j: Int,
     half: Int,
@@ -1566,12 +1589,12 @@ def lahr2_y[
     TauLayout: TensorLayout,
     target: StaticString = "cpu",
 ](
-    p: _View[dtype, PLayout],
-    v: _View[dtype, VLayout],
-    y: _View[dtype, YLayout],
-    t_block: _View[dtype, TLayout],
-    red: _View[dtype, RedLayout],
-    tau: _View[dtype, TauLayout],
+    p: _View[dtype, PLayout, _],
+    v: _View[dtype, VLayout, _],
+    y: _View[dtype, YLayout, _],
+    t_block: _View[dtype, TLayout, _],
+    red: _View[dtype, RedLayout, _],
+    tau: _View[dtype, TauLayout, _],
     k0: Int,
     j: Int,
     n: Int,
@@ -1695,10 +1718,10 @@ def gebd2_col[
     SLayout: TensorLayout,
     gpu: Bool = False,
 ](
-    a: _View[dtype, ALayout],
-    left: _View[dtype, VLayout],
-    tau: _View[dtype, TauLayout],
-    scratch: _View[dtype, SLayout],
+    a: _KernelView[dtype, ALayout],
+    left: _KernelView[dtype, VLayout],
+    tau: _KernelView[dtype, TauLayout],
+    scratch: _KernelView[dtype, SLayout],
     k: Int32,
     m: Int32,
 ) where dtype.is_floating_point():
@@ -1775,10 +1798,10 @@ def gebd2_row[
     SLayout: TensorLayout,
     gpu: Bool = False,
 ](
-    a: _View[dtype, ALayout],
-    right: _View[dtype, ULayout],
-    tau: _View[dtype, TauLayout],
-    scratch: _View[dtype, SLayout],
+    a: _KernelView[dtype, ALayout],
+    right: _KernelView[dtype, ULayout],
+    tau: _KernelView[dtype, TauLayout],
+    scratch: _KernelView[dtype, SLayout],
     k: Int32,
     n: Int32,
 ) where dtype.is_floating_point():
@@ -1850,8 +1873,8 @@ def laswp[
     PLayout: TensorLayout,
     gpu: Bool = False,
 ](
-    x: _View[dtype, XLayout],
-    pivots: _View[DType.int32, PLayout],
+    x: _KernelView[dtype, XLayout],
+    pivots: _KernelView[DType.int32, PLayout],
     n: Int32,
 ) where dtype.is_floating_point():
     """Apply `getrf_panel`'s recorded row interchanges to a vector.
@@ -1884,8 +1907,8 @@ def trsv_diag[
     trans: Bool = False,
     gpu: Bool = False,
 ](
-    a: _View[dtype, ALayout],
-    x: _View[dtype, XLayout],
+    a: _KernelView[dtype, ALayout],
+    x: _KernelView[dtype, XLayout],
     k: Int32,
     nb: Int32,
 ) where dtype.is_floating_point():
@@ -1937,8 +1960,8 @@ def gemv_sub[
     trans: Bool = False,
     target: StaticString = "cpu",
 ](
-    a: _View[dtype, ALayout],
-    x: _View[dtype, XLayout],
+    a: _View[dtype, ALayout, _],
+    x: _View[dtype, XLayout, _],
     row0: Int,
     col0: Int,
     rows: Int,
@@ -2002,9 +2025,9 @@ def geqr2_panel[
     SLayout: TensorLayout,
     gpu: Bool = False,
 ](
-    a: _View[dtype, ALayout],
-    tau: _View[dtype, TauLayout],
-    scratch: _View[dtype, SLayout],
+    a: _KernelView[dtype, ALayout],
+    tau: _KernelView[dtype, TauLayout],
+    scratch: _KernelView[dtype, SLayout],
     k: Int32,
     nb: Int32,
     m: Int32,
@@ -2141,9 +2164,9 @@ def larft_panel[
     gpu: Bool = False,
     transposed: Bool = False,
 ](
-    a: _View[dtype, ALayout],
-    tau: _View[dtype, TauLayout],
-    t_block: _View[dtype, TLayout],
+    a: _KernelView[dtype, ALayout],
+    tau: _KernelView[dtype, TauLayout],
+    t_block: _KernelView[dtype, TLayout],
     k: Int32,
     nb: Int32,
     m: Int32,
@@ -2262,9 +2285,9 @@ def pack_reflectors[
     TLayout: TensorLayout,
     target: StaticString = "cpu",
 ](
-    a: _View[dtype, ALayout],
-    dst: _View[dtype, DLayout],
-    dst_t: _View[dtype, TLayout],
+    a: _View[dtype, ALayout, _],
+    dst: _View[dtype, DLayout, _],
+    dst_t: _View[dtype, TLayout, _],
     k: Int,
     nb: Int,
     rows: Int,
@@ -2313,8 +2336,8 @@ def trsm_diag[
     trans: Bool = False,
     target: StaticString = "cpu",
 ](
-    a: _View[dtype, ALayout],
-    b: _View[dtype, BLayout],
+    a: _View[dtype, ALayout, _],
+    b: _View[dtype, BLayout, _],
     k: Int,
     nb: Int,
     rhs: Int,
@@ -2368,8 +2391,8 @@ def laswp_matrix[
     PLayout: TensorLayout,
     target: StaticString = "cpu",
 ](
-    b: _View[dtype, BLayout],
-    pivots: _View[DType.int32, PLayout],
+    b: _View[dtype, BLayout, _],
+    pivots: _View[DType.int32, PLayout, _],
     n: Int,
     rhs: Int,
     ctx: DeviceContext,
@@ -2402,7 +2425,7 @@ def laswp_matrix[
 def trsm_right_lower_t[
     dtype: DType, ALayout: TensorLayout, target: StaticString = "cpu"
 ](
-    a: _View[dtype, ALayout],
+    a: _View[dtype, ALayout, _],
     k: Int,
     nb: Int,
     rows: Int,
@@ -2497,7 +2520,7 @@ def trsm_right_lower_t[
 def trsm_left_lower_unit[
     dtype: DType, ALayout: TensorLayout, target: StaticString = "cpu"
 ](
-    a: _View[dtype, ALayout],
+    a: _View[dtype, ALayout, _],
     k: Int,
     nb: Int,
     cols: Int,
@@ -2556,8 +2579,8 @@ def pack_block[
     trans: Bool = False,
     target: StaticString = "cpu",
 ](
-    a: _View[dtype, ALayout],
-    dst: _View[dtype, DLayout],
+    a: _View[dtype, ALayout, _],
+    dst: _View[dtype, DLayout, _],
     row0: Int,
     col0: Int,
     rows: Int,
@@ -2644,8 +2667,8 @@ def pack_vector[
     DLayout: TensorLayout,
     target: StaticString = "cpu",
 ](
-    a: _View[dtype, ALayout],
-    dst: _View[dtype, DLayout],
+    a: _View[dtype, ALayout, _],
+    dst: _View[dtype, DLayout, _],
     offset: Int,
     count: Int,
     ctx: DeviceContext,
@@ -2723,9 +2746,9 @@ def trsyl_column[
     YLayout: TensorLayout,
     gpu: Bool = False,
 ](
-    r: _View[dtype, RLayout],
-    s: _View[dtype, SLayout],
-    y: _View[dtype, YLayout],
+    r: _KernelView[dtype, RLayout],
+    s: _KernelView[dtype, SLayout],
+    y: _KernelView[dtype, YLayout],
     k: Int32,
     n: Int32,
     m: Int32,
@@ -2827,9 +2850,9 @@ def sytf2_lower[
     CLayout: TensorLayout,
     gpu: Bool = False,
 ](
-    a: _View[dtype, ALayout],
-    ipiv: _View[DType.int32, PLayout],
-    control: _View[DType.int32, CLayout],
+    a: _KernelView[dtype, ALayout],
+    ipiv: _KernelView[DType.int32, PLayout],
+    control: _KernelView[DType.int32, CLayout],
     n: Int32,
 ) where dtype.is_floating_point():
     """Bunch-Kaufman `L D L^T` of the symmetric `a`, lower triangle, in
@@ -2990,12 +3013,12 @@ def ldl_unpack_lower[
     SLayout: TensorLayout,
     gpu: Bool = False,
 ](
-    ldu: _View[dtype, ALayout],
-    ipiv: _View[DType.int32, PLayout],
-    lu: _View[dtype, LLayout],
-    d: _View[dtype, DLayout],
-    perm_out: _View[DType.int64, OLayout],
-    scratch: _View[DType.int32, SLayout],
+    ldu: _KernelView[dtype, ALayout],
+    ipiv: _KernelView[DType.int32, PLayout],
+    lu: _KernelView[dtype, LLayout],
+    d: _KernelView[dtype, DLayout],
+    perm_out: _KernelView[DType.int64, OLayout],
+    scratch: _KernelView[DType.int32, SLayout],
     n: Int32,
 ) where dtype.is_floating_point():
     """`sytf2_lower`'s packed factor and pivots as SciPy's `ldl` returns

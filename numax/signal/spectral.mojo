@@ -51,7 +51,7 @@ here now.
 
 from numax.core._repr import write_struct
 from layout import Coord, coord_to_index_list
-from numax.core._drive import elementwise
+from numax.core._drive import _dense, elementwise
 from max.gpu.host import DeviceContext
 
 from ..core.tensorlike import TensorLike, TensorView, dim, is_row_major
@@ -299,12 +299,10 @@ def _averaged_power[
     comptime keep = nperseg // 2 + 1
     var ctx = spectra[0].context()
     var out = Static[dtype, keep]._uninitialized(ctx)
-    # The two halves of a `Spectrum` share the tuple's origin, so their
-    # tracked views read as aliasing when a body captures both; erase to
-    # `MutAnyOrigin`, which is the type the kernels take anyway. The owner
-    # outlives every launch below.
-    var re = spectra[0].tile().as_unsafe_any_origin()
-    var im = spectra[1].tile().as_unsafe_any_origin()
+    # Read-only views: the two halves of a `Spectrum` share the tuple's
+    # origin, and only one of two views into it may be mutable.
+    var re = _dense(spectra[0])
+    var im = _dense(spectra[1])
     var ys = out.tile()
     var factor = Scalar[dtype](scale / Float64(frames))
 
@@ -560,12 +558,10 @@ def spectrogram[
     var spectra = _framed[step=step, frames=frames, gpu=gpu](x, win, 0, detrend)
 
     var power = Static[T.dtype, keep, frames]._uninitialized(ctx)
-    # The two halves of a `Spectrum` share the tuple's origin, so their
-    # tracked views read as aliasing when a body captures both; erase to
-    # `MutAnyOrigin`, which is the type the kernels take anyway. The owner
-    # outlives every launch below.
-    var re = spectra[0].tile().as_unsafe_any_origin()
-    var im = spectra[1].tile().as_unsafe_any_origin()
+    # Read-only views: the two halves of a `Spectrum` share the tuple's
+    # origin, and only one of two views into it may be mutable.
+    var re = _dense(spectra[0])
+    var im = _dense(spectra[1])
     var ps = power.tile()
     var factor = Scalar[T.dtype](scale)
 
@@ -669,12 +665,10 @@ def stft[
 
     var real = Static[T.dtype, keep, frames]._uninitialized(ctx)
     var imag = Static[T.dtype, keep, frames]._uninitialized(ctx)
-    # The two halves of a `Spectrum` share the tuple's origin, so their
-    # tracked views read as aliasing when a body captures both; erase to
-    # `MutAnyOrigin`, which is the type the kernels take anyway. The owner
-    # outlives every launch below.
-    var re = spectra[0].tile().as_unsafe_any_origin()
-    var im = spectra[1].tile().as_unsafe_any_origin()
+    # Read-only views: the two halves of a `Spectrum` share the tuple's
+    # origin, and only one of two views into it may be mutable.
+    var re = _dense(spectra[0])
+    var im = _dense(spectra[1])
     var rs = real.tile()
     var ims = imag.tile()
     var factor = Scalar[T.dtype](1.0 / sums[0])
@@ -801,14 +795,12 @@ def csd[
     # destinations have to be built here anyway.
     var out_re = Static[A.dtype, keep]._uninitialized(ctx)
     var out_im = Static[A.dtype, keep]._uninitialized(ctx)
-    # The two halves of a `Spectrum` share the tuple's origin, so their
-    # tracked views read as aliasing when a body captures both; erase to
-    # `MutAnyOrigin`, which is the type the kernels take anyway. The owner
-    # outlives every launch below.
-    var xr = xf[0].tile().as_unsafe_any_origin()
-    var xi = xf[1].tile().as_unsafe_any_origin()
-    var yr = yf[0].tile().as_unsafe_any_origin()
-    var yi = yf[1].tile().as_unsafe_any_origin()
+    # Read-only views: the two halves of a `Spectrum` share the tuple's
+    # origin, and only one of two views into it may be mutable.
+    var xr = _dense(xf[0])
+    var xi = _dense(xf[1])
+    var yr = _dense(yf[0])
+    var yi = _dense(yf[1])
     var rs = out_re.tile()
     var ims = out_im.tile()
     var factor = Scalar[A.dtype](scale / Float64(frames))
@@ -910,14 +902,12 @@ def coherence[
     )
 
     var out = Static[A.dtype, keep]._uninitialized(ctx)
-    # The two halves of a `Spectrum` share the tuple's origin, so their
-    # tracked views read as aliasing when a body captures both; erase to
-    # `MutAnyOrigin`, which is the type the kernels take anyway. The owner
-    # outlives every launch below.
-    var xr = xf[0].tile().as_unsafe_any_origin()
-    var xi = xf[1].tile().as_unsafe_any_origin()
-    var yr = yf[0].tile().as_unsafe_any_origin()
-    var yi = yf[1].tile().as_unsafe_any_origin()
+    # Read-only views: the two halves of a `Spectrum` share the tuple's
+    # origin, and only one of two views into it may be mutable.
+    var xr = _dense(xf[0])
+    var xi = _dense(xf[1])
+    var yr = _dense(yf[0])
+    var yi = _dense(yf[1])
     var cs = out.tile()
 
     @always_inline
@@ -987,15 +977,15 @@ def _istft_device[
     var weight = Static[dtype, padded](ctx)
     var ap = acc.tile()
     var wp = weight.tile()
-    var tp = win.tile().as_unsafe_any_origin()
-    var rp = spectra.real.tile().as_unsafe_any_origin()
-    var ip = spectra.imag.tile().as_unsafe_any_origin()
+    var tp = _dense(win)
+    var rp = _dense(spectra.real)
+    var ip = _dense(spectra.imag)
     var scale = Scalar[dtype](gain)
     for f in range(frames):
         var col_re = Static[dtype, keep]._uninitialized(ctx)
         var col_im = Static[dtype, keep]._uninitialized(ctx)
-        var cre = col_re.tile().as_unsafe_any_origin()
-        var cim = col_im.tile().as_unsafe_any_origin()
+        var cre = col_re.tile()
+        var cim = col_im.tile()
 
         @always_inline
         def column[
@@ -1012,7 +1002,7 @@ def _istft_device[
         elementwise[simd_width=1, target="gpu"](column, Coord(keep), ctx)
         var spectrum: Spectrum[dtype, keep] = (col_re^, col_im^)
         var frame = irfft[gpu=True, n=nperseg](spectrum^)
-        var fp = frame.tile().as_unsafe_any_origin()
+        var fp = _dense(frame)
         var base = f * step
 
         @always_inline
@@ -1189,12 +1179,10 @@ def hilbert[
             zeros[T.dtype, n](ctx),
         )
     )
-    # The two halves of a `Spectrum` share the tuple's origin, so their
-    # tracked views read as aliasing when a body captures both; erase to
-    # `MutAnyOrigin`, which is the type the kernels take anyway. The owner
-    # outlives every launch below.
-    var re = spectrum[0].tile().as_unsafe_any_origin()
-    var im = spectrum[1].tile().as_unsafe_any_origin()
+    # Weighted in place, so each half needs an owner of its own.
+    var half_re, half_im = spectrum^
+    var re = half_re.tile()
+    var im = half_im.tile()
 
     @always_inline
     def weight[w: Int, alignment: Int = 1](coord: Coord) {var re, var im}:
@@ -1211,4 +1199,4 @@ def hilbert[
         weight, Coord(n), ctx
     )
     ctx.synchronize()
-    return ifft[gpu=gpu](spectrum^)
+    return ifft[gpu=gpu]((half_re^, half_im^))

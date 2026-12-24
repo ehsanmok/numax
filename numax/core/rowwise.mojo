@@ -218,9 +218,10 @@ def reduce_all[
         linear_idx_type=_,
     ],
     dst: TileTensor[
+        mut=True,
         dtype,
         _,
-        MutAnyOrigin,
+        _,
         Engine=DefaultEngine[element_width=1],
         linear_idx_type=_,
     ],
@@ -290,7 +291,7 @@ def reduce_all[
             var partials_n = _GPU_CHUNKS + (1 if has_tail else 0)
             var scratch_buf = dev.enqueue_create_buffer[dtype](partials_n)
             var scratch = TileTensor(
-                scratch_buf.unsafe_ptr().unsafe_origin_cast[MutAnyOrigin](),
+                scratch_buf.unsafe_ptr(),
                 row_major(Coord(partials_n)),
             )
 
@@ -723,9 +724,10 @@ def argn_rows[
         linear_idx_type=_,
     ],
     dst: TileTensor[
+        mut=True,
         DType.int64,
         _,
-        MutAnyOrigin,
+        _,
         Engine=DefaultEngine[element_width=1],
         linear_idx_type=_,
     ],
@@ -795,7 +797,7 @@ def _fold_axis[
 ](
     xs: TileTensor[dtype, XsLayout, _, Engine=DefaultEngine[element_width=1]],
     dst: TileTensor[
-        dtype, OutLayout, MutAnyOrigin, Engine=DefaultEngine[element_width=1]
+        mut=True, dtype, OutLayout, _, Engine=DefaultEngine[element_width=1]
     ],
     ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises where (
@@ -896,7 +898,7 @@ def sum_axis[
 ](
     xs: TileTensor[dtype, XsLayout, _, Engine=DefaultEngine[element_width=1]],
     dst: TileTensor[
-        dtype, OutLayout, MutAnyOrigin, Engine=DefaultEngine[element_width=1]
+        mut=True, dtype, OutLayout, _, Engine=DefaultEngine[element_width=1]
     ],
     ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises where (
@@ -951,7 +953,7 @@ def prod_axis[
 ](
     xs: TileTensor[dtype, XsLayout, _, Engine=DefaultEngine[element_width=1]],
     dst: TileTensor[
-        dtype, OutLayout, MutAnyOrigin, Engine=DefaultEngine[element_width=1]
+        mut=True, dtype, OutLayout, _, Engine=DefaultEngine[element_width=1]
     ],
     ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises where (
@@ -1003,7 +1005,7 @@ def max_axis[
 ](
     xs: TileTensor[dtype, XsLayout, _, Engine=DefaultEngine[element_width=1]],
     dst: TileTensor[
-        dtype, OutLayout, MutAnyOrigin, Engine=DefaultEngine[element_width=1]
+        mut=True, dtype, OutLayout, _, Engine=DefaultEngine[element_width=1]
     ],
     ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises where (
@@ -1054,7 +1056,7 @@ def min_axis[
 ](
     xs: TileTensor[dtype, XsLayout, _, Engine=DefaultEngine[element_width=1]],
     dst: TileTensor[
-        dtype, OutLayout, MutAnyOrigin, Engine=DefaultEngine[element_width=1]
+        mut=True, dtype, OutLayout, _, Engine=DefaultEngine[element_width=1]
     ],
     ctx: DeviceContext.Optional = DeviceContext.NoneValue,
 ) raises where (
@@ -1102,10 +1104,10 @@ def mean_variance_axis[
 ](
     xs: TileTensor[dtype, XsLayout, _, Engine=DefaultEngine[element_width=1]],
     means: TileTensor[
-        dtype, OutLayout, MutAnyOrigin, Engine=DefaultEngine[element_width=1]
+        mut=True, dtype, OutLayout, _, Engine=DefaultEngine[element_width=1]
     ],
     variances: TileTensor[
-        dtype, OutLayout, MutAnyOrigin, Engine=DefaultEngine[element_width=1]
+        mut=True, dtype, OutLayout, _, Engine=DefaultEngine[element_width=1]
     ],
     ddof: Int = 0,
     ctx: DeviceContext.Optional = DeviceContext.NoneValue,

@@ -88,6 +88,6 @@ def main() raises:
     # d(det A)/dA[0,0], which is the cofactor of that entry.
     var seeded = to_array[Dual[P]](loaded)
     var a00 = seeded[0].value.copy()
-    seeded[0] = Dual[P](a00^, P(1.0))
+    seeded[0] = Dual[P](a00, P(1.0))
     var d = det[Dual[P], N](seeded)
     print("det A =", d.value, "  d(det A)/dA[0,0] =", d.deriv)

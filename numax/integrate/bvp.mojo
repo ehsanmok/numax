@@ -1137,7 +1137,7 @@ def solve_bvp[
     var ym = rebind_var[Dynamic[dtype, 2]](
         _same_order(y, row_major(_dyn_shape[2](n, m)))
     )
-    var status = 0
+    var status: Int
     var niter = 0
     var rms = _vec[dtype](1, xm.context())
     var yp = _mat[dtype](n, m, xm.context())

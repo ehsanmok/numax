@@ -1439,7 +1439,7 @@ def nelder_mead[
     )
     for i in range(n_vars):
         seeded[i] = Gradient[_P, n_vars].variable(best[i], i)
-    var evaluated = f[Gradient[_P, n_vars]](seeded^)
+    var evaluated = f[Gradient[_P, n_vars]](seeded)
     var grad_norm: Scalar[dtype] = 0
     for i in range(n_vars):
         grad_norm = max(grad_norm, abs(evaluated.grad[i]))
@@ -1744,7 +1744,7 @@ def _value_and_grad[
     )
     for i in range(n_vars):
         seeded[i] = Gradient[_P, n_vars].variable(x[i], i)
-    var evaluated = f[Gradient[_P, n_vars]](seeded^)
+    var evaluated = f[Gradient[_P, n_vars]](seeded)
     for i in range(n_vars):
         grad[i] = evaluated.grad[i]
     return evaluated.value
@@ -1762,7 +1762,7 @@ def _evaluate_at[
     var as_plain = Array[_P, n_vars](fill=_P.constant(0.0))
     for i in range(n_vars):
         as_plain[i] = x[i]
-    return f[_P](as_plain^)
+    return f[_P](as_plain)
 
 
 def _evaluate[
@@ -1777,7 +1777,7 @@ def _evaluate[
     var as_plain = Array[_P, n_vars](fill=_P.constant(0.0))
     for i in range(n_vars):
         as_plain[i] = points[row * n_vars + i]
-    return f[_P](as_plain^)
+    return f[_P](as_plain)
 
 
 def _replace_worst[
@@ -1887,7 +1887,7 @@ def least_squares[
         )
         for i in range(n_params):
             seeded[i] = Gradient[_P, n_params].variable(x[i], i)
-        var evaluated = residuals[Gradient[_P, n_params]](seeded^)
+        var evaluated = residuals[Gradient[_P, n_params]](seeded)
 
         var residual = Array[Scalar[dtype], n_resid](fill=0)
         var jacobian = Array[Scalar[dtype], n_resid * n_params](fill=0)
@@ -1920,7 +1920,7 @@ def least_squares[
             var as_plain = Array[_P, n_params](fill=_P.constant(0.0))
             for i in range(n_params):
                 as_plain[i] = candidate[i]
-            var trial = residuals[_P](as_plain^)
+            var trial = residuals[_P](as_plain)
             var trial_cost: Scalar[dtype] = 0
             for k in range(n_resid):
                 trial_cost += trial[k] * trial[k]
@@ -1996,7 +1996,7 @@ def curve_fit[
         for k in range(n_points):
             var at = Gradient[_P, n_params].constant(0.0)
             at.value = xdata[k]
-            var predicted = model[Gradient[_P, n_params]](at^, seeded.copy())
+            var predicted = model[Gradient[_P, n_params]](at, seeded.copy())
             residual[k] = predicted.value - ydata[k]
             cost += residual[k] * residual[k]
             for j in range(n_params):

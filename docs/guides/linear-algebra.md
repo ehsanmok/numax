@@ -302,7 +302,7 @@ def main() raises:
     # 3. Lift the same matrix at Dual and seed A[0, 0] to get d(det A)/dA[0, 0]
     var seeded = to_array[Dual[P]](loaded)
     var a00 = seeded[0].value.copy()
-    seeded[0] = Dual[P](a00^, P.one())
+    seeded[0] = Dual[P](a00, P.one())
     var d = det[Dual[P], N](seeded)
     print("det(A) =", d.value, " d(det A)/dA[0, 0] =", d.deriv)
 ```

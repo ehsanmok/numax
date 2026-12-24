@@ -224,7 +224,7 @@ def test_cg_starting_at_the_minimum_converges_immediately() raises:
     start[0] = 1.0
     start[1] = -2.0
     start[2] = 3.0
-    var result = cg[3, quadratic_bowl](start^)
+    var result = cg[3, quadratic_bowl](start)
     assert_true(result.converged)
     assert_equal(result.iterations, 0)
 
@@ -590,7 +590,7 @@ def test_root_solves_a_square_system() raises:
     var start = Array[Float64, 2](fill=0)
     start[0] = 1.0
     start[1] = 3.0
-    var result = root[2, intersecting_curves](start^)
+    var result = root[2, intersecting_curves](start)
 
     assert_true(result.converged)
     assert_almost_equal(result.x[0], 1.4142135623730951, atol=1e-8)
@@ -609,8 +609,8 @@ def test_root_is_exactly_least_squares_on_the_same_system() raises:
     second[0] = 1.0
     second[1] = 3.0
 
-    var by_root = root[2, intersecting_curves](start^)
-    var by_lsq = least_squares[2, 2, intersecting_curves](second^)
+    var by_root = root[2, intersecting_curves](start)
+    var by_lsq = least_squares[2, 2, intersecting_curves](second)
 
     assert_equal(by_root.x[0], by_lsq.x[0])
     assert_equal(by_root.x[1], by_lsq.x[1])
@@ -631,7 +631,7 @@ def test_a_system_with_no_root_is_told_apart_by_the_cost() raises:
     var start = Array[Float64, 2](fill=0)
     start[0] = 1.0
     start[1] = 1.0
-    var result = root[2, no_root](start^)
+    var result = root[2, no_root](start)
 
     assert_true(not result.converged)
     assert_almost_equal(result.x[0], 0.0, atol=1e-6)
@@ -647,7 +647,7 @@ def test_root_rejects_an_unknown_method() raises:
     start[1] = 3.0
     var raised = False
     try:
-        _ = root[2, intersecting_curves, method="hybr"](start^)
+        _ = root[2, intersecting_curves, method="hybr"](start)
     except e:
         raised = True
         assert_true("unknown method" in String(e))

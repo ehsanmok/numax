@@ -1534,8 +1534,6 @@ def _solve_ivp_recording[
                 comptime if dense_output:
                     sol._record(t_old, h, y, stages)
                 if terminate:
-                    t = stop
-                    y = _interpolate[gpu=gpu](y, stages, t_old, h, stop, ctx)
                     status = 1
                     break
                 t = t_new

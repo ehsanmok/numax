@@ -60,7 +60,7 @@ def value_at(x: Float64, y: Float64) -> Float64:
     var v = Array[P, 2](fill=P.constant(0.0))
     v[0] = P.constant(x)
     v[1] = P.constant(y)
-    return Float64(rosenbrock[P](v^))
+    return Float64(rosenbrock[P](v))
 
 
 def main() raises:
@@ -68,7 +68,7 @@ def main() raises:
     var gv = Array[G, 2](fill=G.constant(0.0))
     gv[0] = G.variable(0.5, 0)
     gv[1] = G.variable(0.5, 1)
-    var g = rosenbrock[G](gv^)
+    var g = rosenbrock[G](gv)
     print("Gradient [df/dx, df/dy] =", g.grad[0], g.grad[1])
 
     # 2. Tier 1 fixed-iteration Newton (GPU-safe) vs Tier 2 newton_tol vs bracketed brentq
@@ -127,7 +127,7 @@ def cos_minus_x[U: FloatLike](x: U) -> U:
 
 
 def circle_and_line[U: FloatLike](v: Array[U, 2]) -> Array[U, 2]:
-    """x^2 + y^2 = 4, x = y -> root at (sqrt(2), sqrt(2))."""
+    """Solve x^2 + y^2 = 4, x = y -> root at (sqrt(2), sqrt(2))."""
     var out = Array[U, 2](fill=U.constant(0.0))
     out[0] = v[0] * v[0] + v[1] * v[1] - U.constant(4.0)
     out[1] = v[0] - v[1]
@@ -154,7 +154,7 @@ def main() raises:
     var v0 = Array[Float64, 2](fill=0.0)
     v0[0] = 1.0
     v0[1] = 3.0
-    var sol = root[2, circle_and_line](v0^)
+    var sol = root[2, circle_and_line](v0)
     print("root(lm):", sol.x[0], sol.x[1], "cost =", sol.f_x)
 
     # Non-negative linear least squares: min ||Ax - b||_2 s.t. x >= 0

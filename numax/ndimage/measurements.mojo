@@ -110,7 +110,7 @@ def _renumber_labels[
             host[j] = running
         total = Int(running)
         ranks = Dynamic[DType.int32, 1](row_major(_dyn_shape[1](count)), ctx)
-        ranks.copy_from_host(host^)
+        ranks.copy_from_host(host)
     var out = Dynamic[DType.int32, 1](row_major(_dyn_shape[1](count)), ctx)
     var kp = ranks.tile()
     var op = out.tile()
@@ -184,7 +184,7 @@ def label[
     var lab = Dynamic[DType.int32, 1](row_major(_dyn_shape[1](count)), ctx)
     var nxt = Dynamic[DType.int32, 1](row_major(_dyn_shape[1](count)), ctx)
     var flags = Dynamic[DType.int32, 1](row_major(_dyn_shape[1](count)), ctx)
-    var sp = src.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var sp = src.tile().unsafe_ptr()
     var lp = lab.tile()
 
     @always_inline
@@ -386,7 +386,7 @@ def sum_labels[
             out_list.append(Scalar[dtype](0))
     var out = Dynamic[dtype, 1](row_major(_dyn_shape[1](m)), input.context())
     if m > 0:
-        out.copy_from_host(out_list^)
+        out.copy_from_host(out_list)
     return out^
 
 
@@ -439,7 +439,7 @@ def center_of_mass[
     var out = Dynamic[DType.float64, 1](
         row_major(_dyn_shape[1](rank)), input.context()
     )
-    out.copy_from_host(moments^)
+    out.copy_from_host(moments)
     return out^
 
 
@@ -530,7 +530,7 @@ def center_of_mass[
         row_major(_dyn_shape[2](m, rank)), input.context()
     )
     if m > 0:
-        out.copy_from_host(out_vals^)
+        out.copy_from_host(out_vals)
     return out^
 
 

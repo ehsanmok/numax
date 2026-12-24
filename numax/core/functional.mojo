@@ -622,13 +622,14 @@ def map_threaded[
     xs: TileTensor[
         dtype,
         LayoutType,
-        MutAnyOrigin,
+        _,
         Engine=DefaultEngine[element_width=1],
     ],
     ys: TileTensor[
+        mut=True,
         dtype,
         LayoutType,
-        MutAnyOrigin,
+        _,
         Engine=DefaultEngine[element_width=1],
     ],
     ctx: DeviceContext,
@@ -685,9 +686,9 @@ def map_threaded[
     Raises:
         Raises if `max.algorithm.elementwise` fails to dispatch on `ctx`.
     """
-    var xs_flat = xs.coalesce()
-    var ys_flat = ys.coalesce()
-    var n = xs_flat.num_elements()
+    var n = xs.num_elements()
+    var xs_flat = TileTensor(xs.unsafe_ptr(), row_major(Coord(n)))
+    var ys_flat = TileTensor(ys.unsafe_ptr(), row_major(Coord(n)))
 
     def body[
         w: Int, alignment: Int = 1
@@ -714,9 +715,10 @@ def map_blocks[
         Engine=DefaultEngine[element_width=1],
     ],
     ys: TileTensor[
+        mut=True,
         dtype,
         type_of(row_major[k_out, batch]()),
-        MutAnyOrigin,
+        _,
         Engine=DefaultEngine[element_width=1],
     ],
     ctx: DeviceContext,
@@ -790,7 +792,7 @@ def map_blocks[
         var block = Array[SIMD[dtype, width], k_in](uninitialized=True)
         comptime for j in range(k_in):
             block[j] = xs.load[width](Coord(j, b0))
-        var out = step[width](block^)
+        var out = step[width](block)
         comptime for j in range(k_out):
             ys.store[width](Coord(j, b0), out[j])
 
@@ -2063,13 +2065,14 @@ def map_threaded[
     xs: TileTensor[
         dtype,
         LayoutType,
-        MutAnyOrigin,
+        _,
         Engine=DefaultEngine[element_width=1],
     ],
     ys: TileTensor[
+        mut=True,
         dtype,
         LayoutType,
-        MutAnyOrigin,
+        _,
         Engine=DefaultEngine[element_width=1],
     ],
     ctx: DeviceContext,
@@ -2108,8 +2111,8 @@ def map_threaded[
         Raises if `max.algorithm.elementwise` fails to dispatch on `ctx`.
     """
     var n = xs.num_elements()
-    var xs_flat = TileTensor(xs.ptr_at_offset(Coord(0)), row_major(Coord(n)))
-    var ys_flat = TileTensor(ys.ptr_at_offset(Coord(0)), row_major(Coord(n)))
+    var xs_flat = TileTensor(xs.unsafe_ptr(), row_major(Coord(n)))
+    var ys_flat = TileTensor(ys.unsafe_ptr(), row_major(Coord(n)))
 
     def body[
         w: Int, alignment: Int = 1
@@ -2481,8 +2484,8 @@ def map[
     comptime if gpu:
         var ctx = xs.context()
         var n = xs.size()
-        var xs_flat = _erased(xs).coalesce()
-        var ys_flat = _erased(ys).coalesce()
+        var xs_flat = TileTensor(xs.tile().unsafe_ptr(), row_major(Coord(n)))
+        var ys_flat = TileTensor(ys.tile().unsafe_ptr(), row_major(Coord(n)))
 
         @always_inline
         def body[
@@ -2545,9 +2548,11 @@ def map[
     comptime if gpu:
         var ctx = lhs.context()
         var n = lhs.size()
-        var lhs_flat = _erased(lhs).coalesce()
-        var rhs_flat = _erased(rhs).coalesce()
-        var out_tensor_flat = _erased(out_tensor).coalesce()
+        var lhs_flat = TileTensor(lhs.tile().unsafe_ptr(), row_major(Coord(n)))
+        var rhs_flat = TileTensor(rhs.tile().unsafe_ptr(), row_major(Coord(n)))
+        var out_tensor_flat = TileTensor(
+            out_tensor.tile().unsafe_ptr(), row_major(Coord(n))
+        )
 
         @always_inline
         def body[
@@ -2612,8 +2617,8 @@ def map[
     comptime if gpu:
         var ctx = xs.context()
         var n = xs.size()
-        var xs_flat = _erased(xs).coalesce()
-        var ys_flat = _erased(ys).coalesce()
+        var xs_flat = TileTensor(xs.tile().unsafe_ptr(), row_major(Coord(n)))
+        var ys_flat = TileTensor(ys.tile().unsafe_ptr(), row_major(Coord(n)))
 
         @always_inline
         def body[
@@ -2682,8 +2687,8 @@ def map[
     comptime if gpu:
         var ctx = xs.context()
         var n = xs.size()
-        var xs_flat = _erased(xs).coalesce()
-        var ys_flat = _erased(ys).coalesce()
+        var xs_flat = TileTensor(xs.tile().unsafe_ptr(), row_major(Coord(n)))
+        var ys_flat = TileTensor(ys.tile().unsafe_ptr(), row_major(Coord(n)))
 
         @always_inline
         def body[

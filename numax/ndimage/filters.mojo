@@ -170,8 +170,8 @@ def _correlate_flat[
     var out = Dynamic[dtype, 1](row_major(_dyn_shape[1](count)), ctx)
     var strides = _strides(dims, rank)
     var wstrides = _strides(wdims, rank)
-    var sp = src.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
-    var wp = weights.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
+    var sp = src.tile().unsafe_ptr()
+    var wp = weights.tile().unsafe_ptr()
     var op = out.tile()
 
     @always_inline
@@ -289,7 +289,7 @@ def _flip[
     var ctx = w.context()
     var n = w.size()
     var out = Dynamic[dtype, 1](row_major(_dyn_shape[1](n)), ctx)
-    var wp = w.tile().unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
+    var wp = w.tile().unsafe_ptr()
     var op = out.tile()
 
     @always_inline
@@ -869,7 +869,7 @@ def _rank_filter[
     var ctx = src.context()
     var count = src.size()
     var out = Dynamic[dtype, 1](row_major(_dyn_shape[1](count)), ctx)
-    var sp = src.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var sp = src.tile().unsafe_ptr()
     var op = out.tile()
     var fill = Scalar[dtype](cval)
     var half = size // 2
@@ -1065,7 +1065,7 @@ def _rank_filter_sizes[
     var ctx = src.context()
     var count = src.size()
     var out = Dynamic[dtype, 1](row_major(_dyn_shape[1](count)), ctx)
-    var sp = src.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var sp = src.tile().unsafe_ptr()
     var op = out.tile()
     var fill = Scalar[dtype](cval)
 

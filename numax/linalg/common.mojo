@@ -16,7 +16,7 @@ from layout.layout import row_major
 from layout.tile_tensor import DefaultEngine
 
 from ..core.tensorlike import TensorLike
-from numax.core._drive import elementwise
+from numax.core._drive import _MutOf, elementwise
 from max.gpu.host import DeviceContext
 from std.collections import Array
 from std.sys.info import align_of, size_of
@@ -40,45 +40,39 @@ def _zeros[T: FloatLike, size: Int]() -> Array[T, size]:
 
 
 def _mut_view[
-    T: TensorLike
-](a: T) -> TileTensor[T.dtype, T.LayoutType, MutAnyOrigin]:
-    """`a`'s erased, writable view from a borrow: what the panel kernels'
-    `_View` parameters are spelled as, for an operand they only read.
+    T: TensorLike, origin: ImmOrigin, //
+](ref[origin] a: T) -> TileTensor[T.dtype, T.LayoutType, _MutOf[origin]]:
+    """`a`'s writable view from a borrow: what the panel kernels' `_View`
+    parameters are spelled as, for an operand they only read.
 
-    The old `Tensor.tile()` handed this out unconditionally; the tracked
-    one follows the binding, and a `TensorLike` argument this tier takes by
-    borrow yields a read-only tile. The kernels here copy their inputs into
-    scratch or read them under `matmul`, so the mutability added back is
-    never exercised. Do not use it for a destination.
+    `Tensor.tile()` follows the binding, and a `TensorLike` argument this
+    tier takes by borrow yields a read-only tile. The kernels here copy
+    their inputs into scratch or read them under `matmul`, so the
+    mutability added back is never exercised. Do not use it for a
+    destination.
     """
-    var v = a.tile()
-    return TileTensor[T.dtype, T.LayoutType, MutAnyOrigin](
-        ptr=v.unsafe_ptr()
-        .unsafe_mut_cast[True]()
-        .unsafe_origin_cast[MutAnyOrigin](),
-        layout=v.layout,
-    )
+    return _mut_view_as[T.dtype](a)
 
 
 def _mut_view_as[
-    dtype: DType, T: TensorLike
-](a: T) -> TileTensor[dtype, T.LayoutType, MutAnyOrigin]:
+    T: TensorLike, origin: ImmOrigin, //, dtype: DType
+](ref[origin] a: T) -> TileTensor[dtype, T.LayoutType, _MutOf[origin]]:
     """`_mut_view` with the lanes typed `dtype`, for a second operand under
     `where B.dtype == A.dtype`; see `TensorLike.tile_as`."""
     var v = a.tile()
-    return TileTensor[dtype, T.LayoutType, MutAnyOrigin](
+    return TileTensor[dtype, T.LayoutType, _MutOf[origin]](
         ptr=v.unsafe_ptr()
         .unsafe_bitcast[Scalar[dtype]]()
         .unsafe_mut_cast[True]()
-        .unsafe_origin_cast[MutAnyOrigin](),
+        .unsafe_origin_cast[_MutOf[origin]](),
         layout=v.layout,
     )
 
 
-comptime _Dense[dtype: DType] = TileTensor[
+comptime _Dense[dtype: DType, origin: MutOrigin] = TileTensor[
     dtype,
     type_of(row_major(Coord(0, 0))),
-    MutAnyOrigin,
+    origin,
     Engine=DefaultEngine[element_width=1],
 ]
 """A runtime-shaped, contiguous rank-2 view over an existing pointer.
@@ -91,7 +85,7 @@ step, contiguous because `matmul` reads its arguments as if they were.
 
 def _device_identity[
     dtype: DType, gpu: Bool = False
-](d: _Dense[dtype], rows: Int, cols: Int, ctx: DeviceContext) raises:
+](d: _Dense[dtype, _], rows: Int, cols: Int, ctx: DeviceContext) raises:
     """Write the `rows x cols` identity into the dense view `d`, in one
     launch on whichever target `gpu` names.
 

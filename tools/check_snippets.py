@@ -61,7 +61,7 @@ def check(job):
     """The error lines of one block's build, or None if it compiled."""
     src, path, line, code = job
     open(src, "w").write(program(code))
-    command = ["mojo", "build", "-j", "4", "--emit", "llvm", "-I", ".", src, "-o", src[:-5] + ".ll"]
+    command = ["mojo", "build", "--Werror", "-j", "4", "--emit", "llvm", "-I", ".", src, "-o", src[:-5] + ".ll"]
     if "gpu=True" in code or "DeviceContext()" in code:
         command[2:2] = ["--target-accelerator", "sm_80"]
     result = subprocess.run(command, capture_output=True, text=True)

@@ -1065,14 +1065,14 @@ def _ks_gaps_device[
     var tv = top.tile()
     reduce_all[monoid="max", gpu=True](
         _flat_unchecked(gaps),
-        tv.slice[0:1]().as_unsafe_any_origin(),
+        tv.slice[0:1](),
         identity,
         n1 + n2,
         Optional(ctx),
     )
     reduce_all[monoid="max", gpu=True](
         _flat_unchecked(flipped),
-        tv.slice[1:2]().as_unsafe_any_origin(),
+        tv.slice[1:2](),
         identity,
         n1 + n2,
         Optional(ctx),
@@ -2270,11 +2270,9 @@ def chi2_contingency[
             # The margins, one lane per row and one per column.
             var row = Static[dtype, r]._uninitialized(ctx)
             var col = Static[dtype, c]._uninitialized(ctx)
-            var src = (
-                observed.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-            )
-            var rs = row.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-            var cs = col.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+            var src = observed.tile().unsafe_ptr()
+            var rs = row.tile().unsafe_ptr()
+            var cs = col.tile().unsafe_ptr()
 
             @always_inline
             def margins[
@@ -2301,17 +2299,11 @@ def chi2_contingency[
             var total = _tsum[gpu=True](row)
             var expected = Static[dtype, r, c]._uninitialized(ctx)
             var terms = Static[dtype, r, c]._uninitialized(ctx)
-            var op = (
-                observed.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-            )
-            var rp = row.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-            var cp = col.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-            var ep = (
-                expected.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-            )
-            var tp = (
-                terms.tile().unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
-            )
+            var op = observed.tile().unsafe_ptr()
+            var rp = row.tile().unsafe_ptr()
+            var cp = col.tile().unsafe_ptr()
+            var ep = expected.tile().unsafe_ptr()
+            var tp = terms.tile().unsafe_ptr()
 
             @always_inline
             def cell[
@@ -2690,7 +2682,7 @@ def anderson[
     var log_cdf = List[Float64](capacity=n)
     var log_sf = List[Float64](capacity=n)
     var crit = List[Float64]()
-    var sig = List[Float64]()
+    var sig: List[Float64]
 
     if dist == "norm":
         var mean = 0.0

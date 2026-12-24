@@ -222,7 +222,7 @@ def _select_pair[
     the last round's right stripe rather than the whole tail.
     """
     var n = len(values)
-    var p = values.unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var p = values.unsafe_ptr()
     var left = 0
     var right = n - 1
 
@@ -296,12 +296,7 @@ def _select_pair[
 
 def _floyd_rivest_range[
     dtype: DType
-](
-    p: Pointer[Scalar[dtype], MutAnyOrigin],
-    var left: Int,
-    var right: Int,
-    k: Int,
-):
+](p: MutPointer[Scalar[dtype], _], var left: Int, var right: Int, k: Int,):
     """Iterative Floyd-Rivest selection on `[left, right]` for target `k`."""
     while right > left:
         if right - left > 600:

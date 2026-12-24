@@ -467,7 +467,7 @@ def gmres[
     var inv_d = _jacobi_inv_diag[dtype](a)
     var abs_tol = tol * b_norm
     var total_iters = 0
-    var res_norm = b_norm
+    var res_norm: Float64
 
     for _ in range(max_restarts):
         var r = b_vec - spmv(a, x)
@@ -750,7 +750,7 @@ def eigsh[
         order.append(i)
     for i in range(steps):
         for j in range(i + 1, steps):
-            var swap = False
+            var swap: Bool
             if which == "SA":
                 swap = vals_t[order[j]] < vals_t[order[i]]
             elif which == "LM":
@@ -868,7 +868,7 @@ def eigs[
             var ii = im_h[order[i]]
             var rj = re_h[order[j]]
             var ij = im_h[order[j]]
-            var swap = False
+            var swap: Bool
             if which == "LR":
                 swap = rj > ri
             elif which == "SR":

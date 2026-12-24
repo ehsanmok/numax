@@ -297,8 +297,12 @@ survey of what MAX does ship.
   `TensorView(a.tile().tile[4, 4](0, 0), a.context())` without a copy. `tile()`
   borrows `self` at the mutability of the binding (`ref self`, origin
   tracked), so a read-only routine can take a `Tensor` by borrow and still
-  view it; MAX's implicit origin cast erases to the `MutAnyOrigin` the
-  kernels spell, with parameter inference intact. `Tensor` is
+  view it. A closure that captures the tile keeps the tensor alive until
+  the launch is made, which is why the drivers never erase an origin to
+  get one. A blocked factorization passing two views of one matrix keeps
+  the first tracked and marks the second (`_second_view`,
+  `numax/linalg/panel.mojo`), and a kernel named to `enqueue_function`
+  spells `MutAnyOrigin`, to which MAX's implicit cast erases. `Tensor` is
   `DevicePassable` with that erased view as its `device_type`, so
   `enqueue_function` takes the tensor itself.
   `to_array`/`to_tensor` are the seam to the `Array[T, n]` half of the

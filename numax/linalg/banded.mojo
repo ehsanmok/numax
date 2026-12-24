@@ -74,7 +74,7 @@ from max.gpu.host import DeviceContext
 from ..core.tensorlike import TensorLike, TensorView, dim, is_row_major
 from numax.core.rowwise import RowCoord
 from layout import Coord, coord_to_index_list
-from numax.core._drive import elementwise
+from numax.core._drive import _dense, elementwise
 
 from ..core.rowwise import reduce_all
 from ..core._drive import _notice
@@ -108,14 +108,14 @@ def _tridiagonal_device[
     var rhs2 = Static[dtype, n]._uninitialized(ctx)
     var s = 1
     while s < n:
-        var a = sub.tile().as_unsafe_any_origin()
-        var b = diag.tile().as_unsafe_any_origin()
-        var c = sup.tile().as_unsafe_any_origin()
-        var d = rhs.tile().as_unsafe_any_origin()
-        var a2 = sub2.tile().as_unsafe_any_origin()
-        var b2 = diag2.tile().as_unsafe_any_origin()
-        var c2 = sup2.tile().as_unsafe_any_origin()
-        var d2 = rhs2.tile().as_unsafe_any_origin()
+        var a = _dense(sub)
+        var b = _dense(diag)
+        var c = _dense(sup)
+        var d = _dense(rhs)
+        var a2 = sub2.tile()
+        var b2 = diag2.tile()
+        var c2 = sup2.tile()
+        var d2 = rhs2.tile()
 
         @always_inline
         def reduce[
@@ -156,8 +156,8 @@ def _tridiagonal_device[
         swap(rhs, rhs2)
         s *= 2
     var x = Static[dtype, n]._uninitialized(ctx)
-    var bv = diag.tile().as_unsafe_any_origin()
-    var dv = rhs.tile().as_unsafe_any_origin()
+    var bv = _dense(diag)
+    var dv = _dense(rhs)
     var xv = x.tile()
 
     @always_inline
@@ -245,7 +245,7 @@ def solve_banded[
             var sub = Static[A.dtype, n]._uninitialized(ctx)
             var diag = Static[A.dtype, n]._uninitialized(ctx)
             var sup = Static[A.dtype, n]._uninitialized(ctx)
-            var abv = ab.tile().as_unsafe_any_origin()
+            var abv = _dense(ab)
             var sv = sub.tile()
             var dv = diag.tile()
             var uv = sup.tile()
@@ -554,7 +554,7 @@ def solveh_banded[
             var sub = Static[A.dtype, n]._uninitialized(ctx)
             var diag = Static[A.dtype, n]._uninitialized(ctx)
             var sup = Static[A.dtype, n]._uninitialized(ctx)
-            var abv = ab.tile().as_unsafe_any_origin()
+            var abv = _dense(ab)
             var sv = sub.tile()
             var dv = diag.tile()
             var uv = sup.tile()
@@ -754,10 +754,12 @@ def _circulant_divide[
     divides `fft(b)` by `fft(c)` in place and writes each `|fft(c)_k|^2`,
     a device `min` over those checks for a zero eigenvalue, and the inverse
     transform's real half is the answer."""
-    var cr = c_spectrum[0].tile().as_unsafe_any_origin()
-    var ci = c_spectrum[1].tile().as_unsafe_any_origin()
-    var br = b_spectrum[0].tile().as_unsafe_any_origin()
-    var bi = b_spectrum[1].tile().as_unsafe_any_origin()
+    var cr = _dense(c_spectrum[0])
+    var ci = _dense(c_spectrum[1])
+    # Written in place, so each half needs an owner of its own.
+    var b_re, b_im = b_spectrum^
+    var br = b_re.tile()
+    var bi = b_im.tile()
     var magnitudes = Static[dtype, n]._uninitialized(ctx)
     var mv = magnitudes.tile()
 
@@ -793,7 +795,7 @@ def _circulant_divide[
             " fft(c)."
         )
     _ = c_spectrum^
-    var solved = ifft[dtype, n, True](b_spectrum^)
+    var solved = ifft[dtype, n, True]((b_re^, b_im^))
     return _same_order(solved[0], Static[dtype, n]._static_layout())
 
 
