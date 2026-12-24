@@ -14,7 +14,6 @@ from std.testing import (
 
 from numax.core.tensor import Static, _dyn_shape, _same_order, asarray
 from numax.interpolate import (
-    CloughTocher2DInterpolator,
     LinearNDInterpolator,
     NearestNDInterpolator,
     RBFInterpolator,

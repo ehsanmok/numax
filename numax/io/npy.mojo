@@ -48,9 +48,9 @@ from std.sys.info import size_of
 
 from max.gpu.host import DeviceContext
 
-from layout.layout import TensorLayout, row_major
-from ..core.tensorlike import TensorLike, TensorView, dim, is_row_major
-from ..core.tensor import Dynamic, Static, Tensor, _context, _dyn_shape_from
+from layout.layout import row_major
+from ..core.tensorlike import TensorLike, dim
+from ..core.tensor import Dynamic, Static, _context, _dyn_shape_from
 
 
 # The magic's first byte is 0x93, which is not valid UTF-8 on its own: a

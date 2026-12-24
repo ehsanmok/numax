@@ -21,7 +21,6 @@ Run with: `pixi run example-quadrature`
 
 from std.math import cos as cos_f64
 from std.math import exp as exp_f64
-from std.math import sin as sin_f64
 
 from numax import (
     Dual,

@@ -192,15 +192,6 @@ def _monoid_width[dtype: DType, monoid: StaticString, gpu: Bool]() -> Int:
             )
 
 
-comptime _ASSOCIATIVE[monoid: StaticString] = monoid == "sum"
-"""Whether `rowwise.launch` may widen the CPU accumulator on a long row.
-
-Only the sum. MAX's own rule: the widening reorders the accumulation, which
-is free for an additive fold and not for `prod`'s rounding, so `prod`, `max`
-and `min` run the narrow chain. It is ignored on GPU.
-"""
-
-
 def reduce_all[
     dtype: DType,
     Contribute: (def[w: Int](SIMD[dtype, w], RowCoord[1]) -> SIMD[dtype, w])

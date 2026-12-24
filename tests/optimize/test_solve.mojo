@@ -6,7 +6,6 @@ derivative, which is the point.
 """
 
 from std.math import cos as cos_f64
-from std.math import sqrt as sqrt_f64
 from std.testing import TestSuite, assert_almost_equal, assert_true
 
 from numax import Dual, FloatLike

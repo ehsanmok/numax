@@ -11,7 +11,7 @@ from std.testing import (
 )
 
 from numax.core.tensor import Static
-from numax.io import NpzArchive, loadtxt, loadtxt_1d, loadz, savetxt, savez
+from numax.io import loadtxt, loadtxt_1d, loadz, savetxt, savez
 
 
 def test_npz_roundtrip_multiple_tensors() raises:

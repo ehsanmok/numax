@@ -59,7 +59,7 @@ from std.testing import (
 
 from max.gpu.host import DeviceContext
 
-from numax.core import Dynamic, Static, Tensor, tanh, zeros_dyn
+from numax.core import Static, tanh, zeros_dyn
 from numax.core.libm import exp as _std_exp
 from numax.core.libm import log as _std_log
 from numax.core.libm import cosh as _std_cosh

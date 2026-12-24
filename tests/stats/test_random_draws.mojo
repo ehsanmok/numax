@@ -10,12 +10,7 @@ seed agree draw for draw.
 """
 
 from std.math import exp, sqrt
-from std.testing import (
-    TestSuite,
-    assert_almost_equal,
-    assert_equal,
-    assert_true,
-)
+from std.testing import TestSuite, assert_equal, assert_true
 
 from numax.stats import Generator
 

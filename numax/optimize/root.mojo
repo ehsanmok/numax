@@ -28,7 +28,6 @@ these, and either of these answers the same systems.
 """
 
 from numax.core._repr import write_struct
-from std.math import sqrt as _sqrt
 
 from max.gpu.host import DeviceContext
 

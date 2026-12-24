@@ -30,7 +30,6 @@ functions. **Extend.**
 from layout import Coord, coord_to_index_list
 from layout.layout import row_major
 from numax.core._drive import elementwise
-from max.gpu.host import DeviceContext
 from std.math import exp as _exp, log as _log, nan as _nan, sqrt as _sqrt
 
 from ..core.tensorlike import TensorLike
@@ -38,13 +37,7 @@ from ..core.tensor import Dynamic, _dyn_shape, _same_order, asarray, copy
 from ..linalg.lu import _lu_factor_runtime
 from ..spatial.geometry import Delaunay
 from ..spatial.kdtree import KDTree
-
-
-def _target[gpu: Bool]() -> StaticString:
-    comptime if gpu:
-        return "gpu"
-    else:
-        return "cpu"
+from ..core._drive import _target
 
 
 struct NearestNDInterpolator[dtype: DType, gpu: Bool = False](Movable):

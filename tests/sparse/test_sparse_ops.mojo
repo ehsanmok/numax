@@ -8,9 +8,7 @@ from numax.core.tensor import Dynamic, Static, _dyn_shape
 from numax.linalg.blas import matmul
 from numax.sparse import (
     COOMatrix,
-    CSCMatrix,
     CSRMatrix,
-    diags_sparse,
     eye_sparse,
     random_sparse,
     spdiags,

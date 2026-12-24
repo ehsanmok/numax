@@ -58,7 +58,7 @@ from layout.layout import row_major
 from numax.core._drive import _dense, elementwise
 
 from ..core._drive import _check_device, _notice
-from ..core.tensorlike import TensorLike, TensorView, dim, is_row_major
+from ..core.tensorlike import TensorLike, dim, is_row_major
 from ..core.tensor import Dynamic, Static, _dyn_shape
 from ..fft.fft import Spectrum, _rfft, irfft, next_fast_len
 from std.math import cos as _cos, sin as _sin

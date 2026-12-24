@@ -86,7 +86,7 @@ from layout import Coord, coord_to_index_list
 from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
 
-from ..core.tensorlike import TensorLike, TensorView, dim, is_row_major
+from ..core.tensorlike import TensorLike, dim
 from ..core.tensor import Static
 
 comptime _PI = 3.141592653589793

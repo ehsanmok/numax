@@ -26,7 +26,6 @@ from numax.linalg import (
     lstsq,
     matmul,
     matrix_rank,
-    matvec,
     pinv,
     schur,
     svd,

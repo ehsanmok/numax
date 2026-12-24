@@ -15,8 +15,8 @@ from std.testing import (
     assert_true,
 )
 
-from numax import Compensated, Dual, FloatLike
-from numax.linalg import NORM_FRO, NORM_INF
+from numax import Compensated, Dual
+from numax.linalg import NORM_INF
 from numax.linalg import (
     asum,
     axpy,

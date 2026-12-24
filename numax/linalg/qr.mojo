@@ -28,12 +28,11 @@ from layout import Coord, TileTensor, coord_to_index_list
 from layout.layout import TensorLayout, row_major
 from numax.core._drive import _max_matmul
 from std.sys.info import align_of
-from std.utils import IndexList
 
 from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
 
-from ..core.tensorlike import TensorLike, TensorView, dim, is_row_major
+from ..core.tensorlike import TensorLike, dim
 from ..core.tensor import (
     _canonical,
     Dynamic,
@@ -47,7 +46,9 @@ from ..core.tensor import (
 )
 
 from .basic import pinv
-from .blas import _target, matvec
+from .blas import (
+    matvec,
+)
 from .common import _mut_view, _mut_view_as, _Dense, _vector_aligned
 from .panel import (
     _PANEL_THREADS,
@@ -59,11 +60,12 @@ from .panel import (
     pack_block,
     pack_reflectors,
 )
-from .triangular import _solve_triangular_vector, _trsv, solve_triangular
+from .triangular import _solve_triangular_vector, _trsv
 from std.collections import Array
 from ..core.numeric import FloatLike
 from ._array.qr import lstsq as _array_lstsq
 from ._array.qr import qr as _array_qr
+from ..core._drive import _target
 
 
 comptime _MIN_GEMM_COLS = 2

@@ -15,12 +15,7 @@ agree, and a single `Int` could not describe them.
 
 from std.collections import Array
 from std.math import sqrt as sqrt_f64
-from std.testing import (
-    TestSuite,
-    assert_almost_equal,
-    assert_equal,
-    assert_true,
-)
+from std.testing import TestSuite, assert_almost_equal, assert_equal
 
 from max.gpu.host import DeviceContext
 

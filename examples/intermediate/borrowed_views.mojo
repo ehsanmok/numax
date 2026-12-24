@@ -16,7 +16,6 @@ is the compile-time-shaped block, `a[1:2]` a row slice, and both come back
 as `TensorView`s over `a`'s own storage.
 """
 
-from layout import Coord
 
 from numax.core.tensor import Static, arange_n, reshape, zeros
 from numax.core.elementwise import exp

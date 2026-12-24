@@ -40,21 +40,9 @@ from std.random.philox import Random
 
 from ..core.rowwise import reduce_all
 from ..core.tensorlike import TensorLike
-from ..core.tensor import Dynamic, _dyn_shape, _same_order, asarray, copy
+from ..core.tensor import _as_rows, asarray, copy, _dyn_shape, Dynamic
 from ..stats.random import Generator
-
-
-def _target[gpu: Bool]() -> StaticString:
-    comptime if gpu:
-        return "gpu"
-    else:
-        return "cpu"
-
-
-def _rows[
-    T: TensorLike
-](a: T) raises -> Dynamic[T.dtype, 2] where T.LayoutType.rank == 2:
-    return _same_order(a, row_major(_dyn_shape[2](a.dim_at(0), a.dim_at(1))))
+from ..core._drive import _target
 
 
 struct VQResult[dtype: DType](Movable, Writable):
@@ -334,7 +322,7 @@ def whiten[
         If a device operation fails.
     """
     comptime dtype = T.dtype
-    var x = _rows(obs)
+    var x = _as_rows(obs)
     var ctx = x.context()
     var n = x.dim[0]()
     var k = x.dim[1]()
@@ -413,8 +401,8 @@ def vq[
             " features, codes ",
             code_book.dim_at(1),
         )
-    var book = rebind_var[Dynamic[O.dtype, 2]](_rows(code_book))
-    return _vq[O.dtype, gpu](_rows(obs), book)
+    var book = rebind_var[Dynamic[O.dtype, 2]](_as_rows(code_book))
+    return _vq[O.dtype, gpu](_as_rows(obs), book)
 
 
 def _kmeans_run[
@@ -482,8 +470,8 @@ def kmeans[
         )
     if guess.dim_at(0) < 1:
         raise Error("kmeans: asked for 0 clusters")
-    var book = rebind_var[Dynamic[O.dtype, 2]](_rows(guess))
-    return _kmeans_run[O.dtype, gpu](_rows(obs), book^, thresh)
+    var book = rebind_var[Dynamic[O.dtype, 2]](_as_rows(guess))
+    return _kmeans_run[O.dtype, gpu](_as_rows(obs), book^, thresh)
 
 
 def kmeans[
@@ -523,7 +511,7 @@ def kmeans[
         )
     if iter < 1:
         raise Error("kmeans: iter must be at least 1")
-    var x = _rows(obs)
+    var x = _as_rows(obs)
     var best = KMeansResult[dtype](
         Dynamic[dtype, 2](row_major(_dyn_shape[2](0, x.dim[1]())), x.context()),
         Float64.max,
@@ -591,8 +579,8 @@ def kmeans2[
         )
     if iter < 1:
         raise Error("kmeans2: iter must be at least 1")
-    var book = rebind_var[Dynamic[D.dtype, 2]](_rows(guess))
-    return _kmeans2_run[D.dtype, gpu](_rows(data), book^, iter)
+    var book = rebind_var[Dynamic[D.dtype, 2]](_as_rows(guess))
+    return _kmeans2_run[D.dtype, gpu](_as_rows(data), book^, iter)
 
 
 def kmeans2[
@@ -627,7 +615,7 @@ def kmeans2[
         )
     if iter < 1:
         raise Error("kmeans2: iter must be at least 1")
-    var x = _rows(data)
+    var x = _as_rows(data)
     var start = _keep_rows[D.dtype, gpu](
         x, _distinct_indices(rng._advance(), n, k)
     )

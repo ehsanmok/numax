@@ -8,8 +8,7 @@ complex matrix product directly to MAX's `elementwise` and `linalg.matmul`
 engines, and converts zero-copy to and from `numax.fft.Spectrum`.
 """
 
-from layout import Coord, TileTensor
-from layout.layout import TensorLayout, row_major
+from layout.layout import TensorLayout
 from max.gpu.host import DeviceContext
 from std.math import sqrt as _sqrt
 
@@ -29,12 +28,10 @@ from .ops import (
 )
 from .tensor import (
     Dynamic,
-    Static,
     Tensor,
     _HAS_AUTO_GPU,
     _LayoutOf,
     _context,
-    _dyn_shape,
     ones,
     zeros,
     zeros_dyn,

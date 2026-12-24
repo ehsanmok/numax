@@ -37,6 +37,7 @@ from numax.core._drive import elementwise
 from ..core.tensorlike import TensorLike
 from ..core.tensor import Dynamic, _dyn_shape, _same_order, asarray
 from ..spatial.distance import pdist, squareform
+from ..core._drive import _target
 
 comptime _SINGLE = 0
 comptime _COMPLETE = 1
@@ -45,13 +46,6 @@ comptime _WEIGHTED = 3
 comptime _CENTROID = 4
 comptime _MEDIAN = 5
 comptime _WARD = 6
-
-
-def _target[gpu: Bool]() -> StaticString:
-    comptime if gpu:
-        return "gpu"
-    else:
-        return "cpu"
 
 
 def _method_code(method: StaticString) raises -> Int:

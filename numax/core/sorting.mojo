@@ -71,7 +71,6 @@ from nn.gather_scatter import (
     gather_elements as _nn_gather_elements,
 )
 from nn.topk import top_k as _max_top_k
-from std.collections import Array
 
 from .rowwise import RowCoord
 from layout import Coord, TileTensor, coord_to_index_list
@@ -97,7 +96,6 @@ from .tensor import (
     _dyn_shape,
     _dyn_shape_from,
     _extents_of,
-    _product,
     _stretch_strides,
     _strides_of,
     broadcast_shapes,

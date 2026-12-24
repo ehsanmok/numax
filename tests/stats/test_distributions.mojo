@@ -15,7 +15,7 @@ from std.math import atan, pi
 from std.math import exp as exp_f64
 from std.testing import TestSuite, assert_almost_equal, assert_true
 
-from numax import Dual, FloatLike
+from numax import Dual
 from numax.stats import (
     beta,
     binom,

@@ -22,7 +22,6 @@ from std.builtin.sort import sort as _sort
 from std.math import exp as _exp, log as _log, sqrt as _sqrt
 from std.utils.numerics import inf as _inf
 
-from layout.layout import TensorLayout
 
 from ..core._drive import _check_device, _notice
 from ..core.elementwise import (
@@ -33,8 +32,8 @@ from ..core.elementwise import (
 )
 from ..core.logic import any as _any, equal, greater, logical_and
 from ..core.ops import divide, multiply, subtract
-from ..core.tensorlike import TensorLike, dim, is_row_major
-from ..core.tensor import Static, Tensor, zeros_like
+from ..core.tensorlike import TensorLike, is_row_major
+from ..core.tensor import zeros_like
 from .statistics import (
     max as _tmax,
     median as _tmedian,

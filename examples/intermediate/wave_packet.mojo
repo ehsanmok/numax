@@ -21,12 +21,12 @@ Two limitations are visible in the code rather than hidden by it:
   copying the grid out element by element. This example stays in real space.
 """
 
-from std.math import cos, exp, sin, sqrt
+from std.math import cos, exp, sin
 
 from max.gpu.host import DeviceContext
 
 from numax import Dual, FloatLike
-from numax.core.tensor import Static, Tensor, linspace, meshgrid
+from numax.core.tensor import Static, linspace, meshgrid
 from numax.core.ops import add, multiply
 from numax.stats import sum
 from numax.core.functional import map

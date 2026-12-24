@@ -13,7 +13,7 @@ from numax.core import set_fallback
 from numax.core.elementwise import clip, exp, sin
 from numax.core.logic import all as tensor_all, greater, isclose
 from numax.core.ops import add, multiply
-from numax.core.tensor import Static, linspace, ones, zeros
+from numax.core.tensor import linspace, ones, zeros
 from numax.fft.fft import fft, ifft, irfft, rfft
 from numax.linalg.blas import dot, matmul, nrm2
 from numax.stats.statistics import (

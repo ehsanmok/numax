@@ -10,12 +10,7 @@ against the `FloatLike` ones; and `rvs` by the moments of its draws.
 """
 
 from std.math import sqrt
-from std.testing import (
-    TestSuite,
-    assert_almost_equal,
-    assert_equal,
-    assert_true,
-)
+from std.testing import TestSuite, assert_almost_equal, assert_true
 
 from max.gpu.host import DeviceContext
 

@@ -25,20 +25,23 @@ from layout.layout import row_major
 from layout.tile_tensor import DefaultEngine
 from numax.core._drive import elementwise
 from std.math import sqrt as _sqrt
-from std.utils import IndexList
 
-from .common import _mut_view, _mut_view_as
-from ..core.tensorlike import TensorLike, TensorView, dim, is_row_major
+from .common import _mut_view
+from ..core.tensorlike import TensorLike, dim, is_row_major
 from ..core.tensor import Static
 from ..core.rowwise import max_axis, reduce_all, sum_axis
 
-from .blas import _target, asum as _asum, nrm2 as _nrm2
+from .blas import (
+    asum as _asum,
+    nrm2 as _nrm2,
+)
 from .eigen import svdvals
 from std.collections import Array
 from ..core.numeric import FloatLike
 from ._array.misc import cond as _array_cond
 from ._array.misc import norm as _array_norm
 from ._array.misc import trace as _array_trace
+from ..core._drive import _target
 
 
 comptime NORM_FRO = 0

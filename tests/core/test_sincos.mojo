@@ -4,7 +4,6 @@
 three are checked against (or, for `Compensated`, checked to beat).
 """
 
-from std.math import cos as cos_f64
 from std.math import pi
 from std.math import sin as sin_f64
 from std.testing import TestSuite, assert_almost_equal, assert_true

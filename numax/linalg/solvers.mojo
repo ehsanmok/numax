@@ -41,7 +41,9 @@ from ..core.tensor import (
 )
 from ..core.ops import add, multiply, subtract
 from .basic import inverse
-from .blas import _target, matmul
+from .blas import (
+    matmul,
+)
 from .common import _mut_view
 from .eigen import schur
 from .lu import lu_factor
@@ -49,6 +51,7 @@ from .misc import norm
 from .qr import qr_factor
 from .triangular import solve_triangular
 from .panel import _PANEL_THREADS, trsyl_column
+from ..core._drive import _target
 
 
 def _trsyl[

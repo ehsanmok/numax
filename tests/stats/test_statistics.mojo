@@ -22,7 +22,7 @@ from std.testing import (
 from max.gpu.host import DeviceContext
 
 from numax import Compensated
-from numax.core.tensor import Static, Tensor, full, reshape, arange_n
+from numax.core.tensor import Static, full, reshape, arange_n
 from numax.core.tensorlike import TensorView
 from numax.core.numeric import FloatLike
 from numax.stats import (

@@ -32,10 +32,10 @@ from std.math import isinf as _isinf, sqrt as _sqrt
 from layout import Coord, coord_to_index_list
 from layout.layout import row_major
 from numax.core._drive import elementwise
-from max.gpu.host import DeviceContext
 
 from ..core.tensorlike import TensorLike
 from ..core.tensor import Dynamic, _dyn_shape, _same_order, asarray
+from ..core._drive import _target
 
 
 def _minkowski_dist[
@@ -76,13 +76,6 @@ comptime _STACK = 64
 """The traversal stack's depth. A median-split tree over `n` points is
 `log2(n / leafsize)` deep, and the walk pushes at most one sibling per
 level, so 64 covers any `n` that fits in memory."""
-
-
-def _target[gpu: Bool]() -> StaticString:
-    comptime if gpu:
-        return "gpu"
-    else:
-        return "cpu"
 
 
 struct KDQuery[dtype: DType](Movable, Writable):

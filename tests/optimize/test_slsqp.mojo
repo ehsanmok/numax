@@ -10,7 +10,6 @@ from std.math import inf as _inf, sqrt
 from std.testing import (
     TestSuite,
     assert_almost_equal,
-    assert_equal,
     assert_raises,
     assert_true,
 )

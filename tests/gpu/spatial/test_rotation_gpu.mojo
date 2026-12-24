@@ -1,7 +1,6 @@
 """GPU test for `Rotation.apply` on device-resident vectors."""
 
 from max.gpu.host import DeviceContext
-from std.math import pi
 from std.testing import TestSuite, assert_almost_equal
 
 from numax.core.tensor import Static

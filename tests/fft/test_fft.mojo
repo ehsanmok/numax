@@ -2,7 +2,7 @@ from std.collections import Array
 from std.math import cos, sin
 from std.testing import TestSuite, assert_almost_equal, assert_true
 
-from numax import Complex, Dual, FloatLike
+from numax import Complex, Dual
 from numax.fft import (
     circular_convolve,
     fft,

@@ -43,7 +43,6 @@ and until `libm` replaced them every row below sat on that floor rather
 than on its algorithm's error. The rows now read the algorithms.
 """
 
-from std.math import sqrt as std_sqrt
 from std.memory import bitcast
 
 from numax import (

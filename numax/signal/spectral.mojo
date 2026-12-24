@@ -54,7 +54,7 @@ from layout import Coord, coord_to_index_list
 from numax.core._drive import _dense, elementwise
 from max.gpu.host import DeviceContext
 
-from ..core.tensorlike import TensorLike, TensorView, dim, is_row_major
+from ..core.tensorlike import TensorLike, dim, is_row_major
 from ..core.tensor import _canonical, _same_order, Static, zeros
 from ..fft.fft import Spectrum, _as_matrix, _dft, fft, ifft, irfft
 from .windows import get_window

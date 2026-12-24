@@ -23,7 +23,6 @@ from numax.stats import (
     argmax,
     argmin,
     cumprod,
-    cumsum,
     max,
     mean,
     median,

@@ -23,20 +23,15 @@ from std.math import (
     exp as _exp,
     log as _log,
     pi as _pi,
-    sin as _sin,
     sqrt as _sqrt,
     tan as _tan,
 )
 
-from ..core._drive import elementwise
-from ..core.tensor import Dynamic, Static, _dyn_shape, _same_order, asarray
-
-
-def _target[gpu: Bool]() -> StaticString:
-    comptime if gpu:
-        return "gpu"
-    else:
-        return "cpu"
+from ..core._drive import (
+    elementwise,
+    _target,
+)
+from ..core.tensor import Dynamic, _dyn_shape, asarray
 
 
 # Deterministic splitmix64 / xoshiro-style PRNG for reproducible global search.

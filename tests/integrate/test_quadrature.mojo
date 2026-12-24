@@ -5,7 +5,6 @@ is exact rather than a reference-library number.
 """
 
 from std.math import cos as cos_f64
-from std.math import exp as exp_f64
 from std.math import sin as sin_f64
 from std.testing import TestSuite, assert_almost_equal, assert_true
 
@@ -16,7 +15,6 @@ from numax import (
     chebyshev_u,
     hermite_h,
     laguerre_l,
-    legendre_p,
 )
 from numax.integrate import gauss_legendre, simpson, trapezoid
 

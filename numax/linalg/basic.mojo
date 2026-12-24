@@ -30,13 +30,11 @@ from numax.core._repr import write_struct
 from layout import Coord
 from layout.layout import TensorLayout, row_major
 
-from ..core.tensorlike import TensorLike, TensorView, dim, is_row_major
+from ..core.tensorlike import TensorLike, dim
 from ..core.tensor import (
     _canonical,
     Dynamic,
     Static,
-    Tensor,
-    _LayoutOf,
     _dyn_shape,
     _dyn_shape_from,
     _same_order,

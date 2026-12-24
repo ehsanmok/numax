@@ -42,7 +42,13 @@ from layout.layout import row_major
 from numax.core._drive import elementwise
 
 from ..core.tensorlike import TensorLike
-from ..core.tensor import Dynamic, _dyn_shape, _dyn_shape_from, _same_order
+from ..core.tensor import Dynamic, _dyn_shape, _same_order
+from ..core._drive import _target
+from .filters import (
+    _dims,
+    _shaped,
+    _strides,
+)
 
 comptime _NEAREST = 0
 comptime _WRAP = 1
@@ -52,13 +58,6 @@ comptime _CONSTANT = 4
 comptime _GRID_WRAP = 5
 comptime _GRID_CONSTANT = 6
 comptime _PREPAD = 12
-
-
-def _target[gpu: Bool]() -> StaticString:
-    comptime if gpu:
-        return "gpu"
-    else:
-        return "cpu"
 
 
 def _mode_code(mode: StaticString) raises -> Int:
@@ -259,41 +258,11 @@ def _poles(order: Int) -> SIMD[DType.float64, 2]:
     )
 
 
-def _dims[T: TensorLike](a: T) -> SIMD[DType.int64, 8]:
-    var out = SIMD[DType.int64, 8](1)
-    comptime for axis in range(T.LayoutType.rank):
-        out[axis] = Int64(a.dim_at(axis))
-    return out
-
-
-def _strides(dims: SIMD[DType.int64, 8], rank: Int) -> SIMD[DType.int64, 8]:
-    var out = SIMD[DType.int64, 8](1)
-    for axis in range(rank - 2, -1, -1):
-        out[axis] = out[axis + 1] * dims[axis + 1]
-    return out
-
-
 def _count(dims: SIMD[DType.int64, 8], rank: Int) -> Int:
     var total = 1
     for axis in range(rank):
         total *= Int(dims[axis])
     return total
-
-
-def _shaped[
-    dtype: DType, rank: Int
-](var flat: Dynamic[dtype, 1], dims: SIMD[DType.int64, 8]) raises -> Dynamic[
-    dtype, rank
-]:
-    var extents = List[Int](capacity=rank)
-    for axis in range(rank):
-        extents.append(Int(dims[axis]))
-    return Dynamic[dtype, rank](
-        flat._buffer,
-        row_major(_dyn_shape_from[rank](extents)),
-        flat._ctx,
-        flat.host_addressable,
-    )
 
 
 def _filter_axis[

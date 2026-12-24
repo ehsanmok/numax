@@ -28,7 +28,7 @@ from numax.core._drive import elementwise
 from ..core._drive import _check_device, _flat_out, _flat_unchecked, _notice
 from ..core.rowwise import reduce_all
 from ..core.sorting import _pack_device
-from ..core.tensorlike import TensorLike, TensorView, dim, is_row_major
+from ..core.tensorlike import TensorLike, dim, is_row_major
 from ..core.tensor import Dynamic, Static, _dyn_shape, asarray
 
 

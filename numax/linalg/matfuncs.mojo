@@ -77,7 +77,7 @@ from std.math import ceil as _ceil, log2 as _log2, sqrt as _sqrt
 from layout import row_major
 from max.gpu.host import DeviceContext
 
-from ..core.tensorlike import TensorLike, TensorView, dim, is_row_major
+from ..core.tensorlike import TensorLike, dim
 from ..core.tensor import (
     _canonical,
     _dyn_shape,
@@ -95,7 +95,7 @@ from ..core.ops import add, multiply, subtract
 from .blas import matmul
 from .eigen import schur
 from .lu import lu_factor
-from .misc import _matrix_norm, norm
+from .misc import _matrix_norm
 from ._array.matfuncs import expm as _array_expm
 from ._array.matfuncs import sqrtm as _array_sqrtm
 

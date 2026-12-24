@@ -13,11 +13,10 @@ picking a tier by import must get the same arithmetic.
 """
 
 from std.collections import Array
-from std.testing import TestSuite, assert_almost_equal, assert_true
+from std.testing import TestSuite, assert_almost_equal
 
 from max.gpu.host import DeviceContext
 
-from numax import FloatLike
 from numax.core.tensor import Static, transpose
 from numax.linalg import inner, kron, matmul, matrix_power
 from numax.linalg import inner

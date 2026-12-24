@@ -5,8 +5,7 @@ The claim under test is that a caller who wants to look at a number writes
 nested type prints both of its levels rather than only the outer one.
 """
 
-from std.collections import Array
-from std.testing import TestSuite, assert_equal, assert_true
+from std.testing import TestSuite, assert_equal
 
 from numax import (
     Compensated,

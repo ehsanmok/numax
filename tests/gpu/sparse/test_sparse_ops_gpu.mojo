@@ -6,14 +6,7 @@ from layout import row_major
 from std.testing import TestSuite, assert_almost_equal, assert_true
 
 from numax.core.tensor import Dynamic, _dyn_shape
-from numax.sparse import (
-    CSRMatrix,
-    random_sparse,
-    spdiags,
-    spmm,
-    spmv,
-    spsolve_triangular,
-)
+from numax.sparse import random_sparse, spdiags, spmm, spmv, spsolve_triangular
 
 
 def test_spmv_gpu_short_and_long_rows() raises:

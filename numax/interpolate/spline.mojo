@@ -81,8 +81,12 @@ comptime _HAS_AUTO_GPU = has_accelerator() and not is_defined[
 from std.utils.numerics import nan as _nan
 
 from ..core.rowwise import reduce_all
-from ..core.tensorlike import TensorLike, TensorView, dim, is_row_major
-from ..core.tensor import Static, copy
+from ..core.tensorlike import TensorLike, dim
+from ..core.tensor import (
+    _as_float64,
+    copy,
+    Static,
+)
 from ..linalg.banded import _tridiagonal_device, solve_banded
 from .interp import _interval
 
@@ -382,13 +386,6 @@ def _antiderivative(
 ) -> Float64:
     """`int_0^s (c0 + c1 t + c2 t^2 + c3 t^3) dt`."""
     return s * (c0 + s * (c1 / 2.0 + s * (c2 / 3.0 + s * (c3 / 4.0))))
-
-
-def _as_float64[dtype: DType](values: List[Scalar[dtype]]) -> List[Float64]:
-    var out = List[Float64](capacity=len(values))
-    for i in range(len(values)):
-        out.append(Float64(values[i]))
-    return out^
 
 
 def _sign[dtype: DType](v: Scalar[dtype]) -> Scalar[dtype]:

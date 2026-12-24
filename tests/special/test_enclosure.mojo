@@ -105,10 +105,6 @@ def test_degenerate_interval_is_the_point_value() raises:
     assert_almost_equal(j0(x).hi, j0(P(0.7)), atol=1e-12)
 
 
-def _dec(x: Float64) -> Float64:
-    return Dc.constant(x).to_float64()[0]
-
-
 def test_decimal_arithmetic_is_exact_through_a_kernel() raises:
     # `0.1 + 0.2` is exactly `0.3` here, and stays exact through the
     # arithmetic a kernel does with it -- the property `Decimal` exists for.

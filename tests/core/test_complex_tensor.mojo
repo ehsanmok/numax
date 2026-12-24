@@ -5,11 +5,8 @@ from max.gpu.host import DeviceContext
 from std.testing import TestSuite, assert_almost_equal, assert_equal
 
 from numax.core.complex_tensor import (
-    DynamicComplex,
     StaticComplex,
     complex_from_polar,
-    complex_ones,
-    complex_zeros,
     complex_zeros_dyn,
     vdot,
 )

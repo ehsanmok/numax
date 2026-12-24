@@ -26,16 +26,15 @@ from std.math import (
 from layout import Coord, coord_to_index_list
 from layout.layout import row_major
 from numax.core._drive import elementwise
-from max.gpu.host import DeviceContext
 
-from ..core.tensorlike import TensorLike, dim, is_row_major
+from ..core.tensorlike import TensorLike, dim
 from ..core.tensor import Dynamic, Static, _dyn_shape
 from ..core.elementwise import exp
 from ..linalg.cholesky import cholesky
 from ..linalg.triangular import solve_triangular
 from ..special.gamma import digamma as _digamma
 from .random import Generator, _standard_gamma, _word_normal
-from .statistics import _target
+from ..core._drive import _target
 
 comptime _LN_2PI = 1.8378770664093453
 comptime _LN_PI = 1.1447298858494002

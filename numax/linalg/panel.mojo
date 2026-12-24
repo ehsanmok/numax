@@ -63,7 +63,6 @@ from layout.layout import TensorLayout, row_major
 from numax.core._drive import _max_matmul
 from layout.tile_tensor import DefaultEngine
 
-from ..core.tensorlike import TensorLike, TensorView, dim, is_row_major
 from max.algorithm.functional import parallelize
 from numax.core._drive import elementwise
 from max.gpu import AddressSpace, barrier
@@ -71,7 +70,6 @@ from max.gpu.host import DeviceContext
 from max.gpu import block_dim, thread_idx
 from std.math import sqrt
 from std.sys.info import align_of, simd_width_of
-from std.utils import IndexList
 
 from .common import _Dense, _vector_aligned
 

@@ -35,9 +35,8 @@ from std.sys.info import size_of
 
 from max.gpu.host import DeviceContext
 
-from layout.layout import TensorLayout
-from ..core.tensorlike import TensorLike, TensorView, dim, is_row_major
-from ..core.tensor import Static, Tensor, _context
+from ..core.tensorlike import TensorLike, dim
+from ..core.tensor import Static, _context
 
 
 comptime _MAGIC = "NMX1"

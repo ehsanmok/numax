@@ -3,7 +3,7 @@ SciPy's digits -- the far tails included, where the naive forms underflow
 or cancel -- and for the identities between them: the round trip, the
 derivatives through `Dual`, and `expit` being `sigmoid`."""
 
-from std.math import exp as _exp, isinf, isnan, sqrt as _sqrt
+from std.math import exp as _exp, isinf, isnan
 from std.testing import TestSuite, assert_almost_equal, assert_true
 
 from numax import (

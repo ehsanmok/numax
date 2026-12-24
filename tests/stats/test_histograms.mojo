@@ -5,12 +5,7 @@ pairs, `bincount` with `minlength` and weights, and `digitize` on
 increasing and decreasing edges with both sides.
 """
 
-from std.testing import (
-    TestSuite,
-    assert_almost_equal,
-    assert_equal,
-    assert_true,
-)
+from std.testing import TestSuite, assert_almost_equal, assert_equal
 
 from max.gpu.host import DeviceContext
 

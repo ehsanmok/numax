@@ -27,7 +27,7 @@ from max.gpu.host import DeviceContext
 from numax import FloatLike
 from numax.core.tensor import Static
 from numax.core.tensorlike import TensorView
-from numax.optimize import MinimizeResult, minimize
+from numax.optimize import minimize
 from numax.optimize import minimize
 
 comptime dtype = DType.float64

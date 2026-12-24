@@ -54,18 +54,15 @@ from layout.layout import row_major
 from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
 
-from ..core._drive import _check_device, _notice
+from ..core._drive import (
+    _check_device,
+    _notice,
+    _target,
+)
 from ..core.tensorlike import TensorLike
 from ..core.tensor import Dynamic, _dyn_shape, _same_order, asarray
 from ..linalg.blas import matmul
 from ..linalg.lu import DynamicLU, _lu_factor_runtime
-
-
-def _target[gpu: Bool]() -> StaticString:
-    comptime if gpu:
-        return "gpu"
-    else:
-        return "cpu"
 
 
 struct Bounds(Copyable, Movable, Writable):

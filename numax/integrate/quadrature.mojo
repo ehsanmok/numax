@@ -32,7 +32,7 @@ from layout import Coord, coord_to_index_list
 from layout.layout import TensorLayout, row_major
 from numax.core._drive import elementwise
 
-from ..core.tensorlike import TensorLike, TensorView, dim, is_row_major
+from ..core.tensorlike import TensorLike, dim
 from ..core.tensor import Dynamic, Static, Tensor, _dyn_shape, _scan_device
 from ..core._drive import _check_device, _notice, _require_contiguous
 from ..core.rowwise import reduce_all

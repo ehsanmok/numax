@@ -3,7 +3,6 @@
 `expm_frechet`, and `Dynamic` parity across `pinv`, `expm`/`sqrtm`/`logm`,
 `solve_sylvester`, and `solve_continuous_lyapunov`."""
 
-from std.math import abs as _abs
 
 from layout import row_major
 from max.gpu.host import DeviceContext

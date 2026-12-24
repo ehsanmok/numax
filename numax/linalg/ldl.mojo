@@ -28,7 +28,6 @@ from max.gpu.host import DeviceContext
 from ..core.tensorlike import TensorLike, dim
 from ..core.tensor import Dynamic, Static, _dyn_shape, _same_order
 from .blas import matmul as _matmul
-from .common import _mut_view
 from .panel import _PANEL_THREADS, ldl_unpack_lower, sytf2_lower
 
 

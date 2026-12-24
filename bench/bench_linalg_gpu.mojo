@@ -54,18 +54,7 @@ from max.gpu.host import DeviceContext
 from std.benchmark import keep, run
 
 from numax.core.tensor import Static, transpose
-from numax.linalg import (
-    asum,
-    axpy,
-    cholesky,
-    dot,
-    lu_factor,
-    matmul,
-    matvec,
-    nrm2,
-    qr_factor,
-    solve,
-)
+from numax.linalg import cholesky, lu_factor, matmul, matvec, qr_factor, solve
 
 comptime dtype = DType.float32
 comptime warmup_iters = 2

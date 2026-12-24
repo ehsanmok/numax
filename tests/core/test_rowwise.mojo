@@ -13,7 +13,6 @@ path of the same functions is exercised by hand on real hardware.
 
 from max.gpu.host import DeviceContext
 from std.testing import TestSuite, assert_almost_equal, assert_equal
-from std.utils import IndexList
 
 from numax.core.tensor import Static, zeros, zeros_dyn
 from numax.core._drive import _flat

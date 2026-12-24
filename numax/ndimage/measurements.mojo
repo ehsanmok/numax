@@ -38,13 +38,7 @@ from ..core.tensor import (
     _same_order,
     _scan_device,
 )
-
-
-def _target[gpu: Bool]() -> StaticString:
-    comptime if gpu:
-        return "gpu"
-    else:
-        return "cpu"
+from ..core._drive import _target
 
 
 struct Labeled[rank: Int](Movable, Writable):

@@ -37,9 +37,8 @@ from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
 from std.math import log as _log
 from std.sys.info import align_of
-from std.utils import IndexList
 
-from ..core.tensorlike import TensorLike, TensorView, dim, is_row_major
+from ..core.tensorlike import TensorLike, dim
 from ..core.tensor import (
     Dynamic,
     Static,
@@ -50,12 +49,10 @@ from ..core.tensor import (
     zeros_dyn,
 )
 
-from .blas import _target
 from .common import _mut_view, _mut_view_as, _Dense, _vector_aligned
 from .panel import (
     _PANEL_THREADS,
     getrf2,
-    getrf_panel,
     laswp,
     laswp_matrix,
     pack_block,
@@ -70,6 +67,7 @@ from ._array.lu import lu as _array_lu
 from ._array.lu import PivotedLU
 from ._array.lu import lu_factor as _array_lu_factor
 from ._array.lu import slogdet as _array_slogdet
+from ..core._drive import _target
 
 
 struct LU[dtype: DType, n: Int, gpu: Bool = False](

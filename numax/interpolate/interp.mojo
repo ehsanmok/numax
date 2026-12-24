@@ -50,7 +50,7 @@ from layout import Coord, TileTensor, coord_to_index_list
 from layout.layout import TensorLayout
 from numax.core._drive import elementwise
 
-from ..core.tensorlike import TensorLike, TensorView, dim, is_row_major
+from ..core.tensorlike import TensorLike, dim
 from ..core._drive import _check_device, _notice
 from ..core.tensor import Static, vander
 from ..linalg.eigen import Eigenvalues, eigvals

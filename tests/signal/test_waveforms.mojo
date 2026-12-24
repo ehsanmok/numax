@@ -14,7 +14,6 @@ from std.testing import (
     assert_true,
 )
 
-from max.gpu.host import DeviceContext
 
 from numax.core.tensor import Static, linspace
 from numax.signal import chirp, sawtooth, square

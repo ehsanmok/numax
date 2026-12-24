@@ -10,7 +10,6 @@ from std.testing import (
 )
 
 from numax.core.tensor import (
-    Dynamic,
     Static,
     broadcast_arrays,
     put_mask,

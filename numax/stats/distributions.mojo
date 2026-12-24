@@ -131,11 +131,9 @@ quantile above `max_k` is silently reported as `max_k`. The default of
 a short scan around it, once `FloatLike` can round a seed to an integer.
 """
 
-from layout import Coord
-from layout.layout import TensorLayout
 
 from ..core.functional import _map_captured
-from ..core.tensorlike import TensorLike, dim, is_row_major
+from ..core.tensorlike import TensorLike, is_row_major
 from ..core.tensor import Tensor
 from max.gpu.host import DeviceContext
 

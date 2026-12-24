@@ -46,7 +46,6 @@ against `Si` and the Fresnel pair, which never take a logarithm.
 Nothing: MAX ships no exponential or trigonometric integrals. **Extend.**
 """
 
-from std.collections import Array
 
 from ..core.complex import Complex
 from ..core.numeric import FloatLike, blend, ge_indicator, max_of, min_of

@@ -4,7 +4,7 @@ from std.math import j0 as j0_f64
 from std.math import j1 as j1_f64
 from std.math import y0 as y0_f64
 from std.math import y1 as y1_f64
-from std.testing import TestSuite, assert_almost_equal, assert_true
+from std.testing import TestSuite, assert_almost_equal
 
 from numax import Dual, j0, j1, y0, y1
 

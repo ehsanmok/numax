@@ -48,7 +48,6 @@ than implying.
 
 from std.sys.info import size_of
 
-from layout.layout import TensorLayout
 
 from .tensorlike import TensorLike, is_row_major
 from .tensor import Dynamic, Tensor

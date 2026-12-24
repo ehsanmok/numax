@@ -33,7 +33,6 @@ from numax.core._repr import write_struct
 from layout import Coord
 from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
-from std.sys.info import simd_width_of
 
 from ..core.tensorlike import TensorLike, dim
 from ..core.tensor import _same_order, Static, copy
@@ -75,19 +74,12 @@ from ._array.ode import dopri5 as _array_dopri5
 from ._array.ode import dopri5_step as _array_dopri5_step
 from std.collections import Array
 from ._array.ode import rk4_system as _array_rk4_system
+from ..core._drive import _width
 
 
 @always_inline
 def _target[gpu: Bool]() -> StaticString:
     return "gpu" if gpu else "cpu"
-
-
-@always_inline
-def _width[dtype: DType, gpu: Bool]() -> Int:
-    comptime if gpu:
-        return 1
-    else:
-        return simd_width_of[dtype]()
 
 
 def _axpy_into[

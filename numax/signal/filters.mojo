@@ -62,16 +62,17 @@ from max.gpu.host import DeviceContext
 from layout.layout import row_major
 
 from ..core._drive import _MutOf, _check_device, _notice, _require_contiguous
-from ..core.tensorlike import TensorLike, TensorView, dim, is_row_major
+from ..core.tensorlike import TensorLike, dim, is_row_major
 from ..core.tensor import (
+    arange_n,
+    _as_float64,
+    asarray,
     _axis_gather,
     _canonical,
     _dyn_shape,
-    _same_order,
     Dynamic,
+    _same_order,
     Static,
-    arange_n,
-    asarray,
     zeros,
 )
 from ..core.ops import subtract
@@ -84,13 +85,6 @@ from ._array.signal import firwin as _array_firwin
 from ._array.signal import lfilter as _array_lfilter
 
 comptime _PI = 3.141592653589793
-
-
-def _as_float64[dtype: DType](values: List[Scalar[dtype]]) -> List[Float64]:
-    var out = List[Float64](capacity=len(values))
-    for i in range(len(values)):
-        out.append(Float64(values[i]))
-    return out^
 
 
 def _upload[

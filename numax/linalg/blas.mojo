@@ -38,25 +38,22 @@ to MAX, and leave the `Array` tier to the thing only it can do: run
 
 from numax.core.rowwise import RowCoord
 from layout import Coord, TileTensor, coord_to_index_list
-from layout.layout import TensorLayout, row_major
-from layout.tile_tensor import DefaultEngine
+from layout.layout import row_major
 from linalg.bmm import batched_matmul as _max_batched_matmul
 from numax.core._drive import _max_matmul
 from numax.core._drive import _can_auto_gpu, elementwise
 from max.gpu.host import DeviceContext
 from std.math import sqrt as _sqrt
 from std.sys.info import simd_width_of
-from std.utils import IndexList
 
 from ..core.rowwise import reduce_all
 from .common import _mut_view, _mut_view_as
-from ..core.tensorlike import TensorLike, TensorView, dim, is_row_major
+from ..core.tensorlike import TensorLike, dim, is_row_major
 from ..core.tensor import (
     _canonical_dyn,
     copy,
     Dynamic,
     Static,
-    Tensor,
     zeros_dyn,
     _dyn_shape,
     _dyn_shape_from,
@@ -73,12 +70,7 @@ from ._array.blas import matrix_power as _array_matrix_power
 from ._array.blas import matvec as _array_matvec
 from ._array.blas import nrm2 as _array_nrm2
 from ._array.blas import outer as _array_outer
-
-
-@always_inline
-def _target[gpu: Bool]() -> StaticString:
-    """MAX's `target` string for numax's `gpu: Bool` parameter."""
-    return "gpu" if gpu else "cpu"
+from ..core._drive import _target
 
 
 def _dot_impl[

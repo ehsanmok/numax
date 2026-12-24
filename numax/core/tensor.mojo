@@ -3244,6 +3244,34 @@ def _same_order[
     return result^
 
 
+def _vec[
+    dtype: DType
+](count: Int, ctx: DeviceContext) raises -> Dynamic[dtype, 1]:
+    """A zero-filled rank-1 run-time-shaped tensor of `count` elements."""
+    return Dynamic[dtype, 1](row_major(_dyn_shape[1](count)), ctx)
+
+
+def _as_vector[T: TensorLike](x: T) raises -> Dynamic[T.dtype, 1]:
+    """`x`'s elements as a rank-1 run-time-shaped tensor on its device, the
+    shape `take` can prove its axis against from inside a generic method."""
+    return _same_order(x, row_major(_dyn_shape[1](x.size())))
+
+
+def _as_rows[
+    T: TensorLike
+](a: T) raises -> Dynamic[T.dtype, 2] where T.LayoutType.rank == 2:
+    """`a` as a rank-2 run-time-shaped tensor on its device."""
+    return _same_order(a, row_major(_dyn_shape[2](a.dim_at(0), a.dim_at(1))))
+
+
+def _as_float64[dtype: DType](values: List[Scalar[dtype]]) -> List[Float64]:
+    """`values` widened to `Float64`, for a host fallback."""
+    var out = List[Float64](capacity=len(values))
+    for i in range(len(values)):
+        out.append(Float64(values[i]))
+    return out^
+
+
 def _axis_gather[
     T: TensorLike, L: TensorLayout, //, kind: StaticString
 ](a: T, layout: L, axis: Int, arg: Int) raises -> Tensor[T.dtype, L]:

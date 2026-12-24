@@ -78,10 +78,9 @@ outer product.
 from numax.core._repr import write_struct
 from std.builtin.sort import sort as _sort
 from std.math import sqrt as _sqrt
-from std.sys.info import simd_width_of
 
 from layout import Coord, TileTensor, coord_to_index_list
-from layout.layout import row_major, TensorLayout
+from layout.layout import row_major
 from layout.tile_tensor import DefaultEngine
 from numax.core._drive import _max_matmul
 from numax.core._drive import elementwise
@@ -89,11 +88,12 @@ from numax.core._drive import elementwise
 from ..core.tensorlike import TensorLike, dim, is_row_major
 from ..core.sorting import argsort, take
 from ..core.tensor import (
+    _as_float64,
     _canonical,
     _dyn_shape,
+    Dynamic,
     _same_order,
     _scan_device,
-    Dynamic,
     Static,
     Tensor,
 )
@@ -106,6 +106,7 @@ from ..core._drive import (
     _notice,
     _require_contiguous,
     _target,
+    _width,
 )
 from ..core.rowwise import sum_axis
 from .distributions import norm, t
@@ -115,20 +116,7 @@ from ..core.ops import (
     multiply as _tmultiply,
     subtract as _tsubtract,
 )
-
-
-def _as_float64[dtype: DType](values: List[Scalar[dtype]]) -> List[Float64]:
-    var out = List[Float64](capacity=len(values))
-    for i in range(len(values)):
-        out.append(Float64(values[i]))
-    return out^
-
-
-def _mean(values: List[Float64]) -> Float64:
-    var total = 0.0
-    for i in range(len(values)):
-        total += values[i]
-    return total / Float64(len(values))
+from .descriptive import _mean
 
 
 def _covariance(
@@ -187,16 +175,6 @@ is the pattern `.cursor/rules/findings.mdc` records as unreliable at small
 extents; retyping the buffer costs nothing and cannot miscompute."""
 
 
-@always_inline
-def _lanes[dtype: DType, gpu: Bool]() -> Int:
-    """Native SIMD width on the host, one element per thread on the
-    device."""
-    comptime if gpu:
-        return 1
-    else:
-        return simd_width_of[dtype]()
-
-
 def _stack_rows[
     A: TensorLike,
     B: TensorLike,
@@ -239,7 +217,7 @@ def _stack_rows[
     def second[w: Int, alignment: Int = 1](coord: Coord) {var ys, var bottom}:
         bottom.store[w](coord, ys.load[w](coord).cast[dtype]())
 
-    comptime lanes = _lanes[dtype, gpu]()
+    comptime lanes = _width[dtype, gpu]()
     elementwise[simd_width=lanes, target=_target[gpu]()](first, Coord(n), ctx)
     elementwise[simd_width=lanes, target=_target[gpu]()](second, Coord(n), ctx)
     return out^
@@ -281,7 +259,7 @@ def _centered[
             src.load[w](coord) - SIMD[dtype, w](avg[Coord(at[0])]),
         )
 
-    elementwise[simd_width=_lanes[dtype, gpu](), target=_target[gpu]()](
+    elementwise[simd_width=_width[dtype, gpu](), target=_target[gpu]()](
         center, Coord(rows, n), ctx
     )
     # `avg` is a view over `means`, whose last mention is the view itself.

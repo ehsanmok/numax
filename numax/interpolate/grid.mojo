@@ -38,9 +38,10 @@ from std.utils.numerics import nan as _nan
 
 from ..core.rowwise import reduce_all
 
-from ..core.tensorlike import TensorLike, TensorView, dim, is_row_major
+from ..core.tensorlike import TensorLike, dim
 from ..core.tensor import Dynamic, Static, _dyn_shape, _same_order
 from .interp import _interval
+from ..core._drive import _target
 
 
 struct RegularGridInterpolator[dtype: DType, rows: Int, cols: Int](Movable):
@@ -253,13 +254,6 @@ struct RegularGridInterpolator[dtype: DType, rows: Int, cols: Int](Movable):
         return out^
 
 
-def _grid_target[gpu: Bool]() -> StaticString:
-    comptime if gpu:
-        return "gpu"
-    else:
-        return "cpu"
-
-
 def interpn[
     P: TensorLike,
     V: TensorLike,
@@ -452,7 +446,7 @@ def interpn[
         op.unsafe_ptr()[unsafe_offset=i] = result
 
     if m > 0:
-        elementwise[simd_width=1, target=_grid_target[gpu]()](
+        elementwise[simd_width=1, target=_target[gpu]()](
             evaluate, Coord(m), ctx
         )
         ctx.synchronize()

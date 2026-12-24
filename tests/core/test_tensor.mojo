@@ -35,7 +35,6 @@ from numax.core.dtypes import (
 from numax.core.tensor import (
     to_array,
     Static,
-    Tensor,
     arange_n,
     array_split,
     concatenate,

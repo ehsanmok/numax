@@ -23,12 +23,10 @@ from layout.layout import TensorLayout, row_major
 from numax.core._drive import _max_matmul
 from max.gpu.host import DeviceContext
 from std.sys.info import align_of
-from std.utils import IndexList
 
-from ..core.tensorlike import TensorLike, TensorView, dim, is_row_major
+from ..core.tensorlike import TensorLike, dim
 from ..core.tensor import Static, zeros_dyn
 
-from .blas import _target
 from .common import _mut_view, _mut_view_as, _Dense, _vector_aligned
 from .panel import (
     _View,
@@ -39,6 +37,7 @@ from .panel import (
     trsm_diag,
     trsv_diag,
 )
+from ..core._drive import _target
 
 
 def _trsv[

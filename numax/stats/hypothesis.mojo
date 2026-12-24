@@ -60,7 +60,6 @@ from std.math import (
 
 from max.gpu.host import DeviceContext
 
-from layout.layout import TensorLayout
 
 from layout import Coord, coord_to_index_list
 from layout.layout import row_major
@@ -80,11 +79,24 @@ from numax.core.rowwise import RowCoord
 from ..core.rowwise import reduce_all
 from ..core.sorting import _pack_device, _sort_device, argsort, take
 from ..core.tensorlike import TensorLike, dim, is_row_major
-from ..core.tensor import Dynamic, Static, Tensor, _dyn_shape
-from .distributions import binom, chi2, f, norm, t
+from ..core.tensor import Dynamic, Static, _dyn_shape
+from .distributions import (
+    binom,
+    chi2,
+    f,
+    _inf64,
+    _nan64,
+    norm,
+    t,
+)
 from .statistics import median as _tmedian, sum as _tsum
 from ..core.elementwise import abs as _tabs
-from .descriptive import kurtosis as _kurtosis, skew as _skew
+from .descriptive import (
+    kurtosis as _kurtosis,
+    _mean,
+    skew as _skew,
+    _values,
+)
 
 
 @fieldwise_init
@@ -100,21 +112,6 @@ struct TestResult(Copyable, Writable):
     def write_to(self, mut writer: Some[Writer]):
         """Format this result using compile-time struct reflection."""
         write_struct(self, writer)
-
-
-def _values[T: TensorLike](xs: T) raises -> List[Float64]:
-    var host = xs.to_host()
-    var out = List[Float64](capacity=len(host))
-    for i in range(len(host)):
-        out.append(Float64(host[i]))
-    return out^
-
-
-def _mean(values: List[Float64]) -> Float64:
-    var total = 0.0
-    for i in range(len(values)):
-        total += values[i]
-    return total / Float64(len(values))
 
 
 def _variance(values: List[Float64], ddof: Int) -> Float64:
@@ -2055,9 +2052,9 @@ def fisher_exact[
     if a < 0 or b < 0 or cc < 0 or d < 0:
         raise Error("fisher_exact: every count must be nonnegative")
     if a + b == 0 or cc + d == 0 or a + cc == 0 or b + d == 0:
-        return TestResult(_nan_f64(), 1.0, 0.0)
+        return TestResult(_nan64(), 1.0, 0.0)
     var odds = (
-        Float64(a * d) / Float64(cc * b) if cc > 0 and b > 0 else _inf_f64()
+        Float64(a * d) / Float64(cc * b) if cc > 0 and b > 0 else _inf64()
     )
     var n1 = a + b
     var n2 = cc + d
@@ -2364,14 +2361,6 @@ def chi2_contingency[
         dof,
         Static[dtype, r, c](expected^, ctx),
     )
-
-
-def _nan_f64() -> Float64:
-    return _inf_f64() - _inf_f64()
-
-
-def _inf_f64() -> Float64:
-    return Float64.max * 2.0
 
 
 def shapiro[

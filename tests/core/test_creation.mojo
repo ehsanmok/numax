@@ -18,7 +18,6 @@ from max.gpu.host import DeviceContext
 
 from numax.core.tensor import (
     Static,
-    Tensor,
     arange,
     arange_n,
     copy,
@@ -38,7 +37,6 @@ from numax.core.tensor import (
     triu,
     vander,
     vstack,
-    zeros,
 )
 
 comptime dtype = DType.float64

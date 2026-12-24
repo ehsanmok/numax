@@ -23,15 +23,7 @@ from std.testing import (
 
 from max.gpu.host import DeviceContext
 
-from numax.core.tensor import (
-    Dynamic,
-    Static,
-    Tensor,
-    full,
-    ones,
-    zeros,
-    zeros_dyn,
-)
+from numax.core.tensor import Static, full, ones, zeros, zeros_dyn
 from numax.core.ops import (
     add,
     astype,

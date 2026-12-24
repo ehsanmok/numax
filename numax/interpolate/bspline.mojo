@@ -36,26 +36,23 @@ from layout.layout import row_major
 from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
 
-from ..core._drive import _check_device, _notice
+from ..core._drive import (
+    _notice,
+    _target,
+)
 from ..core.tensorlike import TensorLike, dim
-from ..core.tensor import Dynamic, Static, _dyn_shape, _same_order, asarray
+from ..core.tensor import (
+    asarray,
+    _dyn_shape,
+    Dynamic,
+    _same_order,
+    Static,
+    _vec,
+)
 from ..linalg.banded import solve_banded
 from ..linalg.basic import solve
 
 comptime _MAX_DEGREE = 15
-
-
-def _target[gpu: Bool]() -> StaticString:
-    comptime if gpu:
-        return "gpu"
-    else:
-        return "cpu"
-
-
-def _vec[
-    dtype: DType
-](count: Int, ctx: DeviceContext) raises -> Dynamic[dtype, 1]:
-    return Dynamic[dtype, 1](row_major(_dyn_shape[1](count)), ctx)
 
 
 @always_inline

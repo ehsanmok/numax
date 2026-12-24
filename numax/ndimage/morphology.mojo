@@ -33,51 +33,15 @@ from numax.core._drive import elementwise
 from std.math import sqrt as _sqrt
 
 from ..core.tensorlike import TensorLike
-from ..core.tensor import (
-    Dynamic,
-    _dyn_shape,
-    _dyn_shape_from,
-    _same_order,
-    copy,
+from ..core.tensor import Dynamic, _dyn_shape, _same_order
+from .filters import (
+    _dims,
+    maximum_filter,
+    minimum_filter,
+    _shaped,
+    _strides,
 )
-from .filters import maximum_filter, minimum_filter
-
-
-def _target[gpu: Bool]() -> StaticString:
-    comptime if gpu:
-        return "gpu"
-    else:
-        return "cpu"
-
-
-def _shape_of[T: TensorLike](a: T) -> SIMD[DType.int64, 8]:
-    var out = SIMD[DType.int64, 8](1)
-    comptime for axis in range(T.LayoutType.rank):
-        out[axis] = Int64(a.dim_at(axis))
-    return out
-
-
-def _strides(dims: SIMD[DType.int64, 8], rank: Int) -> SIMD[DType.int64, 8]:
-    var out = SIMD[DType.int64, 8](1)
-    for axis in range(rank - 2, -1, -1):
-        out[axis] = out[axis + 1] * dims[axis + 1]
-    return out
-
-
-def _shaped[
-    dtype: DType, rank: Int
-](var flat: Dynamic[dtype, 1], dims: SIMD[DType.int64, 8]) raises -> Dynamic[
-    dtype, rank
-]:
-    var extents = List[Int](capacity=rank)
-    for axis in range(rank):
-        extents.append(Int(dims[axis]))
-    return Dynamic[dtype, rank](
-        flat._buffer,
-        row_major(_dyn_shape_from[rank](extents)),
-        flat._ctx,
-        flat.host_addressable,
-    )
+from ..core._drive import _target
 
 
 def _morph[
@@ -191,7 +155,7 @@ def binary_erosion[
         raise Error("binary_erosion: connectivity must be in [1, ", rank, "]")
     if iterations < 1:
         raise Error("binary_erosion: iterations must be at least 1")
-    var dims = _shape_of(input)
+    var dims = _dims(input)
     var flat = _same_order(input, row_major(_dyn_shape[1](input.size())))
     for _ in range(iterations):
         flat = _morph[T.dtype, rank, gpu, False](
@@ -237,7 +201,7 @@ def binary_dilation[
         raise Error("binary_dilation: connectivity must be in [1, ", rank, "]")
     if iterations < 1:
         raise Error("binary_dilation: iterations must be at least 1")
-    var dims = _shape_of(input)
+    var dims = _dims(input)
     var flat = _same_order(input, row_major(_dyn_shape[1](input.size())))
     for _ in range(iterations):
         flat = _morph[T.dtype, rank, gpu, True](
@@ -274,7 +238,7 @@ def distance_transform_edt[
     """
     comptime dtype = T.dtype
     comptime rank = T.LayoutType.rank
-    var dims = _shape_of(input)
+    var dims = _dims(input)
     var strides = _strides(dims, rank)
     var count = input.size()
     var src = _same_order(input, row_major(_dyn_shape[1](count)))
@@ -441,7 +405,7 @@ def binary_opening[
             "], got ",
             connectivity,
         )
-    var dims = _shape_of(input)
+    var dims = _dims(input)
     var flat = _same_order(input, row_major(_dyn_shape[1](input.size())))
     for _ in range(iterations):
         flat = _morph[dtype, rank, gpu, False](
@@ -496,7 +460,7 @@ def binary_closing[
             "], got ",
             connectivity,
         )
-    var dims = _shape_of(input)
+    var dims = _dims(input)
     var flat = _same_order(input, row_major(_dyn_shape[1](input.size())))
     for _ in range(iterations):
         flat = _morph[dtype, rank, gpu, True](
@@ -547,7 +511,7 @@ def binary_fill_holes[
             "], got ",
             connectivity,
         )
-    var dims = _shape_of(input)
+    var dims = _dims(input)
     var strides = _strides(dims, rank)
     var count = input.size()
     var ctx = input.context()

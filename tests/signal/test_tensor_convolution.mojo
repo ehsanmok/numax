@@ -20,7 +20,6 @@ from numax.signal import (
     convolve,
     correlate,
     fftconvolve,
-    MODE_FULL,
     get_window,
     hamming,
     hann,

@@ -8,7 +8,7 @@ difference rather than taking it on faith.
 """
 
 from std.collections import Array
-from std.math import cos as cos_f64, pi, sin as sin_f64
+from std.math import pi
 from numax.core.libm import exp as exp_f64
 from std.testing import TestSuite, assert_almost_equal, assert_true
 

@@ -80,7 +80,6 @@ MAX's idiom (a `TileTensor` out, one thread per element). **Extend.**
 
 from std.math import cos, exp, floor, log, sqrt
 from std.random import Random, random_ui64, seed as _std_seed
-from std.sys.info import simd_width_of
 from std.utils.coord import coord_to_index_list
 
 from layout import Coord
@@ -89,14 +88,13 @@ from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
 
 from ..core.tensor import (
-    Dynamic,
-    Static,
-    _LayoutOf,
     arange_n,
+    _as_vector,
     _context,
-    _dyn_shape,
+    Dynamic,
+    _LayoutOf,
     _product,
-    _same_order,
+    Static,
     transpose,
 )
 from ..core.tensorlike import TensorLike, dim
@@ -104,7 +102,13 @@ from ..core.sorting import argsort, searchsorted, take
 from ..core.elementwise import clip
 from ..linalg.blas import matmul
 from ..linalg.cholesky import cholesky
-from .statistics import _target, cumsum
+from .statistics import (
+    cumsum,
+)
+from ..core._drive import (
+    _target,
+    _width,
+)
 
 comptime _TWO_PI = 6.283185307179586
 
@@ -198,8 +202,6 @@ with probability above 0.85 (Hormann's bound), so all failing is below
 `1e-20`."""
 comptime _REJECT_WORDS = 2 * _REJECT_TRIES
 """Words per Poisson or binomial draw by transformed rejection."""
-comptime _INVERSION_WORDS = 1
-"""Words per draw by inversion: one uniform."""
 
 
 @always_inline
@@ -484,14 +486,6 @@ def _hypergeom_step[
     return count.cast[dtype]()
 
 
-@always_inline
-def _width[dtype: DType, gpu: Bool]() -> Int:
-    comptime if gpu:
-        return 1
-    else:
-        return simd_width_of[dtype]()
-
-
 def _fill[
     dtype: DType,
     P: DType,
@@ -751,12 +745,6 @@ def seed(value: Int):
         value: The seed handed to `std.random.seed`.
     """
     _std_seed(value)
-
-
-def _as_vector[T: TensorLike](x: T) raises -> Dynamic[T.dtype, 1]:
-    """`x`'s elements as a rank-1 run-time-shaped tensor on its device, the
-    shape `take` can prove its axis against from inside a generic method."""
-    return _same_order(x, row_major(_dyn_shape[1](x.size())))
 
 
 struct Generator(Copyable):

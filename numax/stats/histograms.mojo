@@ -32,7 +32,7 @@ from std.math import floor as _floor
 from max.algorithm.functional import parallelize as _parallelize
 from numax.core.rowwise import RowCoord
 from layout import Coord, coord_to_index_list
-from layout.layout import TensorLayout, row_major
+from layout.layout import row_major
 from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
 from std.atomic import Atomic
@@ -48,21 +48,15 @@ from ..core.ops import astype
 from ..core.rowwise import reduce_all
 from ..core.tensorlike import TensorLike, dim, is_row_major
 from ..core.tensor import (
+    _as_float64,
+    asarray,
     _canonical,
     _dyn_shape,
     Dynamic,
     Static,
     Tensor,
-    asarray,
 )
 from .statistics import max as _smax, min as _smin
-
-
-def _as_float64[dtype: DType](values: List[Scalar[dtype]]) -> List[Float64]:
-    var out = List[Float64](capacity=len(values))
-    for i in range(len(values)):
-        out.append(Float64(values[i]))
-    return out^
 
 
 def _uniform_edges(low: Float64, high: Float64, bins: Int) -> List[Float64]:

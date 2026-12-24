@@ -50,9 +50,15 @@ from std.math import sqrt
 
 from ..core.rowwise import reduce_all
 from ..core.tensorlike import TensorLike
-from ..core.tensor import Dynamic, _dyn_shape, _same_order, copy
+from ..core.tensor import (
+    copy,
+    _dyn_shape,
+    Dynamic,
+    _same_order,
+    _vec,
+)
 from ..linalg.lu import _lu_factor_runtime
-from .ode import _target
+from ..core._drive import _target
 
 
 def _sqrt_eps[dtype: DType]() -> Scalar[dtype]:
@@ -63,12 +69,6 @@ def _sqrt_eps[dtype: DType]() -> Scalar[dtype]:
         return Scalar[dtype](1.4901161193847656e-08)
     else:
         return Scalar[dtype](3.4526698e-04)
-
-
-def _vec[
-    dtype: DType
-](count: Int, ctx: DeviceContext) raises -> Dynamic[dtype, 1]:
-    return Dynamic[dtype, 1](row_major(_dyn_shape[1](count)), ctx)
 
 
 def _mat[

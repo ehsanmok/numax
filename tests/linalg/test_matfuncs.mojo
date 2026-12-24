@@ -20,11 +20,11 @@ derivative against a central difference.
 
 from std.collections import Array
 from std.math import cos as cos_f64, exp as exp_f64, sin as sin_f64
-from std.testing import TestSuite, assert_almost_equal, assert_true
+from std.testing import TestSuite, assert_almost_equal
 
 from max.gpu.host import DeviceContext
 
-from numax import Dual, FloatLike
+from numax import Dual
 from numax.core.tensor import Static
 from numax.linalg import expm, matmul
 from numax.linalg import expm

@@ -8,7 +8,7 @@ and odd output length, and as each other's inverse.
 """
 
 from std.math import sqrt
-from std.testing import TestSuite, assert_almost_equal, assert_equal
+from std.testing import TestSuite, assert_almost_equal
 
 from max.gpu.host import DeviceContext
 

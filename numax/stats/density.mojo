@@ -18,19 +18,24 @@ from layout import Coord, coord_to_index_list
 from layout.layout import row_major
 from numax.core._drive import elementwise
 
-from ..core._drive import _check_device, _notice
+from ..core._drive import (
+    _check_device,
+    _notice,
+    _target,
+)
 from ..core.sorting import unique_counts
-from ..core.tensorlike import TensorLike, dim, is_row_major
+from ..core.tensorlike import TensorLike, is_row_major
 from ..core.tensor import (
     Dynamic,
-    Static,
     _dyn_shape,
     _same_order,
     _scan_device,
     copy as _copy,
 )
 from ..core.ops import multiply as _multiply, subtract as _subtract
-from .statistics import _target, sum as _tsum
+from .statistics import (
+    sum as _tsum,
+)
 
 comptime _SQRT_2PI = 2.5066282746310002
 

@@ -21,16 +21,12 @@ from std.testing import (
 from max.gpu.host import DeviceContext
 
 from layout import Coord
-from layout.layout import row_major
 from linalg.matmul import matmul as max_matmul
 from nn.reshape import reshape as nn_reshape
-from std.utils import IndexList
 
 from numax import Compensated, Complex, Dual, Gradient, Interval
 from numax.core.tensor import (
-    Dynamic,
     Static,
-    Tensor,
     asarray,
     eye,
     to_array,

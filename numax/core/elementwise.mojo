@@ -80,7 +80,7 @@ from std.math import (
 )
 
 from layout import Coord, coord_to_index_list
-from layout.layout import TensorLayout, row_major
+from layout.layout import row_major
 from ._drive import elementwise
 
 # `exp`, `log`, `log1p`, `log2`, `exp2` and `cosh` at float64 are numax's

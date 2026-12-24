@@ -28,9 +28,8 @@ from numax.core._drive import _max_matmul
 from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
 from std.sys.info import align_of
-from std.utils import IndexList
 
-from ..core.tensorlike import TensorLike, TensorView, dim, is_row_major
+from ..core.tensorlike import TensorLike, dim
 from ..core.tensor import (
     Dynamic,
     Static,
@@ -41,8 +40,7 @@ from ..core.tensor import (
     zeros_dyn,
 )
 
-from .blas import _target
-from .common import _mut_view, _mut_view_as, _Dense, _vector_aligned
+from .common import _mut_view, _Dense, _vector_aligned
 from .panel import (
     _PANEL_THREADS,
     _View,
@@ -52,15 +50,12 @@ from .panel import (
     trsm_right_lower_t,
 )
 from .qr import _MIN_GEMM_COLS
-from .triangular import (
-    _solve_triangular_matrix,
-    _solve_triangular_vector,
-    solve_triangular,
-)
+from .triangular import _solve_triangular_matrix, _solve_triangular_vector
 from std.collections import Array
 from ..core.numeric import FloatLike
 from ._array.cholesky import cholesky as _array_cholesky
 from ._array.cholesky import cholesky_solve as _array_cholesky_solve
+from ..core._drive import _target
 
 
 def _potrf_blocked[

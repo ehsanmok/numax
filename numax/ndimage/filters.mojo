@@ -52,6 +52,7 @@ from ..core.tensor import (
     _same_order,
     asarray,
 )
+from ..core._drive import _target
 
 comptime _REFLECT = 0
 comptime _MIRROR = 1
@@ -59,13 +60,6 @@ comptime _NEAREST = 2
 comptime _WRAP = 3
 comptime _CONSTANT = 4
 comptime _MAX_FOOTPRINT = 1024
-
-
-def _target[gpu: Bool]() -> StaticString:
-    comptime if gpu:
-        return "gpu"
-    else:
-        return "cpu"
 
 
 def _mode_code(mode: StaticString) raises -> Int:

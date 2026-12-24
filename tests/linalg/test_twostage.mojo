@@ -5,7 +5,7 @@ transcribed), stage 1's band similar to its matrix at band widths that
 leave a narrower last panel, and stage 2's `dsbtrd` on a band matrix."""
 
 from std.builtin.sort import sort
-from std.testing import TestSuite, assert_almost_equal, assert_true
+from std.testing import TestSuite, assert_almost_equal
 
 from layout.layout import row_major
 from max.gpu.host import DeviceContext

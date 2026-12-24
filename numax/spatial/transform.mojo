@@ -33,10 +33,6 @@ comptime _DEG2RAD = _PI / 180.0
 comptime _RAD2DEG = 180.0 / _PI
 
 
-def _abs(x: Float64) -> Float64:
-    return -x if x < 0.0 else x
-
-
 def _axis_quat(axis: Int, angle: Float64) -> Array[Float64, 4]:
     var h = 0.5 * angle
     var s = _sin(h)
@@ -320,7 +316,7 @@ struct Rotation(Copyable, Movable):
             var b = _asin(sb)
             var a: Float64
             var c: Float64
-            if _abs(_cos(b)) > 1e-8:
+            if abs(_cos(b)) > 1e-8:
                 a = _atan2(r21, r22)
                 c = _atan2(r10, r00)
             else:
@@ -340,7 +336,7 @@ struct Rotation(Copyable, Movable):
             var b = _asin(sb)
             var a: Float64
             var c: Float64
-            if _abs(_cos(b)) > 1e-8:
+            if abs(_cos(b)) > 1e-8:
                 a = _atan2(-r12, r22)
                 c = _atan2(-r01, r00)
             else:
@@ -359,7 +355,7 @@ struct Rotation(Copyable, Movable):
             var b = _acos(cb)
             var a: Float64
             var c: Float64
-            if _abs(_sin(b)) > 1e-8:
+            if abs(_sin(b)) > 1e-8:
                 a = _atan2(r12, r02)
                 c = _atan2(r21, -r20)
             else:
@@ -393,7 +389,7 @@ struct Rotation(Copyable, Movable):
     def magnitude(self) -> Float64:
         """Rotation angle in `[0, pi]` radians."""
         var vnorm = _sqrt(self.x * self.x + self.y * self.y + self.z * self.z)
-        return 2.0 * _atan2(vnorm, _abs(self.w))
+        return 2.0 * _atan2(vnorm, abs(self.w))
 
     def __mul__(self, other: Rotation) -> Rotation:
         """Compose rotations `self * other` (apply `other` first, then `self`).

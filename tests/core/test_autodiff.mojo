@@ -10,7 +10,6 @@ from std.testing import TestSuite, assert_almost_equal, assert_equal
 
 from numax import (
     FloatLike,
-    Static,
     asarray,
     deriv,
     gaussian,

@@ -51,20 +51,23 @@ from layout.layout import row_major
 from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
 
-from ..core._drive import _check_device, _notice
+from ..core._drive import (
+    _check_device,
+    _notice,
+    _target,
+)
 from ..core._repr import write_struct
 from ..core.sorting import take
 from ..core.tensorlike import TensorLike
 from ..core.tensor import (
-    Dynamic,
-    _dyn_shape,
-    _same_order,
+    _as_vector,
     asarray,
     concatenate_dyn,
+    _dyn_shape,
+    Dynamic,
 )
 from .distributions import norm
 from .random import Generator
-from .statistics import _target
 
 
 comptime _INDEPENDENT = 0
@@ -82,11 +85,6 @@ def _ndtri(p: Float64) -> Float64:
     if p >= 1.0:
         return _inf[DType.float64]()
     return norm.ppf(p, 0.0, 1.0)
-
-
-def _as_vector[T: TensorLike](x: T) raises -> Dynamic[T.dtype, 1]:
-    """`x`'s elements as a rank-1 run-time-shaped tensor on its device."""
-    return _same_order(x, row_major(_dyn_shape[1](x.size())))
 
 
 def _as_rows[

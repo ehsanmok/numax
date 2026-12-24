@@ -71,14 +71,14 @@ from std.math import sqrt as _sqrt
 
 from max.gpu.host import DeviceContext
 
-from ..core.tensorlike import TensorLike, TensorView, dim, is_row_major
+from ..core.tensorlike import TensorLike, dim
 from numax.core.rowwise import RowCoord
 from layout import Coord, coord_to_index_list
 from numax.core._drive import _dense, elementwise
 
 from ..core.rowwise import reduce_all
 from ..core._drive import _notice
-from ..core.tensor import _canonical, _same_order, Static, copy, zeros
+from ..core.tensor import _canonical, _same_order, Static, zeros
 from ..fft.fft import Spectrum, fft, ifft
 
 

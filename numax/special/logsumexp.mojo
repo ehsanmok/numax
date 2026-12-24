@@ -32,12 +32,11 @@ from std.math import log as _log
 from numax.core.rowwise import RowCoord, _rowwise_launch
 from algorithm import rowwise
 from builtin_kernels.monoids import OnlineLogSumExp
-from layout import Coord, TileTensor
-from layout.tile_tensor import DefaultEngine
+from layout import Coord
 from max.gpu.host import DeviceContext
 from std.utils import IndexList
 
-from ..core.tensorlike import TensorLike, TensorView, dim, is_row_major
+from ..core.tensorlike import TensorLike, dim, is_row_major
 from ..core.tensor import Static
 from ..core.numeric import FloatLike, max_of
 

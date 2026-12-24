@@ -43,11 +43,10 @@ from max.gpu.host import DeviceContext
 from std.builtin.sort import sort as _std_sort
 from std.math import copysign as _copysign, hypot as _hypot, sqrt as _sqrt
 from std.sys.info import align_of, simd_width_of
-from std.utils import IndexList
 
 from ._twostage import _two_stage_bidiagonal, _two_stage_tridiagonal
 from ._multishift import _NMIN, _hseqr
-from ..core.tensorlike import TensorLike, TensorView, dim, is_row_major
+from ..core.tensorlike import TensorLike, dim
 from ..core.tensor import (
     Dynamic,
     Static,
@@ -55,13 +54,14 @@ from ..core.tensor import (
     _same_order,
     copy as _copy,
     transpose,
-    zeros,
     zeros_dyn,
 )
 from ..core.ops import add, multiply
 from .cholesky import cholesky
 from .triangular import solve_triangular
-from .blas import _target, dot, inner, matmul, matvec
+from .blas import (
+    matvec,
+)
 from .common import (
     _mut_view,
     _mut_view_as,
@@ -97,6 +97,7 @@ from ._array.eigen import hessenberg as _array_hessenberg
 from ._array.eigen import matrix_rank as _array_matrix_rank
 from ._array.eigen import svd as _array_svd
 from ._array.eigen import svdvals as _array_svdvals
+from ..core._drive import _target
 
 
 struct Tridiagonal[dtype: DType, n: Int, gpu: Bool = False](

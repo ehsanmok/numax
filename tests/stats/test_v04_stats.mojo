@@ -2,12 +2,7 @@
 `wishart`, and multi-dimensional `gaussian_kde_nd`."""
 
 from std.math import exp, pi
-from std.testing import (
-    TestSuite,
-    assert_almost_equal,
-    assert_equal,
-    assert_true,
-)
+from std.testing import TestSuite, assert_almost_equal, assert_true
 
 from numax.core.tensor import Static
 from numax.stats import (

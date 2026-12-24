@@ -35,13 +35,15 @@ from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
 from numax.core._drive import _max_matmul
 from std.sys.info import align_of
-from std.utils import IndexList
 
 from ..core.tensor import Dynamic, _dyn_shape
-from .blas import _target, matmul
+from .blas import (
+    matmul,
+)
 from .common import _Dense, _vector_aligned
 from .panel import pack_block
 from ._multishift import _dlartg
+from ..core._drive import _target
 
 
 def _panel_copy[

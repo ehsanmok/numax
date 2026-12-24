@@ -1,9 +1,7 @@
 """Tests for `ConvexHull`, `Delaunay`, `Voronoi`, `Rotation`, `Slerp`, and
 `KDTree` Minkowski p-norm / `query_pairs` / `count_neighbors`."""
 
-from std.collections import Array
-from layout.layout import row_major
-from std.math import cos, inf, pi, sin, sqrt
+from std.math import inf, pi, sqrt
 from std.testing import (
     TestSuite,
     assert_almost_equal,
@@ -11,7 +9,7 @@ from std.testing import (
     assert_true,
 )
 
-from numax.core.tensor import Static, _dyn_shape, _same_order, asarray
+from numax.core.tensor import Static
 from numax.spatial import (
     ConvexHull,
     Delaunay,

@@ -23,9 +23,19 @@ from layout import Coord, coord_to_index_list
 from layout.layout import row_major
 from numax.core._drive import elementwise
 
-from ..core._drive import _check_device, _notice
+from ..core._drive import (
+    _check_device,
+    _notice,
+    _target,
+)
 from ..core.tensorlike import TensorLike
-from ..core.tensor import Dynamic, _dyn_shape, _same_order, asarray
+from ..core.tensor import (
+    _as_rows,
+    asarray,
+    _dyn_shape,
+    Dynamic,
+    _same_order,
+)
 
 comptime _EUCLIDEAN = 0
 comptime _SQEUCLIDEAN = 1
@@ -34,13 +44,6 @@ comptime _CHEBYSHEV = 3
 comptime _MINKOWSKI = 4
 comptime _COSINE = 5
 comptime _CORRELATION = 6
-
-
-def _target[gpu: Bool]() -> StaticString:
-    comptime if gpu:
-        return "gpu"
-    else:
-        return "cpu"
 
 
 def _metric_code(metric: StaticString) raises -> Int:
@@ -116,12 +119,6 @@ def _pair_distance[
     if code == _MINKOWSKI:
         return acc.__pow__(one / p)
     return acc
-
-
-def _as_rows[
-    T: TensorLike
-](a: T) raises -> Dynamic[T.dtype, 2] where T.LayoutType.rank == 2:
-    return _same_order(a, row_major(_dyn_shape[2](a.dim_at(0), a.dim_at(1))))
 
 
 def _cdist[

@@ -72,13 +72,13 @@ from std.math import (
 from std.utils.numerics import nan as _nan
 
 from layout import Coord
-from layout.layout import TensorLayout, row_major
+from layout.layout import row_major
 from numax.core._drive import elementwise
 
 from ..core._drive import _check_device, _notice
 from ..core.sorting import _sort_device, take
-from ..core.tensorlike import TensorLike, dim, is_row_major
-from ..core.tensor import Dynamic, Static, Tensor, _dyn_shape
+from ..core.tensorlike import TensorLike
+from ..core.tensor import Dynamic, Static, _dyn_shape
 
 
 def _virtual_index(
@@ -176,19 +176,6 @@ def _positions(
         var gamma = 0 if (g == 0 and j % 2 == 0) else 1
         return _single(min(max(j - 1 + gamma, 0), n - 1))
     raise Error("quantile: unknown method '", method, "'")
-
-
-def _median3[
-    dtype: DType
-](a: Scalar[dtype], b: Scalar[dtype], c: Scalar[dtype]) -> Scalar[dtype]:
-    """The middle of three, the pivot every round of `_select_pair` picks."""
-    if a < b:
-        if b < c:
-            return b
-        return c if a < c else a
-    if a < c:
-        return a
-    return c if b < c else b
 
 
 def _select_pair[

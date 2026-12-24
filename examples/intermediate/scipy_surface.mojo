@@ -42,7 +42,6 @@ SciPy name.
 """
 
 from std.collections import Array
-from std.math import exp as exp_f64
 
 from max.gpu.host import DeviceContext
 

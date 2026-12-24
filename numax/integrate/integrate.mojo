@@ -53,7 +53,6 @@ from ..core.numeric import FloatLike
 from ._array.ode import dopri5_step
 from .ode import dopri5_step as _tensor_dopri5_step
 from .ode import _axpy_into, _dopri5_stages, _Stages
-from .ode import _target as _ode_target
 from .stiff import StiffIVPResult, solve_ivp_bdf, solve_ivp_radau
 from ..core.tensorlike import TensorLike, dim
 from ..core.tensor import _same_order, Dynamic, Static, _dyn_shape, copy
@@ -68,6 +67,7 @@ from ._array.quadrature import (
     _gauss_legendre_weights,
     gauss_legendre,
 )
+from ..core._drive import _target
 
 # Fixed to float64 because an error tolerance of 1e-10 is meaningless at
 # float32 and these integrators are host drivers. Mojo 1.1 does accept a
@@ -1107,7 +1107,7 @@ struct _RowBuffer[dtype: DType, n: Int, gpu: Bool](Movable):
                     unsafe_offset=e
                 ]
 
-            elementwise[simd_width=1, target=_ode_target[Self.gpu]()](
+            elementwise[simd_width=1, target=_target[Self.gpu]()](
                 move, Coord(used), ctx
             )
             ctx.synchronize()
@@ -1126,7 +1126,7 @@ struct _RowBuffer[dtype: DType, n: Int, gpu: Bool](Movable):
                 unsafe_offset=e
             ]
 
-        elementwise[simd_width=1, target=_ode_target[Self.gpu]()](
+        elementwise[simd_width=1, target=_target[Self.gpu]()](
             write, Coord(Self.n), ctx
         )
         ctx.synchronize()
@@ -1159,7 +1159,7 @@ struct _RowBuffer[dtype: DType, n: Int, gpu: Bool](Movable):
                 unsafe_offset=j * Self.n + i
             ]
 
-        elementwise[simd_width=1, target=_ode_target[Self.gpu]()](
+        elementwise[simd_width=1, target=_target[Self.gpu]()](
             flip, Coord(Self.n * count), ctx
         )
         ctx.synchronize()
@@ -1283,7 +1283,7 @@ struct DenseOutput[dtype: DType, n: Int, gpu: Bool = False](Movable):
             )
             dst.unsafe_ptr()[unsafe_offset=i] = v
 
-        elementwise[simd_width=1, target=_ode_target[Self.gpu]()](
+        elementwise[simd_width=1, target=_target[Self.gpu]()](
             combine, Coord(Self.n), ctx
         )
         ctx.synchronize()

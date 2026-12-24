@@ -10,7 +10,7 @@ from std.math import log as std_log
 from std.math import pi
 from std.math import sin as std_sin
 from std.math import sinh as std_sinh
-from std.testing import TestSuite, assert_almost_equal, assert_true
+from std.testing import TestSuite, assert_almost_equal
 
 from numax import Complex, Dual
 

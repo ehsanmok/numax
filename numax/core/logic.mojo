@@ -47,10 +47,9 @@ from std.math import (
 )
 
 from .rowwise import RowCoord
-from layout import Coord, coord_to_index_list
+from layout import Coord
 from layout.layout import row_major
 from ._drive import elementwise
-from layout.layout import TensorLayout
 
 from .tensorlike import TensorLike, is_row_major
 from .rowwise import reduce_all

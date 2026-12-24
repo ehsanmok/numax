@@ -3,7 +3,7 @@ left at `gpu=False` falls back to the host, and `set_fallback` decides
 whether that warns, raises or stays quiet. Each test restores `"warn"`.
 """
 
-from std.testing import TestSuite, assert_equal, assert_false, assert_raises
+from std.testing import TestSuite, assert_equal
 
 from max.gpu.host import DeviceContext
 

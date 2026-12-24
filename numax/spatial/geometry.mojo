@@ -21,15 +21,10 @@ Nothing: MAX ships no computational geometry or Qhull bindings. **Extend.**
 """
 
 from layout import row_major
-from max.gpu.host import DeviceContext
 from std.math import sqrt as _sqrt
 
 from ..core.tensor import Dynamic, _dyn_shape
 from ..core.tensorlike import TensorLike
-
-
-def _abs(x: Float64) -> Float64:
-    return -x if x < 0.0 else x
 
 
 def _cross2(
@@ -95,7 +90,7 @@ def _circumcircle_2d(
 ) -> Tuple[Float64, Float64, Float64]:
     """Return `(ux, uy, r2)` of the circumcircle of triangle `(a, b, c)`."""
     var d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
-    if _abs(d) < 1e-30:
+    if abs(d) < 1e-30:
         return (0.0, 0.0, 1e300)
     var a2 = ax * ax + ay * ay
     var b2 = bx * bx + by * by
@@ -133,7 +128,7 @@ def _circumsphere_3d(
     var d2 = dy - ay
     var d3 = dz - az
     var det = _det3(b1, b2, b3, c1, c2, c3, d1, d2, d3)
-    if _abs(det) < 1e-24:
+    if abs(det) < 1e-24:
         return (0.0, 0.0, 0.0, 1e300)
     var rb = 0.5 * (b1 * b1 + b2 * b2 + b3 * b3)
     var rc = 0.5 * (c1 * c1 + c2 * c2 + c3 * c3)
@@ -279,7 +274,7 @@ struct ConvexHull[dtype: DType](Movable):
                 row_major(_dyn_shape[2](m, 2)), simp^, ctx
             )
             self.area = perim
-            self.volume = 0.5 * _abs(area2)
+            self.volume = 0.5 * abs(area2)
         else:
             # 3D incremental convex hull (outward-oriented triangular faces)
             # Find 4 non-coplanar initial points
@@ -330,7 +325,7 @@ struct ConvexHull[dtype: DType](Movable):
                     Float64(pts_h[i * 3 + 1]),
                     Float64(pts_h[i * 3 + 2]),
                 )
-                if _abs(vol) > 1e-18:
+                if abs(vol) > 1e-18:
                     i3 = i
                     break
             if i3 < 0:
@@ -487,7 +482,7 @@ struct ConvexHull[dtype: DType](Movable):
                 row_major(_dyn_shape[2](nf_final, 3)), simp^, ctx
             )
             self.area = surf
-            self.volume = _abs(vol6) / 6.0
+            self.volume = abs(vol6) / 6.0
 
 
 struct Delaunay[dtype: DType](Movable):
@@ -655,7 +650,7 @@ struct Delaunay[dtype: DType](Movable):
                     pts[c * 2],
                     pts[c * 2 + 1],
                 )
-                if _abs(area2) < 1e-18:
+                if abs(area2) < 1e-18:
                     continue
                 if area2 < 0.0:
                     var tmp = b
@@ -877,7 +872,7 @@ struct Delaunay[dtype: DType](Movable):
                     pts[d0 * 3 + 1],
                     pts[d0 * 3 + 2],
                 )
-                if _abs(vol) < 1e-18:
+                if abs(vol) < 1e-18:
                     continue
                 if vol < 0.0:
                     var tmp = b
@@ -952,7 +947,7 @@ struct Delaunay[dtype: DType](Movable):
                 var cx = self._pts_h[c * 2]
                 var cy = self._pts_h[c * 2 + 1]
                 var denom = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
-                if _abs(denom) < 1e-30:
+                if abs(denom) < 1e-30:
                     continue
                 var l0 = ((by - cy) * (qx - cx) + (cx - bx) * (qy - cy)) / denom
                 var l1 = ((cy - ay) * (qx - cx) + (ax - cx) * (qy - cy)) / denom
@@ -981,7 +976,7 @@ struct Delaunay[dtype: DType](Movable):
                 var v_all = _orient3(
                     ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz
                 )
-                if _abs(v_all) < 1e-30:
+                if abs(v_all) < 1e-30:
                     continue
                 var l0 = (
                     _orient3(qx, qy, qz, bx, by, bz, cx, cy, cz, dx, dy, dz)

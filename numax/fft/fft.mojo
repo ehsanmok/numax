@@ -136,7 +136,7 @@ from numax.core._drive import _MutOf, _can_auto_gpu, _dense, elementwise
 from max.gpu.host import DeviceContext
 from std.collections import Array
 
-from ..core.tensorlike import TensorLike, TensorView, dim, is_row_major
+from ..core.tensorlike import TensorLike, dim
 from ..core.tensor import _DEVICE_FILL, Static, Tensor, zeros
 from ..core.complex import Complex
 from ..core.complex_tensor import StaticComplex

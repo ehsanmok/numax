@@ -60,10 +60,9 @@ from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
 
 from .common import _mut_view, _mut_view_as
-from ..core.tensorlike import TensorLike, TensorView, dim, is_row_major
+from ..core.tensorlike import TensorLike, dim
 from ..core.tensor import Static
-
-from .blas import _target
+from ..core._drive import _target
 
 
 def toeplitz[

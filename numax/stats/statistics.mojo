@@ -109,17 +109,16 @@ tier-2 terms `docs/architecture.md` sets out.
 from std.math import sqrt as _sqrt
 from std.utils.numerics import inf as _inf, nan as _nan, neg_inf as _neg_inf
 
-from std.utils import IndexList
 
 from numax.core.rowwise import RowCoord
 from layout import Coord, TileTensor, coord_to_index_list
-from layout.layout import row_major, TensorLayout
+from layout.layout import row_major
 from numax.core._drive import elementwise
 from layout.tile_tensor import DefaultEngine
 from max.gpu.host import DeviceContext
 from nn.cumsum import cumsum as _nn_cumsum
 
-from ..core.tensorlike import TensorLike, dim, is_row_major
+from ..core.tensorlike import TensorLike, is_row_major
 from ..core.tensor import (
     Dynamic,
     Static,
@@ -140,6 +139,7 @@ from ..core._drive import (
     _flat_unchecked,
     _notice,
     _require_contiguous,
+    _target,
 )
 from ..core.logic import equal
 from ..core.sorting import any_nonzero, argsort, take
@@ -161,12 +161,6 @@ from ..core.rowwise import (
     sum_axis,
 )
 from .quantiles import _quantiles_device, _select_pair
-
-
-@always_inline
-def _target[gpu: Bool]() -> StaticString:
-    """`rowwise`'s target string for numax's `gpu: Bool` parameter."""
-    return "gpu" if gpu else "cpu"
 
 
 def _axis_dst[
