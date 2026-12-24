@@ -662,8 +662,8 @@ conformer: sampling is not differentiable, so the trait contract does not fit.
 | Surface | Where |
 |---|---|
 | `numpy.load`, `numpy.load_dyn`, `numpy.save` — read/write `.npy` files byte-identical to NumPy (`numpy.save`/`numpy.load`) with zero Python dependency | [`io/npy.mojo`](../numax/io/npy.mojo), [`npy_interop.mojo`](../examples/basic/npy_interop.mojo) |
-| `savez`, `loadz`, `NpzArchive`, `NpzFile` — pure-Mojo `.npz` uncompressed ZIP archive writer and reader, byte-compatible with `numpy.savez` / `numpy.load` | [`io/npz.mojo`](../numax/io/npz.mojo), [`test_npz.mojo`](../tests/io/test_npz.mojo) |
-| `savetxt`, `loadtxt`, `loadtxt_1d` — delimited text I/O with `delimiter`, `comments`, `skiprows` and `fmt` support | [`io/text.mojo`](../numax/io/text.mojo), [`test_text.mojo`](../tests/io/test_text.mojo) |
+| `savez`, `loadz`, `NpzArchive`, `NpzFile` — pure-Mojo `.npz` uncompressed ZIP archive writer and reader, byte-compatible with `numpy.savez` / `numpy.load` | [`io/npz.mojo`](../numax/io/npz.mojo), [`test_npz.mojo`](../tests/io/test_npz_text.mojo) |
+| `savetxt`, `loadtxt`, `loadtxt_1d` — delimited text I/O with `delimiter`, `comments`, `skiprows` and `fmt` support | [`io/text.mojo`](../numax/io/text.mojo), [`test_text.mojo`](../tests/io/test_npz_text.mojo) |
 | `nmx.save`, `nmx.load` — numax's own `NMX1` binary format: little-endian, dtype/rank/shape in the header and checked on load | [`io/io.mojo`](../numax/io/io.mojo) |
 
 
