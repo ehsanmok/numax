@@ -22,9 +22,9 @@ invocation needs this directory on the import path** — the tasks all spell out
 `-I .`; a bare `pixi run mojo <file>` cannot find `numax`.
 
 ```bash
-pixi run tests                    # all suites (aggregate task)
+pixi run tests                    # every suite outside tests/gpu/
 pixi run tests-gpu                # gpu=True vs host, tests/gpu/ (needs a device)
-pixi run test-dual                # one suite; there is a test-<name> task per file
+pixi run test tests/core/test_dual.mojo   # one suite, or a directory of them
 pixi run run tests/core/test_dual.mojo   # arbitrary file with -I . supplied
 pixi run examples-cpu             # every example that does not need a GPU
 pixi run examples                 # + the GPU ones (needs real Metal/CUDA)
@@ -48,58 +48,48 @@ stays lean: `pixi run -e bench-python bench-numpy|bench-torch|bench-mlx|bench-cu
 
 ### Adding a test suite
 
-Create `tests/<subpkg>/test_<name>.mojo`, then run `pixi run tests-gen`. The
-aggregates are generated from the tree, so the new file is picked up by being
-there; `pixi run tests` re-checks them and fails if they are stale, which is
-what stops a new suite from silently not running. Commit the regenerated
-`tests/_agg/agg_<subpkg>.mojo` with the test.
+Create `tests/<subpkg>/test_<name>.mojo`. The runner discovers it from the
+tree; there is nothing to register or regenerate.
 
 **Every test lives under `tests/`, and nowhere else.** The device suite is
 `tests/gpu/` and the compile-time-guard programs are `tests/compile_fail/`;
 a new kind of test gets a subdirectory there, never a sibling `tests_*`
-directory at the root. `tools/gen_test_aggregates.py` (which `pixi run tests`
-runs with `--check`) fails on any root-level `test*` directory other than
-`tests/`, `.gitignore` ignores one, and a subtree that is not an area of
-`tests` is listed in `NESTED` there so the `tests` root skips it.
+directory at the root; `tools/run_tests.py` fails on one and `.gitignore`
+ignores it.
 
-Adding a `test-<name>` task and a `tests-per-file` entry is optional and only
-buys the one-file spelling used when bisecting.
+**Device tests live in `tests/gpu/`**, same layout, same runner. `tests/`
+outside `tests/gpu/` never names `gpu=True`, because a GPU-less CI runner
+cannot compile the device path; `tests/gpu/` compares each `gpu=True` routine
+against its host answer at `float32` (Metal has no `double`). `pixi run
+tests-gpu` runs it on a machine with an accelerator; CI only compiles it for
+`sm_80` (`tests-gpu-build`), one shard at a time, because a spectral shard
+alone peaks near 5 GB and the macOS runner has 7.
 
-**Device tests live in `tests/gpu/`**, same layout and same generator
-(`pixi run tests-gen` writes `tests/gpu/_agg/` too). `tests/` outside `tests/gpu/`
-never names `gpu=True`, because a GPU-less CI runner cannot compile the device path;
-`tests/gpu/` compares each `gpu=True` routine against its host answer at
-`float32` (Metal has no `double`). `pixi run tests-gpu` runs it on a machine
-with an accelerator; CI only compiles it for `sm_80` (`tests-gpu-build`),
-serially and without line tables, because compile memory adds up over an
-area's files: `tests/gpu/linalg` is split into parts by `SPLIT` in
-`tools/gen_test_aggregates.py` so no part passes ~5 GB on the 7 GB macOS
-runner. A new heavy device suite in a split area goes into a group there.
 Anything a device kernel evaluates at `comptime` must avoid `float64`
 `std.math` transcendentals: an `sm_80` build rejects them even at compile
 time, where Metal does not.
 
 Test files use `std.testing`: `def test_*() raises` functions plus
 `TestSuite.discover_tests[__functions_in_module()]().run()` in `main`. Keep
-tests **plain** `def test_x()` — the generator imports them by name and
+tests **plain** `def test_x()` — a shard imports them by name, and the runner
 rejects a parameterized `def test_x[...]()` rather than skipping it.
 
-**How `tests` runs.** One binary per area of `tests/`, built in parallel,
-rather than one `mojo` invocation per file. The per-file chain re-elaborated
-the whole source graph 89 times, and that was the entire cost — the 1437 test
-bodies run in under a second. It is the dominant term in CI: the unit-test
-step was 22.9 min on macos-15 and 27.4 min on ubuntu-latest before this
-(run 35066346719). Locally and warm, 5:30 against 35s.
+**How `tests` runs.** `tools/run_tests.py` cuts the suite into shards of
+about 600 weighted test lines, writes a `main` per shard under `build/`,
+builds them concurrently and runs each as it finishes. The cost is
+compilation: parsing `numax` is about two seconds a binary, MAX's `matmul` six
+more. On 192 cores that is 72s cold and 29s with a warm compile cache,
+against 353s and 139s for the one-binary-per-area scheme it replaced. Line
+tables triple a build's memory, so only a shard that failed is rebuilt with
+them. `NUMAX_JOBS` and `SHARD_LINES` override the two sizes.
 
-`pixi run tests-per-file` is the old chain, for bisecting to one file.
-`examples-cpu` is the same trick for the build phase only, since each example
-is its own `main`: 1:19 to 23s locally, against 2.4–3.1 min on CI.
+A shard compiles a test file as an imported module, holding only some of its
+tests. That is stricter than running the file, and catches code that compiles
+only because a neighbor instantiated something first.
 
-**CI is always cold**, which is a different regime from any local
-measurement: a fresh pixi environment means an empty Mojo compilation cache,
-and locally the eleven aggregate builds took 3:21 cold against 56s warm.
-Caching `$MODULAR_HOME/cache` across runs is the remaining lever; the number
-to get first is what one clean CI run writes there.
+**CI is always cold**: a fresh pixi environment means an empty Mojo
+compilation cache. Caching `$MODULAR_HOME/cache` across runs is the remaining
+lever; the number to get first is what one clean CI run writes there.
 
 ### Type-check gate for generics
 
@@ -362,8 +352,7 @@ code comment.
 1. Adequate tests for the new behavior — they assert the specific claim the
    commit message makes, not just that the code runs. Where a convenience
    wraps an existing primitive, a test asserts the two spellings agree.
-2. No regression: full `pixi run tests` green (new suite wired into the
-   aggregate), `pixi run examples-cpu`, `pixi run accuracy`, `mojo doc -I .`,
+2. No regression: full `pixi run tests` green, `pixi run examples-cpu`, `pixi run accuracy`, `mojo doc -I .`,
    `pixi run compile-fail-check` and `pixi run -e dev format-check` clean.
    A feature is not done until the whole gate passes, not just its own
    suite.

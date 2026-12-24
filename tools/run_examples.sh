@@ -4,22 +4,15 @@
 #   tools/run_examples.sh              # CPU examples: build in parallel, run each
 #   tools/run_examples.sh --gpu-build  # GPU examples: type-check only, in parallel
 #
-# Examples cannot be aggregated the way tests are -- each one is its own
-# `main` and its printed output is the point -- but they can share the
-# *build* phase. `examples-cpu` was 19 sequential `mojo -I .` invocations
-# and the cost is compilation, the same as it was for the test suites.
-# Building concurrently and then running the binaries keeps one process per
-# example while cutting the wall clock by roughly the job count.
+# Each example is its own `main` and its printed output is the point, so they
+# cannot share a binary the way test shards do, but they can share the build
+# phase, which is where the time goes.
 
 set -uo pipefail
 
 BUILD_DIR="${BUILD_DIR:-build/examples}"
 
-# See the cap rationale in tools/run_test_aggregates.sh: each job is a full
-# elaboration of the source graph and the macOS runner is memory-bound.
-_ncpu="$( (nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null) || echo 2 )"
-[ "$_ncpu" -gt 4 ] 2>/dev/null && _ncpu=4
-JOBS="${EX_JOBS:-$_ncpu}"
+JOBS="$(python3 tools/jobs.py)"
 
 # The examples that launch GPU kernels alongside their CPU paths. They are
 # compiled against a named accelerator and never run here, because CI has no
@@ -48,12 +41,12 @@ if [ "${1:-}" = "--gpu-build" ]; then
   echo "── type-checking ${#GPU[@]} GPU examples (jobs=$JOBS) ──"
   gpu_build_one() {
     local src="$1" out="$BUILD_DIR/gpu_$(basename "${1%.mojo}")"
-    if ! mojo build --target-accelerator sm_80 -I . "$src" -o "$out" 2>"$out.log"; then
+    if ! mojo build -j 4 --target-accelerator sm_80 -I . "$src" -o "$out" 2>"$out.log"; then
       echo "BUILD FAILED: $src"; sed -n '1,25p' "$out.log"; return 1
     fi
   }
   export -f gpu_build_one; export BUILD_DIR
-  printf '%s\n' "${GPU[@]}" | xargs -P "$JOBS" -n1 -I FF bash -c 'gpu_build_one FF'
+  printf '%s\n' "${GPU[@]}" | xargs -P "$JOBS" -I FF bash -c 'gpu_build_one FF'
   bad=()
   for g in "${GPU[@]}"; do
     [ -x "$BUILD_DIR/gpu_$(basename "${g%.mojo}")" ] || bad+=("$g")
@@ -80,7 +73,7 @@ while IFS= read -r e; do
 done < <(git ls-files 'examples/*/*.mojo')
 
 if [ "${#CPU[@]}" -lt 15 ]; then
-  echo "ERROR: found only ${#CPU[@]} CPU examples; expected 19." >&2
+  echo "ERROR: found only ${#CPU[@]} CPU examples; expected at least 15." >&2
   echo "       Refusing to report a pass over a truncated list." >&2
   exit 1
 fi
@@ -88,12 +81,12 @@ fi
 echo "── building ${#CPU[@]} CPU examples (jobs=$JOBS) ──"
 build_one() {
   local src="$1" out="$BUILD_DIR/ex_${1//\//_}"; out="${out%.mojo}"
-  if ! mojo build -I . "$src" -o "$out" 2>"$out.log"; then
+  if ! mojo build -j 4 -I . "$src" -o "$out" 2>"$out.log"; then
     echo "BUILD FAILED: $src"; sed -n '1,25p' "$out.log"; return 1
   fi
 }
 export -f build_one; export BUILD_DIR
-printf '%s\n' "${CPU[@]}" | xargs -P "$JOBS" -n1 -I FF bash -c 'build_one FF'
+printf '%s\n' "${CPU[@]}" | xargs -P "$JOBS" -I FF bash -c 'build_one FF'
 
 failed=()
 echo "── running ${#CPU[@]} CPU examples ──"

@@ -19,6 +19,30 @@ import re
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
+
+from jobs import jobs
+
+
+def check(path, scratch):
+    """What is wrong with one program, as printable lines; empty if it fails
+    to build with every message it names."""
+    expected = re.findall(r"(?m)^# expect: (.+)$", open(path).read())
+    if not expected:
+        return ["no `# expect:` line"]
+    out = os.path.join(scratch, os.path.basename(path)[:-5])
+    result = subprocess.run(
+        ["mojo", "build", "-j", "4", "-I", ".", path, "-o", out],
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode == 0:
+        return ["built, and was meant not to"]
+    log = result.stdout + result.stderr
+    missing = [f"missing: {e}" for e in expected if e not in log]
+    if missing:
+        missing += [l for l in log.split("\n") if "error" in l or "constraint" in l][:5]
+    return missing
 
 
 def main():
@@ -27,33 +51,12 @@ def main():
         print("no programs under tests/compile_fail/")
         sys.exit(1)
     failures = 0
-    with tempfile.TemporaryDirectory() as scratch:
-        for path in paths:
-            expected = re.findall(r"(?m)^# expect: (.+)$", open(path).read())
-            if not expected:
-                print(f"FAIL {path}: no `# expect:` line")
-                failures += 1
-                continue
-            out = os.path.join(scratch, os.path.basename(path)[:-5])
-            result = subprocess.run(
-                ["mojo", "build", "-I", ".", path, "-o", out],
-                capture_output=True,
-                text=True,
-            )
-            log = result.stdout + result.stderr
-            missing = [e for e in expected if e not in log]
-            if result.returncode == 0:
-                print(f"FAIL {path}: built, and was meant not to")
-                failures += 1
-            elif missing:
-                print(f"FAIL {path}: failed without the expected message")
-                for e in missing:
-                    print(f"    missing: {e}")
-                for line in [l for l in log.split("\n") if "error" in l or "constraint" in l][:5]:
-                    print(f"    {line}")
-                failures += 1
-            else:
-                print(f"ok   {path}")
+    with tempfile.TemporaryDirectory() as scratch, ThreadPoolExecutor(jobs()) as pool:
+        for path, wrong in zip(paths, pool.map(lambda p: check(p, scratch), paths)):
+            print(f"{'FAIL' if wrong else 'ok  '} {path}")
+            for line in wrong:
+                print("    " + line)
+            failures += bool(wrong)
     print(f"{len(paths) - failures} of {len(paths)} programs failed as expected")
     sys.exit(1 if failures else 0)
 

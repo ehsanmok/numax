@@ -140,103 +140,11 @@ run = { cmd = "mojo -I . {{ file }}", args = ["file"] }
 # they stay sendable upstream. `1.8` never terminates by design.
 repro = { cmd = "mojo .cursor/upstream-repros/{{ file }}", args = ["file"] }
 
-test-dual = "mojo -I . tests/core/test_dual.mojo"
-test-format = "mojo -I . tests/core/test_format.mojo"
-test-compensated = "mojo -I . tests/core/test_compensated.mojo"
-test-special = "mojo -I . tests/special/test_special.mojo"
-test-functional = "mojo -I . tests/core/test_functional.mojo"
-test-functional-reduce = "mojo -I . tests/core/test_functional_reduce.mojo"
-test-activations = "mojo -I . tests/special/test_activations.mojo"
-test-erf = "mojo -I . tests/special/test_erf.mojo"
-test-gamma = "mojo -I . tests/special/test_gamma.mojo"
-test-information = "mojo -I . tests/special/test_information.mojo"
-test-expint = "mojo -I . tests/special/test_expint.mojo"
-test-hyper = "mojo -I . tests/special/test_hyper.mojo"
-test-besselv = "mojo -I . tests/special/test_besselv.mojo"
-test-airy = "mojo -I . tests/special/test_airy.mojo"
-test-owens = "mojo -I . tests/special/test_owens.mojo"
-test-bessel = "mojo -I . tests/special/test_bessel.mojo"
-test-lambertw = "mojo -I . tests/special/test_lambertw.mojo"
-test-decimal = "mojo -I . tests/core/test_decimal.mojo"
-test-sincos = "mojo -I . tests/core/test_sincos.mojo"
-test-elliptic = "mojo -I . tests/special/test_elliptic.mojo"
-test-complex = "mojo -I . tests/core/test_complex.mojo"
-test-gradient = "mojo -I . tests/core/test_gradient.mojo"
-test-legendre = "mojo -I . tests/special/test_legendre.mojo"
-test-beta = "mojo -I . tests/special/test_beta.mojo"
-test-enclosure = "mojo -I . tests/special/test_enclosure.mojo"
-test-hessian = "mojo -I . tests/core/test_hessian.mojo"
-test-sqrt = "mojo -I . tests/core/test_sqrt.mojo"
-test-numeric = "mojo -I . tests/core/test_numeric.mojo"
-test-libm = "mojo -I . tests/core/test_libm.mojo"
-test-solve = "mojo -I . tests/optimize/test_solve.mojo"
-test-quadrature = "mojo -I . tests/integrate/test_quadrature.mojo"
-test-tensor-quadrature = "mojo -I . tests/integrate/test_tensor_quadrature.mojo"
-test-integrate = "mojo -I . tests/integrate/test_integrate.mojo"
-test-ode = "mojo -I . tests/integrate/test_ode.mojo"
-test-tensor-ode = "mojo -I . tests/integrate/test_tensor_ode.mojo"
-test-optimize = "mojo -I . tests/optimize/test_optimize.mojo"
-test-minimize = "mojo -I . tests/optimize/test_minimize.mojo"
-test-tensor-least-squares = "mojo -I . tests/optimize/test_tensor_least_squares.mojo"
-test-tensor-minimize = "mojo -I . tests/optimize/test_tensor_minimize.mojo"
-test-tensor-optimize = "mojo -I . tests/optimize/test_tensor_optimize.mojo"
-test-distributions = "mojo -I . tests/stats/test_distributions.mojo"
-test-tensor-distributions = "mojo -I . tests/stats/test_tensor_distributions.mojo"
-test-linalg = "mojo -I . tests/linalg/test_linalg.mojo"
-test-tensor-linalg = "mojo -I . tests/linalg/test_tensor_linalg.mojo"
-test-products = "mojo -I . tests/linalg/test_products.mojo"
-test-slogdet = "mojo -I . tests/linalg/test_slogdet.mojo"
-test-norms-and-rank = "mojo -I . tests/linalg/test_norms_and_rank.mojo"
-test-special-matrices = "mojo -I . tests/linalg/test_special_matrices.mojo"
-test-tensor-products = "mojo -I . tests/linalg/test_tensor_products.mojo"
-test-banded = "mojo -I . tests/linalg/test_banded.mojo"
-test-matfuncs = "mojo -I . tests/linalg/test_matfuncs.mojo"
-test-tensor-eigen = "mojo -I . tests/linalg/test_tensor_eigen.mojo"
-test-tensor-matfuncs = "mojo -I . tests/linalg/test_tensor_matfuncs.mojo"
-test-panel = "mojo -I . tests/linalg/test_panel.mojo"
-test-interp = "mojo -I . tests/interpolate/test_interp.mojo"
-test-tensor-interp = "mojo -I . tests/interpolate/test_tensor_interp.mojo"
-test-tensor-spline = "mojo -I . tests/interpolate/test_tensor_spline.mojo"
-test-tensor-fitting = "mojo -I . tests/interpolate/test_tensor_fitting.mojo"
-test-fft = "mojo -I . tests/fft/test_fft.mojo"
-test-tensor-fft = "mojo -I . tests/fft/test_tensor_fft.mojo"
-test-tensor-trig = "mojo -I . tests/fft/test_tensor_trig.mojo"
-test-signal = "mojo -I . tests/signal/test_signal.mojo"
-test-tensor-convolution = "mojo -I . tests/signal/test_tensor_convolution.mojo"
-test-tensor-filters = "mojo -I . tests/signal/test_tensor_filters.mojo"
-test-tensor-spectral = "mojo -I . tests/signal/test_tensor_spectral.mojo"
-test-interval = "mojo -I . tests/core/test_interval.mojo"
-test-prelude = "mojo -I . tests/test_prelude.mojo"
-test-tensor = "mojo -I . tests/core/test_tensor.mojo"
-test-bridge = "mojo -I . tests/core/test_bridge.mojo"
-test-dynamic = "mojo -I . tests/core/test_dynamic.mojo"
-test-engine = "mojo -I . tests/core/test_engine.mojo"
-test-statistics = "mojo -I . tests/stats/test_statistics.mojo"
-test-statistics-axis = "mojo -I . tests/stats/test_statistics_axis.mojo"
-test-quantiles = "mojo -I . tests/stats/test_quantiles.mojo"
-test-histograms = "mojo -I . tests/stats/test_histograms.mojo"
-test-correlation = "mojo -I . tests/stats/test_correlation.mojo"
-test-hypothesis = "mojo -I . tests/stats/test_hypothesis.mojo"
-test-sorting = "mojo -I . tests/core/test_sorting.mojo"
-test-io = "mojo -I . tests/io/test_io.mojo"
-test-npy = "mojo -I . tests/io/test_npy.mojo"
-test-random = "mojo -I . tests/stats/test_random.mojo"
-test-floor-ceil-trunc = "mojo -I . tests/core/test_floor_ceil_trunc.mojo"
-test-logic = "mojo -I . tests/core/test_logic.mojo"
-test-elementwise = "mojo -I . tests/core/test_elementwise.mojo"
-test-ops = "mojo -I . tests/core/test_ops.mojo"
-test-creation = "mojo -I . tests/core/test_creation.mojo"
-test-constants = "mojo -I . tests/core/test_constants.mojo"
-test-rowwise = "mojo -I . tests/core/test_rowwise.mojo"
-test-map-blocks = "mojo -I . tests/core/test_map_blocks.mojo"
-# One binary per area of tests/ rather than one `mojo` per file:
-# compilation was the entire cost (CI 22.9 min to ~35s warm locally), and it
-# cuts process starts from 89 to 11, which matters for the transient
-# `libKGENCompilerRTShared` segfault. The aggregates are generated by
-# tools/gen_test_aggregates.py and re-checked against the tree before
-# building, so a new test file cannot silently stop running.
-tests = "bash tools/run_test_aggregates.sh"
-tests-gen = "python3 tools/gen_test_aggregates.py"
+# Shards the suite into concurrent builds sized to the machine; a new test
+# file is picked up by being there. tools/run_tests.py has the reasoning.
+tests = "python3 tools/run_tests.py"
+# One file or directory: `pixi run test tests/core/test_dual.mojo`.
+test = { cmd = "python3 tools/run_tests.py {{ path }}", args = ["path"] }
 # `mojo doc` walks every public generic signature, which tests cannot:
 # Mojo instantiates generics lazily, so a body no test calls is never
 # type-checked. The JSON goes to the ignored target/; only the exit code matters.
@@ -248,105 +156,9 @@ doc-check = "python3 tools/check_snippets.py docs README.md"
 compile-fail-check = "python3 tools/check_compile_fail.py"
 # The `gpu=True` comparisons in `tests/gpu/`: every device routine against
 # its host answer at float32 (Metal has no double). Needs a real device, so
-# it is a local gate; CI compiles the same aggregates for `sm_80` below.
-tests-gpu = { cmd = "bash tools/run_test_aggregates.sh tests/gpu", env = { NVIDIA_TF32_OVERRIDE = "0" } }
-# Serial (`AGG_JOBS = "1"`): each `tests/gpu` part peaks at up to ~5 GB at
-# sm_80, and the macOS runner has 7 GB, so two at once do not fit.
-tests-gpu-build = { cmd = "bash tools/run_test_aggregates.sh tests/gpu --build-only", env = { AGG_BUILD_FLAGS = "--target-accelerator sm_80", BUILD_DIR = "build/agg_gpu_sm80", AGG_JOBS = "1" } }
-
-# For bisecting to one file. A new suite is picked up by the aggregates
-# automatically; this list is optional.
-tests-per-file = { depends-on = [
-    "test-dual",
-    "test-format",
-    "test-compensated",
-    "test-special",
-    "test-functional",
-    "test-functional-reduce",
-    "test-rowwise",
-    "test-map-blocks",
-    "test-activations",
-    "test-erf",
-    "test-gamma",
-    "test-information",
-    "test-expint",
-    "test-hyper",
-"test-besselv",
-"test-airy",
-"test-owens",
-    "test-bessel",
-    "test-lambertw",
-    "test-decimal",
-    "test-sincos",
-    "test-elliptic",
-    "test-complex",
-    "test-gradient",
-    "test-legendre",
-    "test-beta",
-    "test-enclosure",
-    "test-hessian",
-    "test-sqrt",
-"test-numeric",
-"test-libm",
-    "test-solve",
-    "test-quadrature",
-    "test-tensor-quadrature",
-    "test-integrate",
-    "test-ode",
-    "test-tensor-ode",
-    "test-optimize",
-  "test-minimize",
-    "test-tensor-least-squares",
-  "test-tensor-minimize",
-"test-tensor-optimize",
-    "test-distributions",
-    "test-tensor-distributions",
-    "test-linalg",
-    "test-tensor-linalg",
-  "test-products",
-  "test-slogdet",
-  "test-norms-and-rank",
-  "test-special-matrices",
-"test-tensor-products",
-  "test-banded",
-  "test-matfuncs",
-  "test-tensor-eigen",
-"test-tensor-matfuncs",
-    "test-panel",
-    "test-interp",
-    "test-tensor-interp",
-    "test-tensor-spline",
-    "test-tensor-fitting",
-    "test-fft",
-    "test-tensor-fft",
-    "test-tensor-trig",
-    "test-signal",
-    "test-tensor-convolution",
-    "test-tensor-filters",
-    "test-tensor-spectral",
-    "test-interval",
-    "test-prelude",
-    "test-tensor",
-    "test-bridge",
-"test-dynamic",
-"test-engine",
-    "test-statistics",
-    "test-statistics-axis",
-    "test-quantiles",
-    "test-histograms",
-    "test-correlation",
-    "test-hypothesis",
-    "test-sorting",
-    "test-io",
-    "test-npy",
-    "test-random",
-    "test-floor-ceil-trunc",
-    "test-logic",
-    "test-elementwise",
-    "test-ops",
-    "test-creation",
-    "test-constants",
-] }
+# it is a local gate; CI compiles the same tests for `sm_80` below.
+tests-gpu = { cmd = "python3 tools/run_tests.py tests/gpu", env = { NVIDIA_TF32_OVERRIDE = "0" } }
+tests-gpu-build = { cmd = "python3 tools/run_tests.py tests/gpu --build-only", env = { TEST_BUILD_FLAGS = "--target-accelerator sm_80", BUILD_DIR = "build/tests_gpu_sm80" } }
 example-gaussian = "mojo -I . examples/basic/gaussian.mojo"
 example-array-creation = "mojo -I . examples/basic/array_creation.mojo"
 example-npy-interop = "mojo -I . examples/basic/npy_interop.mojo"
@@ -398,7 +210,7 @@ examples-gpu-build = "bash tools/run_examples.sh --gpu-build"
 # list, so a new example is covered without being added anywhere.
 examples-cpu = "bash tools/run_examples.sh"
 
-# For bisecting to one example; see `tests-per-file`.
+# For bisecting to one example.
 examples-cpu-per-file = { depends-on = [
     "example-gaussian",
     "example-array-creation",

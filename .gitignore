@@ -17,14 +17,14 @@ skills-lock.json
 !.pixi/config.toml
 
 # Every test lives under tests/; a root-level test*/ directory would be
-# skipped by the aggregates (tools/gen_test_aggregates.py rejects it too).
+# never run (tools/run_tests.py rejects it too).
 /test*/
 !/tests/
 
 # Build outputs
 target/
-# Aggregate test binaries and concurrently built examples
-# (tools/run_test_aggregates.sh, tools/run_examples.sh).
+# Test shards and concurrently built examples
+# (tools/run_tests.py, tools/run_examples.sh).
 build/
 *.conda
 

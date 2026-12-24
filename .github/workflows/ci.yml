@@ -74,32 +74,16 @@ jobs:
           post-cleanup: false
 
       - name: Run unit tests
-        # `pixi run tests` is tools/run_test_aggregates.sh: it compiles each
-        # area of tests/ into one binary, builds those in parallel, and runs
-        # them. This step used to inline an 89-suite build-and-run loop with
-        # its own retry, and the aggregate runner now owns all of it.
-        #
-        # Why aggregate: the per-file chain re-elaborated the `numax` source
-        # graph once per file, and this step was the whole job -- 22.9 min on
-        # macos-15 and 27.4 min on ubuntu-latest at run 35066346719, the last
-        # green one before the change. The 1437 tests themselves run in under
-        # a second; compilation was all of it.
+        # `pixi run tests` is tools/run_tests.py: it cuts the suite into
+        # shards, builds as many at once as the runner has cores for, and
+        # runs each as it is built, retrying the runtime's rare startup
+        # segfault. The cost is compilation, not the test bodies.
         #
         # This runner starts cold every time, since the environment is
         # installed fresh and the Mojo compilation cache comes with it.
         # Caching `$MODULAR_HOME/cache` between runs is the remaining lever
         # and is deliberately not done yet: the size one clean run writes
         # there has to be measured before a cache key is worth adding.
-        #
-        # The retry still exists and is still per *area*, not per run: the
-        # Mojo runtime segfaults transiently inside
-        # `libKGENCompilerRTShared` on a fresh process before any user code
-        # runs, so retrying the whole set would re-roll every start to
-        # recover from one flake. Aggregation cuts the exposure from 89
-        # process starts to 11, and a genuinely broken area still fails
-        # three times and fails the job. The runner also keeps the
-        # `-debug-level=line-tables` build, so a crash names the function it
-        # died in rather than eight raw addresses.
         #
         # The disk report is diagnostic: a runner that fills up mid-run
         # would look exactly like a flaky crash.
@@ -143,7 +127,7 @@ jobs:
       - name: Compile GPU examples
         run: pixi run examples-gpu-build
 
-      # The same for `tests/gpu/`: its aggregates compiled for `sm_80`, never
+      # The same for `tests/gpu/`: its shards compiled for `sm_80`, never
       # run, so a device-path signature drift fails here rather than on the
       # next machine with an accelerator.
       - name: Compile GPU tests
@@ -152,7 +136,9 @@ jobs:
           # Linux runner ("failed to locate witness entry") and in no clean
           # linux/amd64 container; its feature set is the prime suspect.
           (lscpu 2>/dev/null | grep -E "Model name|avx512" | cut -c1-200) || sysctl -n machdep.cpu.brand_string || true
-          pixi run tests-gpu-build
+          # One at a time: a shard peaks at up to ~5 GB at sm_80, and the
+          # macOS runner has 7 GB, so two at once do not fit.
+          NUMAX_JOBS=1 pixi run tests-gpu-build
 
       - name: Run CPU benchmark
         run: pixi run bench
