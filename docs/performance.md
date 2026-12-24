@@ -1439,8 +1439,10 @@ Measured on the same machine: **Intel Xeon Platinum 8559C** (host) and
 |---|---:|---:|---:|
 | `matmul` (`1024x1024`) | **0.031 ms (69.3 TFLOP/s, TF32*)** | 0.065 ms (32.8 TFLOP/s) | 0.078 ms (27.6 TFLOP/s, strict FP32*) |
 | `matmul` (`2048x2048`) | **0.050 ms (341.0 TFLOP/s, TF32*)** | n/a | 0.351 ms (49.0 TFLOP/s, strict FP32*) |
-| `einsum("ij,jk->ik", 1024^2)` | **0.029 ms (75.1 TFLOP/s, TF32*)** | 0.089 ms | 0.049 ms |
-| `einsum("bij,bjk->bik", 16x256^2)` | 0.119 ms (4.51 TFLOP/s) | 0.084 ms | **0.024 ms** |
+| `einsum("ij,jk->ik", 1024^2)` | **0.017 ms (120 TFLOP/s, TF32*)** | 0.089 ms | 0.049 ms |
+| `einsum("bij,bjk->bik", 16x256^2)` | 0.106 ms (5.09 TFLOP/s) | 0.084 ms | **0.024 ms** |
+| `einsum("ij,kj->ik", 1024^2)` | 0.088 ms | n/a | n/a |
+| `einsum("ij->ji", 1024^2)` | 0.078 ms | n/a | n/a |
 | `cholesky` (`1024x1024`) | 2.85 ms (125.4 GFLOP/s) | 0.87 ms | **0.40 ms** |
 | `cholesky` (`2048x2048`) | 5.80 ms (493.6 GFLOP/s) | n/a | **0.75 ms** |
 | `lu_factor` (`1024x1024`) | 9.69 ms (73.8 GFLOP/s) | 2.45 ms | **2.33 ms** |

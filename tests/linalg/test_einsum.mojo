@@ -1,15 +1,17 @@
 """CPU tests for `einsum` (comptime + runtime subscripts, unary/binary/ternary,
 ellipsis, batched matmul, tensor contractions) and `einsum_path`."""
 
+from layout import row_major
 from max.gpu.host import DeviceContext
 from std.testing import (
     TestSuite,
     assert_almost_equal,
     assert_equal,
+    assert_raises,
     assert_true,
 )
 
-from numax.core.tensor import Static
+from numax.core.tensor import Dynamic, Static, _dyn_shape_from, zeros_dyn
 from numax.linalg import einsum, einsum_path, matmul
 
 
@@ -127,6 +129,172 @@ def test_einsum_4d_tensor_contraction_and_ternary_path() raises:
     var ref_chain = matmul(matmul(m1, m2), m3)
     for i in range(4):
         assert_almost_equal(chain[i], ref_chain[i], atol=1e-11)
+
+
+def _extent(label: Int) -> Int:
+    """`a` 2, `b` 3, `c` 4, `d` 5, `e` 1, then past a SIMD lane."""
+    var extents: List[Int] = [2, 3, 4, 5, 1, 17, 19]
+    return extents[label - ord("a")]
+
+
+def _operand[rank: Int](labels: String) raises -> Dynamic[DType.float64, rank]:
+    var extents = List[Int]()
+    var total = 1
+    for i in range(rank):
+        extents.append(_extent(Int(labels.as_bytes()[i])))
+        total *= extents[i]
+    var values = List[Float64](capacity=total)
+    for i in range(total):
+        values.append(Float64((i * 7) % 11 - 5))
+    return Dynamic[DType.float64, rank](
+        row_major(_dyn_shape_from[rank](extents)), values^
+    )
+
+
+def _sum_by_hand(
+    inputs: List[String], data: List[List[Float64]], output: String
+) raises -> List[Float64]:
+    """The definition: every index combination, one at a time."""
+    var labels = List[Int]()
+    for k in range(len(inputs)):
+        for i in range(inputs[k].byte_length()):
+            var l = Int(inputs[k].as_bytes()[i])
+            if l not in labels:
+                labels.append(l)
+    var total = 1
+    for i in range(len(labels)):
+        total *= _extent(labels[i])
+    var size = 1
+    for i in range(output.byte_length()):
+        size *= _extent(Int(output.as_bytes()[i]))
+
+    var out = List[Float64](length=size, fill=0.0)
+    var at = List[Int](length=128, fill=0)
+    for cell in range(total):
+        var rest = cell
+        for i in range(len(labels)):
+            at[labels[i]] = rest % _extent(labels[i])
+            rest //= _extent(labels[i])
+        var term = 1.0
+        for k in range(len(inputs)):
+            var offset = 0
+            for i in range(inputs[k].byte_length()):
+                var l = Int(inputs[k].as_bytes()[i])
+                offset = offset * _extent(l) + at[l]
+            term *= data[k][offset]
+        var where_ = 0
+        for i in range(output.byte_length()):
+            var l = Int(output.as_bytes()[i])
+            where_ = where_ * _extent(l) + at[l]
+        out[where_] += term
+    return out^
+
+
+def _check[
+    ra: Int, rb: Int, rank: Int
+](a: String, b: String, output: String) raises:
+    var x = _operand[ra](a)
+    var y = _operand[rb](b)
+    var got = einsum[max(rank, 1)](a + "," + b + "->" + output, x, y).to_host()
+    var want = _sum_by_hand([a, b], [x.to_host(), y.to_host()], output)
+    assert_equal(len(got), len(want))
+    for i in range(len(want)):
+        # Small integers, so every order of summation is exact.
+        assert_equal(got[i], want[i], a + "," + b + "->" + output)
+
+
+def test_einsum_matches_the_definition() raises:
+    # Matrix products, each operand in either order, the output in either.
+    _check[2, 2, 2]("fc", "cg", "fg")
+    _check[2, 2, 2]("cf", "cg", "fg")
+    _check[2, 2, 2]("fc", "gc", "gf")
+    _check[2, 2, 2]("cf", "gc", "gf")
+    # One free index on neither side, on one side.
+    _check[1, 1, 0]("g", "g", "")
+    _check[2, 1, 1]("fg", "g", "f")
+    _check[1, 2, 1]("g", "fg", "f")
+    _check[2, 2, 0]("fg", "gf", "")
+    # Nothing contracted: outer, elementwise, and both at once.
+    _check[1, 1, 2]("f", "g", "gf")
+    _check[2, 2, 2]("fg", "fg", "fg")
+    _check[2, 2, 2]("fg", "gf", "fg")
+    _check[2, 2, 3]("bf", "bg", "bfg")
+    _check[2, 1, 2]("fg", "g", "fg")
+    # Batches, leading or not, of matrix and of inner products.
+    _check[3, 3, 3]("bfc", "bcg", "bfg")
+    _check[3, 3, 3]("fbc", "cgb", "gfb")
+    _check[2, 2, 1]("bg", "bg", "b")
+    # Several indices in each role.
+    _check[4, 3, 3]("abcd", "dcg", "bga")
+    _check[3, 4, 4]("acb", "cdab", "bdca")
+    # An index in one operand alone, and a repeated one.
+    _check[2, 2, 1]("fa", "cg", "g")
+    _check[3, 2, 2]("fac", "cg", "gf")
+    _check[2, 2, 2]("cc", "cg", "cg")
+    _check[3, 2, 1]("ccf", "fc", "f")
+    # Extent one, contracted and kept.
+    _check[2, 2, 2]("fe", "eg", "fg")
+    _check[2, 2, 2]("ef", "fg", "eg")
+
+
+def test_einsum_unary_matches_the_definition() raises:
+    var x = _operand[4]("bacf")
+    for output in [String("fcab"), String("bacf"), String("bafc")]:
+        var got = einsum[4]("bacf->" + output, x).to_host()
+        var want = _sum_by_hand(["bacf"], [x.to_host()], output)
+        for i in range(len(want)):
+            assert_equal(got[i], want[i], output)
+    for output in [String("fb"), String("ac"), String("ca")]:
+        var got = einsum[2]("bacf->" + output, x).to_host()
+        var want = _sum_by_hand(["bacf"], [x.to_host()], output)
+        for i in range(len(want)):
+            assert_equal(got[i], want[i], output)
+    var y = _operand[3]("ffb")
+    var traces = einsum[1]("ffb->b", y).to_host()
+    var want = _sum_by_hand(["ffb"], [y.to_host()], "b")
+    for i in range(3):
+        assert_equal(traces[i], want[i])
+
+
+def test_einsum_ternary_contracts_every_pair_first() raises:
+    for labels in [
+        (String("ag"), String("gf"), String("fb")),
+        (String("gf"), String("ag"), String("fb")),
+        (String("fb"), String("gf"), String("ag")),
+    ]:
+        var x = _operand[2](labels[0])
+        var y = _operand[2](labels[1])
+        var z = _operand[2](labels[2])
+        var inputs: List[String] = [labels[0], labels[1], labels[2]]
+        var got = einsum[2](
+            inputs[0] + "," + inputs[1] + "," + inputs[2] + "->ba", x, y, z
+        ).to_host()
+        var want = _sum_by_hand(
+            inputs, [x.to_host(), y.to_host(), z.to_host()], "ba"
+        )
+        for i in range(len(want)):
+            assert_equal(got[i], want[i])
+
+
+def test_einsum_rejects_what_it_cannot_mean() raises:
+    var a = _operand[2]("bc")
+    with assert_raises(contains="mismatched extents"):
+        _ = einsum[2]("ij,jk->ik", a, a)
+    with assert_raises(contains="mismatched extents"):
+        _ = einsum[1]("ii->i", a)
+    with assert_raises(contains="is repeated"):
+        _ = einsum[2]("ij->ii", a)
+    with assert_raises(contains="appears in no operand"):
+        _ = einsum[2]("ij->ik", a)
+
+
+def test_einsum_over_an_empty_index_is_zero() raises:
+    var a = zeros_dyn[DType.float64, 2](3, 0)
+    var b = zeros_dyn[DType.float64, 2](0, 4)
+    var c = einsum["ij,jk->ik", 2](a, b).to_host()
+    assert_equal(len(c), 12)
+    assert_equal(c[11], 0.0)
+    assert_equal(einsum["ij->i", 1](a).to_host()[2], 0.0)
 
 
 def main() raises:

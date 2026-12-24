@@ -8,21 +8,33 @@ transposes, reductions, outer/inner products, batched matrix multiplies
 (`"bij,bjk->bik"`), multi-axis tensor contractions (`"ijkl,klmn->ijmn"`), and
 ellipsis (`"...ij,...jk->...ik"`).
 
-Binary contractions lower into permutation + reshape + MAX `linalg.matmul`
-(or `linalg.bmm.batched_matmul` when batch axes are present), automatically
-inheriting CPU BLAS and GPU Tensor-Core dispatch via residency-aware auto-GPU.
+A contraction of two operands is one MAX `linalg.matmul`, or one
+`linalg.bmm.batched_matmul` when an index is shared by both and kept. An
+operand already in that product's order is read where it is; any other is
+gathered into order first, summed over the indices only it has. All of it
+runs on the operands' own device. Operands split between host and device, and
+`float64` on a device, contract on the host and return to `a`'s device.
 """
 
-from layout import row_major
+from layout import Coord, TileTensor, row_major
 from linalg.bmm import batched_matmul as _max_batched_matmul
-from linalg.matmul import matmul as _max_matmul
 from max.gpu.host import DeviceContext
+from std.sys.info import simd_width_of
+from std.utils import IndexList
 
-from numax.core._drive import _can_auto_gpu
-from numax.core.tensor import Dynamic, _dyn_shape_from
+from numax.core._drive import (
+    _can_auto_gpu,
+    _flat_out,
+    _FlatIn,
+    _launch,
+    _max_matmul,
+    _parallel,
+    _target,
+    _width,
+)
+from numax.core.rowwise import RowCoord, reduce_all, sum_axis
+from numax.core.tensor import Dynamic, _dyn_shape, _dyn_shape_from
 from numax.core.tensorlike import TensorLike
-from numax.linalg.blas import matmul as _dense_matmul
-from numax.linalg.common import _mut_view, _mut_view_as
 
 
 # ===========================================================================
@@ -343,56 +355,6 @@ def _shape_of[T: TensorLike](a: T) raises -> List[Int]:
     return s^
 
 
-def _strides_of(shape: List[Int]) -> List[Int]:
-    var r = len(shape)
-    var st = List[Int](length=r, fill=1)
-    for i in range(r - 2, -1, -1):
-        st[i] = st[i + 1] * shape[i + 1]
-    return st^
-
-
-def _is_identity_perm(perm: List[Int]) -> Bool:
-    for i in range(len(perm)):
-        if perm[i] != i:
-            return False
-    return True
-
-
-def _permute_host[
-    dtype: DType
-](src: List[Scalar[dtype]], shape: List[Int], perm: List[Int]) -> List[
-    Scalar[dtype]
-]:
-    """Permute an N-D row-major buffer by `perm` (identity returns a copy)."""
-    if _is_identity_perm(perm):
-        return src.copy()
-    var r = len(shape)
-    var total = len(src)
-    var src_st = _strides_of(shape)
-    var dst_shape = List[Int](capacity=r)
-    for i in range(r):
-        dst_shape.append(shape[perm[i]])
-    var dst_st = _strides_of(dst_shape)
-    var out = List[Scalar[dtype]](length=total, fill=Scalar[dtype](0))
-    for flat in range(total):
-        var rem = flat
-        var src_off = 0
-        for d in range(r):
-            var coord = rem // dst_st[d]
-            rem = rem % dst_st[d]
-            src_off += coord * src_st[perm[d]]
-        out[flat] = src[src_off]
-    return out^
-
-
-def _has_duplicate(lst: List[Int]) -> Bool:
-    for i in range(len(lst)):
-        for j in range(i + 1, len(lst)):
-            if lst[i] == lst[j]:
-                return True
-    return False
-
-
 def _index_of(lbl: Int, lst: List[Int]) -> Int:
     for i in range(len(lst)):
         if lst[i] == lbl:
@@ -400,383 +362,604 @@ def _index_of(lbl: Int, lst: List[Int]) -> Int:
     return -1
 
 
-def _gemm_tensor[
-    A: TensorLike, B: TensorLike
-](a: A, b: B) raises -> Dynamic[A.dtype, 2] where (
-    A.rank == 2 and B.rank == 2 and B.dtype == A.dtype
-):
-    """Zero-copy 2D GEMM via MAX `linalg.matmul` on CPU or GPU."""
-    var ctx = a.context()
-    var m = a.dim_at(0)
-    var n = b.dim_at(1)
-    var dims = List[Int]()
-    dims.append(m)
-    dims.append(n)
-    var c = Dynamic[A.dtype, 2]._uninitialized(
-        ctx, row_major(_dyn_shape_from[2](dims))
-    )
-    var cv = c.tile()
-
-    comptime if _can_auto_gpu[A.dtype]():
-        if not a.on_host() and not b.on_host():
-            _max_matmul(
-                cv,
-                _mut_view(a),
-                _mut_view_as[A.dtype](b),
-                Optional(rebind_var[DeviceContext[]](ctx)),
-            )
-            ctx.synchronize()
-            return c^
-
-    _max_matmul(
-        cv,
-        _mut_view(a),
-        _mut_view_as[A.dtype](b),
-        Optional(rebind_var[DeviceContext.CPU](ctx)),
-    )
-    ctx.synchronize()
-    return c^
+# ===========================================================================
+# Contraction kernels, over flat storage on either target
+# ===========================================================================
 
 
-def _batched_gemm_tensor[
-    A: TensorLike, B: TensorLike
-](a: A, b: B) raises -> Dynamic[A.dtype, 3] where (
-    A.rank == 3 and B.rank == 3 and B.dtype == A.dtype
-):
-    """Zero-copy 3D batched GEMM via MAX `linalg.bmm.batched_matmul`."""
-    var ctx = a.context()
-    var batch = a.dim_at(0)
-    var m = a.dim_at(1)
-    var n = b.dim_at(2)
-    var dims = List[Int]()
-    dims.append(batch)
-    dims.append(m)
-    dims.append(n)
-    var c = Dynamic[A.dtype, 3]._uninitialized(
-        ctx, row_major(_dyn_shape_from[3](dims))
-    )
-    var cv = c.tile()
+comptime _MAX_AXES = 16
+"""Axes one gather addresses, after neighbors that stay adjacent merge."""
 
-    comptime if _can_auto_gpu[A.dtype]():
-        if not a.on_host() and not b.on_host():
-            _max_batched_matmul(
-                cv,
-                _mut_view(a),
-                _mut_view_as[A.dtype](b),
-                context=Optional(rebind_var[DeviceContext[]](ctx)),
-            )
-            ctx.synchronize()
-            return c^
-
-    _max_batched_matmul(
-        cv,
-        _mut_view(a),
-        _mut_view_as[A.dtype](b),
-        context=Optional(rebind_var[DeviceContext.CPU](ctx)),
-    )
-    ctx.synchronize()
-    return c^
+comptime _Storage[dtype: DType] = _FlatIn[dtype, ImmUntrackedOrigin]
+"""An operand's elements as one run. Untracked, since a contraction reads
+either the caller's tensor or a rearranged copy of it; whoever makes a copy
+keeps it alive past the launches."""
 
 
-def _batched_gemm_dyn[
-    dtype: DType
-](a: Dynamic[dtype, 3], b: Dynamic[dtype, 3]) raises -> Dynamic[dtype, 3]:
-    """Run MAX's `linalg.bmm.batched_matmul` on dynamic 3D tensors (CPU or GPU).
+struct _Axes(Copyable, Movable):
+    """What each distinct label of an operand walks: its extent and stride.
+
+    A repeated label walks all of its axes at once, so its stride is their
+    sum and a diagonal is an ordinary axis from here on.
     """
-    return _batched_gemm_tensor(a, b)
+
+    var labels: List[Int]
+    var extents: List[Int]
+    var strides: List[Int]
+
+    def __init__(out self):
+        self.labels = []
+        self.extents = []
+        self.strides = []
+
+    def add(mut self, label: Int, extent: Int, stride: Int) raises:
+        var at = _index_of(label, self.labels)
+        if at < 0:
+            self.labels.append(label)
+            self.extents.append(extent)
+            self.strides.append(stride)
+            return
+        if self.extents[at] != extent:
+            raise Error("einsum: mismatched extents on a repeated index")
+        self.strides[at] += stride
+
+    @staticmethod
+    def dense(labels: List[Int], extents: List[Int]) raises -> Self:
+        """The axes of a row-major operand."""
+        var strides = List[Int](length=len(labels), fill=1)
+        for i in range(len(labels) - 2, -1, -1):
+            strides[i] = strides[i + 1] * extents[i + 1]
+        var out = Self()
+        for i in range(len(labels)):
+            out.add(labels[i], extents[i], strides[i])
+        return out^
+
+    def extent(self, label: Int) -> Int:
+        """`label`'s extent, or 1 when this operand does not have it."""
+        var at = _index_of(label, self.labels)
+        return self.extents[at] if at >= 0 else 1
+
+    def size(self, labels: List[Int]) -> Int:
+        var total = 1
+        for i in range(len(labels)):
+            total *= self.extent(labels[i])
+        return total
+
+    def is_dense_in(self, order: List[Int]) -> Bool:
+        """Whether the storage already is row-major over `order`."""
+        var expected = 1
+        for i in range(len(order) - 1, -1, -1):
+            var at = _index_of(order[i], self.labels)
+            if self.extents[at] != 1 and self.strides[at] != expected:
+                return False
+            expected *= self.extents[at]
+        return True
 
 
-def _contract_two_flat[
+def _storage[
+    T: TensorLike, //, *, dtype: DType = T.dtype
+](a: T) raises -> _Storage[dtype]:
+    """`a`'s storage, first element to last, strided or not."""
+    var span = 1
+    for d in range(T.rank):
+        span += (a.dim_at(d) - 1) * a.stride_at(d)
+    return _Storage[dtype](
+        ptr=a.tile()
+        .unsafe_ptr()
+        .unsafe_bitcast[Scalar[dtype]]()
+        .unsafe_mut_cast[False]()
+        .unsafe_origin_cast[ImmUntrackedOrigin](),
+        layout=row_major(Coord(max(span, 0))),
+    )
+
+
+def _axes[T: TensorLike](a: T, labels: List[Int]) raises -> _Axes:
+    var out = _Axes()
+    for d in range(T.rank):
+        out.add(labels[d], a.dim_at(d), a.stride_at(d))
+    return out^
+
+
+def _flat_tensor[
     dtype: DType
+](n: Int, ctx: DeviceContext.Unknown) raises -> Dynamic[dtype, 1]:
+    return Dynamic[dtype, 1]._uninitialized(ctx, row_major(_dyn_shape[1](n)))
+
+
+@always_inline
+def _offset[
+    index_dtype: DType
 ](
-    a_data: List[Scalar[dtype]],
-    a_shape: List[Int],
-    a_labels: List[Int],
-    b_data: List[Scalar[dtype]],
-    b_shape: List[Int],
-    b_labels: List[Int],
-    out_labels: List[Int],
+    index: Int,
+    extents: IndexList[_MAX_AXES],
+    strides: IndexList[_MAX_AXES],
+    rank: Int,
+) -> Int:
+    """Where the `index`-th cell of the first `rank` axes is stored."""
+    var rest = Scalar[index_dtype](index)
+    var at = 0
+    for k in range(rank):
+        var d = rank - 1 - k
+        var extent = Scalar[index_dtype](extents[d])
+        var next = rest // extent
+        at += Int(rest - next * extent) * strides[d]
+        rest = next
+    return at
+
+
+def _gather[
+    dtype: DType, gpu: Bool
+](
+    x: _Storage[dtype],
+    axes: _Axes,
+    order: List[Int],
     ctx: DeviceContext.Unknown,
-    on_device: Bool,
-) raises -> Tuple[List[Scalar[dtype]], List[Int]]:
-    """Core binary einsum contraction lowered to MAX `matmul` / `batched_matmul`.
+) raises -> Dynamic[dtype, 1]:
+    """`x` as a row-major run over the labels of `order`."""
+    var rank = 0
+    var extents = IndexList[_MAX_AXES](1)
+    var strides = IndexList[_MAX_AXES](0)
+    var total = 1
+    for i in range(len(order)):
+        var at = _index_of(order[i], axes.labels)
+        var extent = axes.extents[at]
+        var stride = axes.strides[at]
+        total *= extent
+        if extent == 1:
+            continue
+        # One axis with the last when the pair is walked as a run.
+        if rank > 0 and strides[rank - 1] == extent * stride:
+            extents[rank - 1] *= extent
+            strides[rank - 1] = stride
+            continue
+        if rank == _MAX_AXES:
+            raise Error("einsum: more than ", _MAX_AXES, " separate axes")
+        extents[rank] = extent
+        strides[rank] = stride
+        rank += 1
+
+    var out = _flat_tensor[dtype](total, ctx)
+    var dst = _flat_out(out)
+
+    comptime if gpu:
+        var narrow = total <= Int(UInt32.max)
+
+        @always_inline
+        def cell[
+            w: Int, alignment: Int = 1
+        ](i: Coord) {
+            var x, var dst, var extents, var strides, var rank, var narrow
+        }:
+            var index = Int(i[0].value())
+            # A device divides 64-bit integers in software.
+            var at = _offset[DType.uint32](
+                index, extents, strides, rank
+            ) if narrow else _offset[DType.uint64](
+                index, extents, strides, rank
+            )
+            dst.store[1](i, x[Coord(at)])
+
+        _launch[gpu=True, lanes=1](cell, total, ctx)
+    else:
+        var inner = extents[max(rank - 1, 0)]
+        var step = strides[max(rank - 1, 0)]
+        var rows = total // max(inner, 1)
+
+        def row(
+            r: Int,
+        ) {
+            var x,
+            var dst,
+            var extents,
+            var strides,
+            var rank,
+            var inner,
+            var step,
+        }:
+            var base = _offset[DType.uint64](r, extents, strides, rank - 1)
+            var j = 0
+            if step == 1:
+                comptime lanes = simd_width_of[dtype]()
+                while j + lanes <= inner:
+                    dst.store[lanes](
+                        Coord(r * inner + j), x.load[lanes](Coord(base + j))
+                    )
+                    j += lanes
+            while j < inner:
+                dst.store[1](Coord(r * inner + j), x[Coord(base + j * step)])
+                j += 1
+
+        _parallel(row, rows, total)
+    return out^
+
+
+def _row_sums[
+    dtype: DType, gpu: Bool
+](
+    x: _Storage[dtype], rows: Int, cols: Int, ctx: DeviceContext.Unknown
+) raises -> Dynamic[dtype, 1]:
+    """The sum of each row of a dense `rows x cols`."""
+    var out = _flat_tensor[dtype](rows, ctx)
+    if rows == 1:
+
+        @always_inline
+        def same[
+            w: Int
+        ](tile: SIMD[dtype, w], idx: RowCoord[1]) {} -> SIMD[dtype, w]:
+            return tile
+
+        reduce_all[monoid="sum", gpu=gpu](
+            x, _flat_out(out), same, cols, Optional(ctx)
+        )
+    else:
+        sum_axis[axis=1, gpu=gpu](
+            TileTensor(x.unsafe_ptr(), row_major(Coord(rows, cols))),
+            _flat_out(out),
+            Optional(ctx),
+        )
+    return out^
+
+
+def _arranged[
+    dtype: DType, gpu: Bool
+](
+    x: _Storage[dtype],
+    axes: _Axes,
+    order: List[Int],
+    ctx: DeviceContext.Unknown,
+) raises -> Optional[Dynamic[dtype, 1]]:
+    """`x` summed over the labels `order` leaves out and laid out row-major
+    over the rest; `None` when the storage already is that."""
+    var summed = List[Int]()
+    for i in range(len(axes.labels)):
+        if not _label_in(axes.labels[i], order):
+            summed.append(axes.labels[i])
+    var full = order.copy()
+    full.extend(summed.copy())
+    var dense = axes.is_dense_in(full)
+    if len(summed) == 0:
+        if dense:
+            return None
+        return _gather[dtype, gpu](x, axes, full, ctx)
+    var rows = axes.size(order)
+    var cols = axes.size(summed)
+    if dense:
+        return _row_sums[dtype, gpu](x, rows, cols, ctx)
+    var gathered = _gather[dtype, gpu](x, axes, full, ctx)
+    var out = _row_sums[dtype, gpu](_storage(gathered), rows, cols, ctx)
+    _ = gathered^
+    return out^
+
+
+def _products[
+    dtype: DType, gpu: Bool
+](
+    x: _Storage[dtype],
+    y: _Storage[dtype],
+    batch: Int,
+    m: Int,
+    n: Int,
+    ctx: DeviceContext.Unknown,
+) raises -> Dynamic[dtype, 1]:
+    """`x[b, i] * y[b, j]` over `batch x m x n`: the product with nothing to
+    sum, from an elementwise one at `m = n = 1` to an outer one at
+    `batch = 1`."""
+    var out = _flat_tensor[dtype](batch * m * n, ctx)
+    var dst = _flat_out(out)
+    if m == 1 and n == 1:
+
+        @always_inline
+        def times[w: Int, alignment: Int = 1](i: Coord) {var x, var y, var dst}:
+            dst.store[w](i, x.load[w](i) * y.load[w](i))
+
+        _launch[gpu=gpu, lanes=_width[dtype, gpu]()](times, batch, ctx)
+        return out^
+
+    comptime if gpu:
+
+        @always_inline
+        def cell[
+            w: Int, alignment: Int = 1
+        ](i: Coord) {var x, var y, var dst, var m, var n}:
+            var row = Int(i[0].value()) // n
+            var j = Int(i[0].value()) % n
+            dst.store[1](i, x[Coord(row)] * y[Coord(row // m * n + j)])
+
+        _launch[gpu=True, lanes=1](cell, batch * m * n, ctx)
+    else:
+
+        def scaled(row: Int) {var x, var y, var dst, var m, var n}:
+            comptime lanes = simd_width_of[dtype]()
+            var scale = x[Coord(row)]
+            var base = row // m * n
+            var j = 0
+            while j + lanes <= n:
+                dst.store[lanes](
+                    Coord(row * n + j), scale * y.load[lanes](Coord(base + j))
+                )
+                j += lanes
+            while j < n:
+                dst.store[1](Coord(row * n + j), scale * y[Coord(base + j)])
+                j += 1
+
+        _parallel(scaled, batch * m, batch * m * n)
+    return out^
+
+
+def _matrix_products[
+    dtype: DType, gpu: Bool
+](
+    x: _Storage[dtype],
+    y: _Storage[dtype],
+    batch: Int,
+    m: Int,
+    k: Int,
+    n: Int,
+    ctx: DeviceContext.Unknown,
+) raises -> Dynamic[dtype, 1]:
+    """`batch` products of a dense `m x k` and a dense `k x n`."""
+    if k == 1:
+        return _products[dtype, gpu](x, y, batch, m, n, ctx)
+    if m == 1 and n == 1:
+        var terms = _products[dtype, gpu](x, y, batch * k, 1, 1, ctx)
+        var sums = _row_sums[dtype, gpu](_storage(terms), batch, k, ctx)
+        _ = terms^
+        return sums^
+
+    var out = _flat_tensor[dtype](batch * m * n, ctx)
+    var c = _flat_out(out).unsafe_ptr()
+    var a = x.unsafe_ptr().unsafe_mut_cast[True]()
+    var b = y.unsafe_ptr().unsafe_mut_cast[True]()
+    if batch == 1:
+        _max_matmul[target=_target[gpu]()](
+            TileTensor(c, row_major(Coord(m, n))),
+            TileTensor(a, row_major(Coord(m, k))),
+            TileTensor(b, row_major(Coord(k, n))),
+            ctx,
+        )
+        return out^
+    var c3 = TileTensor(c, row_major(Coord(batch, m, n)))
+    var a3 = TileTensor(a, row_major(Coord(batch, m, k)))
+    var b3 = TileTensor(b, row_major(Coord(batch, k, n)))
+    comptime if gpu:
+        _max_batched_matmul(
+            c3, a3, b3, context=Optional(rebind_var[DeviceContext[]](ctx))
+        )
+    else:
+        _max_batched_matmul(
+            c3, a3, b3, context=Optional(rebind_var[DeviceContext.CPU](ctx))
+        )
+    return out^
+
+
+def _contract[
+    dtype: DType, gpu: Bool
+](
+    a: _Storage[dtype],
+    a_axes: _Axes,
+    b: _Storage[dtype],
+    b_axes: _Axes,
+    output: List[Int],
+    ctx: DeviceContext.Unknown,
+) raises -> Dynamic[dtype, 1]:
+    """The contraction of two operands, row-major over `output`.
+
+    Every label is one of four things: in both operands and the output
+    (batch), in both and not the output (contracted), in one and the output
+    (free), or in one alone, which is summed before anything else. With the
+    operands laid out as `(batch, free, contracted)` and `(batch,
+    contracted, free)` the whole contraction is one batched matrix product.
     """
-    # Validate shared label extents
-    var dim_keys = List[Int]()
-    var dim_vals = List[Int]()
-    for i in range(len(a_labels)):
-        var lbl = a_labels[i]
-        var idx = _index_of(lbl, dim_keys)
-        if idx < 0:
-            dim_keys.append(lbl)
-            dim_vals.append(a_shape[i])
-        elif dim_vals[idx] != a_shape[i]:
-            raise Error("einsum: mismatched extents on repeated index in A")
-    for i in range(len(b_labels)):
-        var lbl = b_labels[i]
-        var idx = _index_of(lbl, dim_keys)
-        if idx < 0:
-            dim_keys.append(lbl)
-            dim_vals.append(b_shape[i])
-        elif dim_vals[idx] != b_shape[i]:
-            raise Error("einsum: mismatched extents between A and B")
+    for i in range(len(a_axes.labels)):
+        var at = _index_of(a_axes.labels[i], b_axes.labels)
+        if at >= 0 and b_axes.extents[at] != a_axes.extents[i]:
+            raise Error("einsum: mismatched extents between two operands")
 
-    var out_shape = List[Int](capacity=len(out_labels))
-    for i in range(len(out_labels)):
-        out_shape.append(_get_dim(out_labels[i], dim_keys, dim_vals))
-
-    # Fast GEMM / Batched-GEMM lowering whenever neither operand repeats an
-    # index AND every index in A or B is either batch, free_a, free_b, or
-    # contract (no single-operand-only summed index).
-    var can_gemm = (
-        not _has_duplicate(a_labels)
-        and not _has_duplicate(b_labels)
-        and not _has_duplicate(out_labels)
-    )
-    var batch_lbls = List[Int]()
-    var free_a_lbls = List[Int]()
-    var free_b_lbls = List[Int]()
-    var contract_lbls = List[Int]()
-
-    if can_gemm:
-        for i in range(len(a_labels)):
-            var lbl = a_labels[i]
-            var in_b = _label_in(lbl, b_labels)
-            var in_out = _label_in(lbl, out_labels)
-            if in_b and in_out:
-                batch_lbls.append(lbl)
-            elif in_b and not in_out:
-                contract_lbls.append(lbl)
-            elif not in_b and in_out:
-                free_a_lbls.append(lbl)
-            else:
-                # Index appears ONLY in A and NOT in B or output -> reduce A first
-                can_gemm = False
-                break
-        if can_gemm:
-            for i in range(len(b_labels)):
-                var lbl = b_labels[i]
-                var in_a = _label_in(lbl, a_labels)
-                var in_out = _label_in(lbl, out_labels)
-                if not in_a and in_out:
-                    free_b_lbls.append(lbl)
-                elif not in_a and not in_out:
-                    can_gemm = False
-                    break
-
-    if can_gemm:
-        # Build permutations:
-        #   A -> (batch..., free_a..., contract...) reshaped to (B, M, K)
-        #   B -> (batch..., contract..., free_b...) reshaped to (B, K, N)
-        var perm_a = List[Int]()
-        var perm_b = List[Int]()
-        var b_sz = 1
-        var m_sz = 1
-        var k_sz = 1
-        var n_sz = 1
-
-        for i in range(len(batch_lbls)):
-            perm_a.append(_index_of(batch_lbls[i], a_labels))
-            perm_b.append(_index_of(batch_lbls[i], b_labels))
-            b_sz *= _get_dim(batch_lbls[i], dim_keys, dim_vals)
-        for i in range(len(free_a_lbls)):
-            perm_a.append(_index_of(free_a_lbls[i], a_labels))
-            m_sz *= _get_dim(free_a_lbls[i], dim_keys, dim_vals)
-        for i in range(len(contract_lbls)):
-            perm_a.append(_index_of(contract_lbls[i], a_labels))
-            perm_b.append(_index_of(contract_lbls[i], b_labels))
-            k_sz *= _get_dim(contract_lbls[i], dim_keys, dim_vals)
-        for i in range(len(free_b_lbls)):
-            perm_b.append(_index_of(free_b_lbls[i], b_labels))
-            n_sz *= _get_dim(free_b_lbls[i], dim_keys, dim_vals)
-
-        var a_perm = _permute_host[dtype](a_data, a_shape, perm_a)
-        var b_perm = _permute_host[dtype](b_data, b_shape, perm_b)
-
-        var c_flat: List[Scalar[dtype]]
-        if b_sz == 1:
-            var a_dims = List[Int]()
-            a_dims.append(m_sz)
-            a_dims.append(k_sz)
-            var b_dims = List[Int]()
-            b_dims.append(k_sz)
-            b_dims.append(n_sz)
-            var a_mat = Dynamic[dtype, 2](
-                row_major(_dyn_shape_from[2](a_dims)), a_perm^, ctx
-            )
-            var b_mat = Dynamic[dtype, 2](
-                row_major(_dyn_shape_from[2](b_dims)), b_perm^, ctx
-            )
-            var c_mat = _dense_matmul(a_mat, b_mat)
-            c_flat = c_mat.to_host()
+    var batch = List[Int]()
+    var a_free = List[Int]()
+    var b_free = List[Int]()
+    for i in range(len(output)):
+        var lbl = output[i]
+        var in_a = _label_in(lbl, a_axes.labels)
+        var in_b = _label_in(lbl, b_axes.labels)
+        if in_a and in_b:
+            batch.append(lbl)
+        elif in_a:
+            a_free.append(lbl)
         else:
-            var a_dims = List[Int]()
-            a_dims.append(b_sz)
-            a_dims.append(m_sz)
-            a_dims.append(k_sz)
-            var b_dims = List[Int]()
-            b_dims.append(b_sz)
-            b_dims.append(k_sz)
-            b_dims.append(n_sz)
-            var a_3d = Dynamic[dtype, 3](
-                row_major(_dyn_shape_from[3](a_dims)), a_perm^, ctx
-            )
-            var b_3d = Dynamic[dtype, 3](
-                row_major(_dyn_shape_from[3](b_dims)), b_perm^, ctx
-            )
-            var c_3d = _batched_gemm_dyn[dtype](a_3d, b_3d)
-            c_flat = c_3d.to_host()
+            # Swapped, the product comes out in the output's own order.
+            if (
+                len(a_free) == 0
+                and len(b_free) == 0
+                and _has_free(a_axes, b_axes, output)
+            ):
+                return _contract[dtype, gpu](b, b_axes, a, a_axes, output, ctx)
+            b_free.append(lbl)
+    var summed = List[Int]()
+    for i in range(len(a_axes.labels)):
+        var lbl = a_axes.labels[i]
+        if _label_in(lbl, b_axes.labels) and not _label_in(lbl, output):
+            summed.append(lbl)
 
-        # Permute from (batch..., free_a..., free_b...) to requested out_labels
-        var cur_labels = List[Int]()
-        var cur_shape = List[Int]()
-        for i in range(len(batch_lbls)):
-            cur_labels.append(batch_lbls[i])
-            cur_shape.append(_get_dim(batch_lbls[i], dim_keys, dim_vals))
-        for i in range(len(free_a_lbls)):
-            cur_labels.append(free_a_lbls[i])
-            cur_shape.append(_get_dim(free_a_lbls[i], dim_keys, dim_vals))
-        for i in range(len(free_b_lbls)):
-            cur_labels.append(free_b_lbls[i])
-            cur_shape.append(_get_dim(free_b_lbls[i], dim_keys, dim_vals))
+    var order = batch.copy()
+    order.extend(a_free.copy())
+    order.extend(b_free.copy())
+    var batches = a_axes.size(batch)
+    var m = a_axes.size(a_free)
+    var k = a_axes.size(summed)
+    var n = b_axes.size(b_free)
+    if batches * m * n * k == 0:
+        return Dynamic[dtype, 1](row_major(_dyn_shape[1](batches * m * n)), ctx)
 
-        var perm_out = List[Int](capacity=len(out_labels))
-        for i in range(len(out_labels)):
-            perm_out.append(_index_of(out_labels[i], cur_labels))
-        var final_data = _permute_host[dtype](c_flat, cur_shape, perm_out)
-        _ = on_device
-        return (final_data^, out_shape^)
+    var a_order = batch.copy()
+    a_order.extend(a_free.copy())
+    a_order.extend(summed.copy())
+    var b_order = batch.copy()
+    b_order.extend(summed.copy())
+    b_order.extend(b_free.copy())
+    var a_copy = _arranged[dtype, gpu](a, a_axes, a_order, ctx)
+    var b_copy = _arranged[dtype, gpu](b, b_axes, b_order, ctx)
+    var c = _matrix_products[dtype, gpu](
+        _storage(a_copy.value()) if a_copy else a,
+        _storage(b_copy.value()) if b_copy else b,
+        batches,
+        m,
+        k,
+        n,
+        ctx,
+    )
+    _ = a_copy^
+    _ = b_copy^
 
-    # General exact multi-index contraction fallback (handles repeated indices
-    # like "ii,ij->j" or single-operand reductions like "ij,k->j").
-    var all_lbls = dim_keys.copy()
-    var all_dims = dim_vals.copy()
-    var n_all = len(all_lbls)
-    var a_st = _strides_of(a_shape)
-    var b_st = _strides_of(b_shape)
-    var o_st = _strides_of(out_shape)
+    var extents = List[Int](capacity=len(order))
+    for i in range(len(order)):
+        extents.append(max(a_axes.extent(order[i]), b_axes.extent(order[i])))
+    var moved = _arranged[dtype, gpu](
+        _storage(c), _Axes.dense(order, extents), output, ctx
+    )
+    if moved:
+        _ = c^
+        return moved.take()
+    return c^
 
-    var out_size = 1
-    for i in range(len(out_shape)):
-        out_size *= out_shape[i]
-    var out_buf = List[Scalar[dtype]](length=out_size, fill=Scalar[dtype](0))
 
-    var total_iter = 1
-    for i in range(n_all):
-        total_iter *= all_dims[i]
-    var all_st = _strides_of(all_dims)
+def _has_free(a: _Axes, b: _Axes, output: List[Int]) -> Bool:
+    """Whether `a` has a label the output keeps and `b` lacks."""
+    for i in range(len(a.labels)):
+        if _label_in(a.labels[i], output) and not _label_in(
+            a.labels[i], b.labels
+        ):
+            return True
+    return False
 
-    var a_map = List[Int](capacity=len(a_labels))
-    for i in range(len(a_labels)):
-        a_map.append(_index_of(a_labels[i], all_lbls))
-    var b_map = List[Int](capacity=len(b_labels))
-    for i in range(len(b_labels)):
-        b_map.append(_index_of(b_labels[i], all_lbls))
-    var o_map = List[Int](capacity=len(out_labels))
-    for i in range(len(out_labels)):
-        o_map.append(_index_of(out_labels[i], all_lbls))
 
-    var coords = List[Int](length=n_all, fill=0)
-    for it in range(total_iter):
-        var rem = it
-        for d in range(n_all):
-            coords[d] = rem // all_st[d]
-            rem = rem % all_st[d]
-        var a_off = 0
-        for i in range(len(a_map)):
-            a_off += coords[a_map[i]] * a_st[i]
-        var b_off = 0
-        for i in range(len(b_map)):
-            b_off += coords[b_map[i]] * b_st[i]
-        var o_off = 0
-        for i in range(len(o_map)):
-            o_off += coords[o_map[i]] * o_st[i]
-        out_buf[o_off] += a_data[a_off] * b_data[b_off]
-
-    return (out_buf^, out_shape^)
+def _contract_three[
+    dtype: DType, gpu: Bool
+](
+    a: _Storage[dtype],
+    a_axes: _Axes,
+    b: _Storage[dtype],
+    b_axes: _Axes,
+    c: _Storage[dtype],
+    c_axes: _Axes,
+    output: List[Int],
+    ctx: DeviceContext.Unknown,
+) raises -> Dynamic[dtype, 1]:
+    """`a` with `b`, then the result with `c`."""
+    var kept = List[Int]()
+    var extents = List[Int]()
+    for axes in [a_axes.copy(), b_axes.copy()]:
+        for i in range(len(axes.labels)):
+            var lbl = axes.labels[i]
+            if (
+                _label_in(lbl, output) or _label_in(lbl, c_axes.labels)
+            ) and not _label_in(lbl, kept):
+                kept.append(lbl)
+                extents.append(axes.extents[i])
+    var middle = _contract[dtype, gpu](a, a_axes, b, b_axes, kept, ctx)
+    var out = _contract[dtype, gpu](
+        _storage(middle), _Axes.dense(kept, extents), c, c_axes, output, ctx
+    )
+    _ = middle^
+    return out^
 
 
 # ===========================================================================
-# Public `einsum` overloads (unary, binary, ternary; comptime + runtime)
+# Residency and shape, per number of operands
 # ===========================================================================
+
+
+def _check_output(parsed: _ParsedEinsum, out_rank: Int) raises:
+    ref out = parsed.output
+    if len(out) != out_rank and not (out_rank == 1 and len(out) == 0):
+        raise Error(
+            "einsum: output rank mismatch (requested ",
+            out_rank,
+            ", subscript produces ",
+            len(out),
+            ")",
+        )
+    for i in range(len(out)):
+        var found = False
+        for k in range(len(parsed.inputs)):
+            found = found or _label_in(out[i], parsed.inputs[k])
+        if not found:
+            raise Error("einsum: an output index appears in no operand")
+        if _index_of(out[i], out) != i:
+            raise Error("einsum: an output index is repeated")
+
+
+def _shaped[
+    dtype: DType, out_rank: Int
+](
+    var flat: Dynamic[dtype, 1], output: List[Int], *operands: _Axes
+) raises -> Dynamic[dtype, out_rank]:
+    """`flat` retyped to the extents of `output`; one element for none."""
+    var extents = List[Int](capacity=out_rank)
+    for i in range(len(output)):
+        var extent = 1
+        for k in range(len(operands)):
+            if _label_in(output[i], operands[k].labels):
+                extent = operands[k].extent(output[i])
+        extents.append(extent)
+    if len(output) == 0:
+        extents.append(1)
+    return Dynamic[dtype, out_rank](
+        flat._buffer.copy(),
+        row_major(_dyn_shape_from[out_rank](extents)),
+        flat._ctx,
+        flat.on_host(),
+    )
+
+
+def _host_copy[
+    T: TensorLike, //, dtype: DType
+](a: T) raises -> Dynamic[dtype, 1]:
+    return Dynamic[dtype, 1](
+        row_major(_dyn_shape[1](a.size())), a.to_host[dtype]()
+    )
 
 
 def _unary_einsum_impl[
     out_rank: Int, A: TensorLike
 ](subscripts: String, a: A) raises -> Dynamic[A.dtype, out_rank]:
+    var parsed = _split_subscripts(subscripts, [Int(A.rank)])
+    _check_output(parsed, out_rank)
+    ref output = parsed.output
+    var axes = _axes(a, parsed.inputs[0])
     var ctx = a.context()
-    var a_shape = _shape_of(a)
-    var ranks = List[Int]()
-    ranks.append(A.rank)
-    var parsed = _split_subscripts(subscripts, ranks)
-    var a_lbls = parsed.inputs[0].copy()
-    var out_lbls = parsed.output.copy()
 
-    if len(out_lbls) != out_rank and not (out_rank == 1 and len(out_lbls) == 0):
-        raise Error(
-            "einsum: output rank mismatch (requested ",
-            out_rank,
-            ", subscript produces ",
-            len(out_lbls),
-            ")",
+    def run[
+        gpu: Bool
+    ](
+        x: _Storage[A.dtype], x_axes: _Axes, where_: DeviceContext.Unknown
+    ) raises {imm output} -> Dynamic[A.dtype, 1]:
+        var size = x_axes.size(output)
+        if x_axes.size(x_axes.labels) == 0:
+            return Dynamic[A.dtype, 1](row_major(_dyn_shape[1](size)), where_)
+        var out = _arranged[A.dtype, gpu](x, x_axes, output, where_)
+        if out:
+            return out.take()
+        # Nothing to do is still a copy, not a view.
+        return _gather[A.dtype, gpu](x, x_axes, output, where_)
+
+    comptime if _can_auto_gpu[A.dtype]():
+        if not a.on_host():
+            return _shaped[A.dtype, out_rank](
+                run[True](_storage(a), axes, ctx), output, axes
+            )
+    if a.on_host():
+        return _shaped[A.dtype, out_rank](
+            run[False](_storage(a), axes, ctx), output, axes
         )
-
-    var dim_keys = List[Int]()
-    var dim_vals = List[Int]()
-    for i in range(len(a_lbls)):
-        var idx = _index_of(a_lbls[i], dim_keys)
-        if idx < 0:
-            dim_keys.append(a_lbls[i])
-            dim_vals.append(a_shape[i])
-        elif dim_vals[idx] != a_shape[i]:
-            raise Error("einsum: mismatched diagonal extents")
-
-    var out_shape = List[Int]()
-    if len(out_lbls) == 0:
-        out_shape.append(1)
-    else:
-        for i in range(len(out_lbls)):
-            out_shape.append(_get_dim(out_lbls[i], dim_keys, dim_vals))
-
-    var a_host = a.to_host()
-    var a_st = _strides_of(a_shape)
-    var o_st = _strides_of(out_shape)
-    var out_size = 1
-    for i in range(len(out_shape)):
-        out_size *= out_shape[i]
-    var out_buf = List[Scalar[A.dtype]](
-        length=out_size, fill=Scalar[A.dtype](0)
+    var h = _host_copy[A.dtype](a)
+    var out = run[False](
+        _storage(h),
+        _Axes.dense(parsed.inputs[0], _shape_of(a)),
+        h.context(),
     )
-
-    var n_all = len(dim_keys)
-    var total_iter = 1
-    for i in range(n_all):
-        total_iter *= dim_vals[i]
-    var all_st = _strides_of(dim_vals)
-    var a_map = List[Int](capacity=len(a_lbls))
-    for i in range(len(a_lbls)):
-        a_map.append(_index_of(a_lbls[i], dim_keys))
-    var o_map = List[Int](capacity=len(out_lbls))
-    for i in range(len(out_lbls)):
-        o_map.append(_index_of(out_lbls[i], dim_keys))
-
-    var coords = List[Int](length=n_all, fill=0)
-    for it in range(total_iter):
-        var rem = it
-        for d in range(n_all):
-            coords[d] = rem // all_st[d]
-            rem = rem % all_st[d]
-        var a_off = 0
-        for i in range(len(a_map)):
-            a_off += coords[a_map[i]] * a_st[i]
-        var o_off = 0
-        for i in range(len(o_map)):
-            o_off += coords[o_map[i]] * o_st[i]
-        out_buf[o_off] += a_host[a_off]
-
-    return Dynamic[A.dtype, out_rank](
-        row_major(_dyn_shape_from[out_rank](out_shape)), out_buf^, ctx
-    )
+    _ = h^
+    return _shaped[A.dtype, out_rank](out.to(ctx), output, axes)
 
 
 def _binary_einsum_impl[
@@ -784,82 +967,55 @@ def _binary_einsum_impl[
 ](subscripts: String, a: A, b: B) raises -> Dynamic[A.dtype, out_rank] where (
     B.dtype == A.dtype
 ):
+    var parsed = _split_subscripts(subscripts, [Int(A.rank), Int(B.rank)])
+    _check_output(parsed, out_rank)
+    ref output = parsed.output
+    var a_axes = _axes(a, parsed.inputs[0])
+    var b_axes = _axes(b, parsed.inputs[1])
     var ctx = a.context()
-    var a_shape = _shape_of(a)
-    var b_shape = _shape_of(b)
-    var ranks = List[Int]()
-    ranks.append(A.rank)
-    ranks.append(B.rank)
-    var parsed = _split_subscripts(subscripts, ranks)
-    var out_lbls = parsed.output.copy()
 
-    if len(out_lbls) != out_rank and not (out_rank == 1 and len(out_lbls) == 0):
-        raise Error(
-            "einsum: output rank mismatch (requested ",
-            out_rank,
-            ", subscript produces ",
-            len(out_lbls),
-            ")",
+    comptime if _can_auto_gpu[A.dtype]():
+        if not a.on_host() and not b.on_host():
+            return _shaped[A.dtype, out_rank](
+                _contract[A.dtype, True](
+                    _storage(a),
+                    a_axes,
+                    _storage[dtype=A.dtype](b),
+                    b_axes,
+                    output,
+                    ctx,
+                ),
+                output,
+                a_axes,
+                b_axes,
+            )
+    if a.on_host() and b.on_host():
+        return _shaped[A.dtype, out_rank](
+            _contract[A.dtype, False](
+                _storage(a),
+                a_axes,
+                _storage[dtype=A.dtype](b),
+                b_axes,
+                output,
+                ctx,
+            ),
+            output,
+            a_axes,
+            b_axes,
         )
-
-    # Zero-copy fast path for direct 2D GEMM ("ij,jk->ik") on CPU or GPU.
-    comptime if A.rank == 2 and B.rank == 2 and out_rank == 2:
-        if (
-            len(out_lbls) == 2
-            and parsed.inputs[0][0] == out_lbls[0]
-            and parsed.inputs[0][1] == parsed.inputs[1][0]
-            and parsed.inputs[1][1] == out_lbls[1]
-            and parsed.inputs[0][0] != parsed.inputs[0][1]
-            and parsed.inputs[1][0] != parsed.inputs[1][1]
-            and a_shape[1] == b_shape[0]
-        ):
-            var c_mat = _gemm_tensor(a, b)
-            return rebind_var[Dynamic[A.dtype, out_rank]](c_mat^)
-
-    # Zero-copy fast path for direct 3D batched GEMM ("bij,bjk->bik").
-    comptime if A.rank == 3 and B.rank == 3 and out_rank == 3:
-        if (
-            len(out_lbls) == 3
-            and parsed.inputs[0][0] == parsed.inputs[1][0]
-            and parsed.inputs[0][0] == out_lbls[0]
-            and parsed.inputs[0][1] == out_lbls[1]
-            and parsed.inputs[0][2] == parsed.inputs[1][1]
-            and parsed.inputs[1][2] == out_lbls[2]
-            and parsed.inputs[0][0] != parsed.inputs[0][1]
-            and parsed.inputs[0][0] != parsed.inputs[0][2]
-            and parsed.inputs[0][1] != parsed.inputs[0][2]
-            and parsed.inputs[1][0] != parsed.inputs[1][2]
-            and parsed.inputs[1][1] != parsed.inputs[1][2]
-            and a_shape[0] == b_shape[0]
-            and a_shape[2] == b_shape[1]
-        ):
-            var c_bmm = _batched_gemm_tensor(a, b)
-            return rebind_var[Dynamic[A.dtype, out_rank]](c_bmm^)
-
-    var a_h = a.to_host()
-    var b_raw = b.to_host()
-    var b_h = List[Scalar[A.dtype]](capacity=len(b_raw))
-    for i in range(len(b_raw)):
-        b_h.append(b_raw[i].cast[A.dtype]())
-
-    var res = _contract_two_flat[A.dtype](
-        a_h,
-        a_shape,
-        parsed.inputs[0],
-        b_h,
-        b_shape,
-        parsed.inputs[1],
-        out_lbls,
-        ctx,
-        not a.on_host(),
+    var ha = _host_copy[A.dtype](a)
+    var hb = _host_copy[A.dtype](b)
+    var out = _contract[A.dtype, False](
+        _storage(ha),
+        _Axes.dense(parsed.inputs[0], _shape_of(a)),
+        _storage(hb),
+        _Axes.dense(parsed.inputs[1], _shape_of(b)),
+        output,
+        ha.context(),
     )
-    var res_data = res[0].copy()
-    var res_shape = res[1].copy()
-    if len(res_shape) == 0:
-        res_shape.append(1)
-    return Dynamic[A.dtype, out_rank](
-        row_major(_dyn_shape_from[out_rank](res_shape)), res_data^, ctx
-    )
+    _ = ha^
+    _ = hb^
+    return _shaped[A.dtype, out_rank](out.to(ctx), output, a_axes, b_axes)
 
 
 def _ternary_einsum_impl[
@@ -869,77 +1025,93 @@ def _ternary_einsum_impl[
 ] where (B.dtype == A.dtype and C.dtype == A.dtype):
     """3-operand einsum using `einsum_path` to pick the cheapest contraction pair.
     """
+    var parsed = _split_subscripts(
+        subscripts, [Int(A.rank), Int(B.rank), Int(C.rank)]
+    )
+    _check_output(parsed, out_rank)
+    ref output = parsed.output
+    var shapes: List[List[Int]] = [_shape_of(a), _shape_of(b), _shape_of(c)]
+    var first = einsum_path(subscripts, shapes).contractions[0]
+    # The operand the first contraction leaves out.
+    var last = 3 - first[0] - first[1]
     var ctx = a.context()
-    var shapes = List[List[Int]]()
-    shapes.append(_shape_of(a))
-    shapes.append(_shape_of(b))
-    shapes.append(_shape_of(c))
-    var ranks = List[Int]()
-    ranks.append(A.rank)
-    ranks.append(B.rank)
-    ranks.append(C.rank)
 
-    var parsed = _split_subscripts(subscripts, ranks)
-    var path = einsum_path(subscripts, shapes)
+    def run[
+        gpu: Bool
+    ](
+        x: _Storage[A.dtype],
+        xa: _Axes,
+        y: _Storage[A.dtype],
+        ya: _Axes,
+        z: _Storage[A.dtype],
+        za: _Axes,
+        where_: DeviceContext.Unknown,
+    ) raises {imm output, var last} -> Dynamic[A.dtype, 1]:
+        if last == 2:
+            return _contract_three[A.dtype, gpu](
+                x, xa, y, ya, z, za, output, where_
+            )
+        if last == 1:
+            return _contract_three[A.dtype, gpu](
+                x, xa, z, za, y, ya, output, where_
+            )
+        return _contract_three[A.dtype, gpu](
+            y, ya, z, za, x, xa, output, where_
+        )
 
-    var bufs = List[List[Scalar[A.dtype]]]()
-    bufs.append(a.to_host())
-    var b_raw = b.to_host()
-    var b_h = List[Scalar[A.dtype]](capacity=len(b_raw))
-    for i in range(len(b_raw)):
-        b_h.append(b_raw[i].cast[A.dtype]())
-    bufs.append(b_h^)
-    var c_raw = c.to_host()
-    var c_h = List[Scalar[A.dtype]](capacity=len(c_raw))
-    for i in range(len(c_raw)):
-        c_h.append(c_raw[i].cast[A.dtype]())
-    bufs.append(c_h^)
-
-    var lbls = List[List[Int]]()
-    for k in range(3):
-        lbls.append(parsed.inputs[k].copy())
-
-    var pair0 = path.contractions[0]
-    var i0 = pair0[0]
-    var j0 = pair0[1]
-    var rem_idx = 3 - i0 - j0
-
-    # Intermediate output labels: those in final output or in the remaining operand
-    var u0 = _unique_union(lbls[i0], lbls[j0])
-    var mid_lbls = List[Int]()
-    for idx in range(len(u0)):
-        var l = u0[idx]
-        if _label_in(l, parsed.output) or _label_in(l, lbls[rem_idx]):
-            mid_lbls.append(l)
-
-    var mid = _contract_two_flat[A.dtype](
-        bufs[i0],
-        shapes[i0],
-        lbls[i0],
-        bufs[j0],
-        shapes[j0],
-        lbls[j0],
-        mid_lbls,
-        ctx,
-        not a.on_host(),
+    var a_axes = _axes(a, parsed.inputs[0])
+    var b_axes = _axes(b, parsed.inputs[1])
+    var c_axes = _axes(c, parsed.inputs[2])
+    comptime if _can_auto_gpu[A.dtype]():
+        if not a.on_host() and not b.on_host() and not c.on_host():
+            return _shaped[A.dtype, out_rank](
+                run[True](
+                    _storage(a),
+                    a_axes,
+                    _storage[dtype=A.dtype](b),
+                    b_axes,
+                    _storage[dtype=A.dtype](c),
+                    c_axes,
+                    ctx,
+                ),
+                output,
+                a_axes,
+                b_axes,
+                c_axes,
+            )
+    if a.on_host() and b.on_host() and c.on_host():
+        return _shaped[A.dtype, out_rank](
+            run[False](
+                _storage(a),
+                a_axes,
+                _storage[dtype=A.dtype](b),
+                b_axes,
+                _storage[dtype=A.dtype](c),
+                c_axes,
+                ctx,
+            ),
+            output,
+            a_axes,
+            b_axes,
+            c_axes,
+        )
+    var ha = _host_copy[A.dtype](a)
+    var hb = _host_copy[A.dtype](b)
+    var hc = _host_copy[A.dtype](c)
+    var out = run[False](
+        _storage(ha),
+        _Axes.dense(parsed.inputs[0], shapes[0]),
+        _storage(hb),
+        _Axes.dense(parsed.inputs[1], shapes[1]),
+        _storage(hc),
+        _Axes.dense(parsed.inputs[2], shapes[2]),
+        ha.context(),
     )
-    var fin = _contract_two_flat[A.dtype](
-        bufs[rem_idx],
-        shapes[rem_idx],
-        lbls[rem_idx],
-        mid[0],
-        mid[1],
-        mid_lbls,
-        parsed.output,
-        ctx,
-        not a.on_host(),
-    )
-    var fin_data = fin[0].copy()
-    var fin_shape = fin[1].copy()
-    if len(fin_shape) == 0:
-        fin_shape.append(1)
-    return Dynamic[A.dtype, out_rank](
-        row_major(_dyn_shape_from[out_rank](fin_shape)), fin_data^, ctx
+    _ = ha^
+    _ = hb^
+    _ = hc^
+    return _shaped[A.dtype, out_rank](
+        out.to(ctx), output, a_axes, b_axes, c_axes
     )
 
 

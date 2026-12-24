@@ -1,5 +1,6 @@
 """`numax.linalg.einsum` benchmark on CPU and GPU: matrix multiply (`ij,jk->ik`),
-batched matmul (`bij,bjk->bik`), and 3-D tensor contraction (`ijk,kl->ijl`)."""
+batched matmul (`bij,bjk->bik`), and the shapes that rearrange an operand
+first: a transposed product, a three-operand chain, a transpose."""
 
 from std.time import perf_counter_ns
 from max.gpu.host import DeviceContext
@@ -70,6 +71,26 @@ def _bench_einsum[gpu: Bool](ctx: DeviceContext.Unknown) raises:
         bmm_tflops,
         "TFLOP/s)",
     )
+
+    var S = Dynamic[DType.float32, 2](row_major(_dyn_shape[2](128, n)), ctx)
+    S.copy_from_host(List[Float32](length=128 * n, fill=0.01))
+    for which in range(3):
+        var t2 = perf_counter_ns()
+        for _ in range(iters):
+            if which == 0:
+                _ = einsum["ij,kj->ik", 2](A, B)
+            elif which == 1:
+                _ = einsum["ij,jk,kl->il", 2](S, A, B)
+            else:
+                _ = einsum["ij->ji", 2](A)
+        ctx.synchronize()
+        var ms = Float64(perf_counter_ns() - t2) / Float64(iters) / 1e6
+        var names: List[String] = [
+            "ij,kj->ik, 1024^2",
+            "ij,jk,kl->il, 128x1024 then 1024^2",
+            "ij->ji, 1024^2",
+        ]
+        print(target_str, "| einsum(", names[which], "):", ms, "ms")
 
 
 def main() raises:
