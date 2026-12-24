@@ -138,9 +138,9 @@ def test_tensordot_contracts_two_axes_of_a_rank_three_tensor() raises:
 
 def test_tensordot_leaves_one_column_at_every_row_count() raises:
     """A contraction that leaves a single output column is a GEMV, and
-    MAX's GEMV reads the output in whole SIMD vectors without masking the
-    tail -- so a row count that is not a multiple of the lane width used
-    to run off the end of the allocation and crash.
+    MAX's GEMV before 26.8 read the output in whole SIMD vectors without
+    masking the tail -- so a row count that is not a multiple of the lane
+    width ran off the end of the allocation and crashed.
 
     That makes it an architecture-dependent fault rather than a wrong
     number: `float64` has two lanes on Apple's NEON, where every even row

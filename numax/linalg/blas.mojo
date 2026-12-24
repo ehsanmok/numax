@@ -379,41 +379,6 @@ def matvec[
     hands MAX a different description of bytes it was going to read
     anyway, not a copy.
 
-    **Both extents are grown to a lane multiple first**, when they are not
-    ones already. MAX's GEMV over-reads its input in two independent ways
-    at `max ==26.5`, and each needs its own padding:
-
-    - **`m`**, the row count. The kernel walks the rows in blocks of
-      `simd_width_of[A.dtype]()`, and its final block runs past the last row
-      whenever `m` is not a whole number of lanes -- as much as
-      `(lanes - 1) * k` elements beyond the matrix.
-    - **`k`**, the row length. The reduction over each row is unrolled by
-      the same width, so the last load of row `i` reaches into row
-      `i + 1` whenever `k` is not a whole number of lanes. That is
-      harmless in the interior and reads off the end of the buffer on the
-      final row.
-
-    Both are discarded values, so either defect stays invisible until the
-    allocation ends on a page boundary and the read faults. `m` alone was
-    padded until the `k` case turned up: `matvec[float64, 6, 4]` faulted on
-    the Linux CI runner where the same call passed on Apple Silicon, and
-    then a padded-`m` call faulted there too -- `simd_width_of[float64]()`
-    is 8 under AVX-512 against 2 on NEON, so almost every `k` is misaligned
-    on one and almost none on the other.
-
-    Growing the matrix to `m_pad x k_pad` with the phantom row and column
-    entries zeroed turns the read the kernel wants into a read numax has
-    allocated. The padding cannot change the answer: a phantom column
-    contributes `0 * 0` to every dot product, and a phantom row produces an
-    output that is trimmed away.
-
-    The growth costs one `m_pad x k_pad` allocation and two `elementwise`
-    passes, bounded by `lanes - 1` in each extent, and a call already
-    aligned in both skips all of it at compile time -- so no existing
-    measurement moves. This is a workaround for the pinned `max ==26.5`,
-    not a design choice, and it should go when MAX's GEMV masks its own
-    tail.
-
     Parameters:
         A: The `TensorLike` type of `a`, a static rank-2 tensor.
         B: The `TensorLike` type of `x`, a row-major rank-1 tensor of
@@ -434,95 +399,18 @@ def matvec[
     """
     comptime m = dim[A, 0]
     comptime k = dim[A, 1]
-    comptime lanes = simd_width_of[A.dtype]()
     var ctx = a.context()
-    var xv = _mut_view_as[A.dtype](x)
-    var x_col = TileTensor(xv.ptr_at_offset(Coord(0)), row_major[k, 1]())
-
-    # The padding below works around the *CPU* GEMV's over-read, sized by
-    # the host's SIMD width; the device GEMV neither needs it nor should be
-    # shaped by the host. It also mattered for a build: on a Zen 3 host
-    # (8 `float32` lanes) the padded `sm_80` kernels failed to instantiate
-    # inside MAX's GPU `elementwise` ("failed to locate witness entry"),
-    # a MAX defect that 4 lanes, or any other host, does not trigger.
-    comptime if gpu or (m % lanes == 0 and k % lanes == 0):
-        var result = Static[A.dtype, m](ctx)
-        var yv = result.tile()
-        var y_col = TileTensor(yv.ptr_at_offset(Coord(0)), row_major[m, 1]())
-        _max_matmul[target="gpu" if gpu else "cpu"](
-            y_col, _mut_view(a), x_col, ctx
-        )
-        ctx.synchronize()
-        return result^
-    else:
-        comptime m_pad = ((m + lanes - 1) // lanes) * lanes
-        comptime k_pad = ((k + lanes - 1) // lanes) * lanes
-
-        # Not zeroed: `grow` writes every element, phantom entries included.
-        var padded = Static[A.dtype, m_pad, k_pad]._uninitialized(ctx)
-        var av = _mut_view(a)
-        var pv = padded.tile()
-
-        # Width 1: this reads its input at an index derived from the
-        # *output* coordinate, and a wider tile is not guaranteed to stay
-        # inside one row of `a` -- the very over-read this exists to avoid.
-        @always_inline
-        def grow[w: Int, alignment: Int = 1](coord: Coord) {var av, var pv}:
-            var at = coord_to_index_list(coord)
-            if at[0] < m and at[1] < k:
-                pv.store[1](coord, av[Coord(at[0], at[1])])
-            else:
-                pv.store[1](coord, Scalar[A.dtype](0))
-
-        elementwise[simd_width=1, target=_target[gpu]()](
-            grow, Coord(m_pad, k_pad), ctx
-        )
-
-        # `x` grows with it, so the phantom columns pair `0` against `0`.
-        var x_wide = Static[A.dtype, k_pad]._uninitialized(ctx)
-        var xw = x_wide.tile()
-
-        @always_inline
-        def grow_x[w: Int, alignment: Int = 1](coord: Coord) {var xv, var xw}:
-            var j = coord_to_index_list(coord)[0]
-            if j < k:
-                xw.store[1](coord, xv[coord])
-            else:
-                xw.store[1](coord, Scalar[A.dtype](0))
-
-        elementwise[simd_width=1, target=_target[gpu]()](
-            grow_x, Coord(k_pad), ctx
-        )
-        var x_pad_col = TileTensor(
-            xw.ptr_at_offset(Coord(0)), row_major(Coord(k_pad, 1))
-        )
-
-        var wide = Static[A.dtype, m_pad]._uninitialized(ctx)
-        var wv = wide.tile()
-        var y_col = TileTensor(
-            wv.ptr_at_offset(Coord(0)), row_major(Coord(m_pad, 1))
-        )
-        _max_matmul[target="gpu" if gpu else "cpu"](
-            y_col, padded.tile(), x_pad_col, ctx
-        )
-        ctx.synchronize()
-
-        # Not zeroed: `trim` writes every element of `result`.
-        var result = Static[A.dtype, m]._uninitialized(ctx)
-        var rv = result.tile()
-        var read = wide.tile()
-
-        # Width 1 for the same reason: the source is longer than the
-        # destination, so a tile sized to `m` is not a tile of `wide`.
-        @always_inline
-        def trim[w: Int, alignment: Int = 1](coord: Coord) {var read, var rv}:
-            rv.store[1](coord, read[coord])
-
-        elementwise[simd_width=1, target=_target[gpu]()](trim, Coord(m), ctx)
-        # Pinned until the launches above, queued on a device, have read them.
-        _ = wide^
-        _ = x_wide^
-        return result^
+    var result = Static[A.dtype, m](ctx)
+    _max_matmul[target=_target[gpu]()](
+        TileTensor(result.tile().ptr_at_offset(Coord(0)), row_major[m, 1]()),
+        _mut_view(a),
+        TileTensor(
+            _mut_view_as[A.dtype](x).ptr_at_offset(Coord(0)),
+            row_major[k, 1](),
+        ),
+        ctx,
+    )
+    return result^
 
 
 def matvec[
@@ -540,11 +428,7 @@ def matvec[
     """The matrix-vector product `a @ x` at extents known only at run time.
 
     The run-time-shaped overload of the one above: the same `linalg.matmul`
-    call with the vectors relaid as columns, and the same growth of both
-    extents to a lane multiple on the host path against MAX's GEMV tail
-    over-read -- decided at run time here, so an aligned call pays nothing
-    and a misaligned one pays one padded copy of `a`. The device path takes
-    the direct call whatever the extents, as the static overload's does.
+    call with the vectors relaid as columns.
 
     Raises when `a`'s columns and `x`'s length disagree, which is the check
     the static overload gets from the type system.
@@ -580,69 +464,19 @@ def matvec[
             x.dim[0](),
             " entries",
         )
-    comptime lanes = simd_width_of[A.dtype]()
     var ctx = a.context()
-    var xv = _mut_view_as[A.dtype](x)
     var result = zeros_dyn[A.dtype, 1](m, ctx=ctx)
-    var rv = result.tile()
-
-    if gpu or (m % lanes == 0 and k % lanes == 0):
-        var x_col = TileTensor(
-            xv.ptr_at_offset(Coord(0)), row_major(Coord(k, 1))
-        )
-        var y_col = TileTensor(
-            rv.ptr_at_offset(Coord(0)), row_major(Coord(m, 1))
-        )
-        _max_matmul[target="gpu" if gpu else "cpu"](
-            y_col, _mut_view(a), x_col, ctx
-        )
-        ctx.synchronize()
-        return result^
-
-    var m_pad = ((m + lanes - 1) // lanes) * lanes
-    var k_pad = ((k + lanes - 1) // lanes) * lanes
-    # Zeroed, so the phantom rows and columns contribute `0 * 0`; the copy
-    # below writes only the real entries.
-    var padded = zeros_dyn[A.dtype, 2](m_pad, k_pad, ctx=ctx)
-    var x_wide = zeros_dyn[A.dtype, 1](k_pad, ctx=ctx)
-    var wide = zeros_dyn[A.dtype, 1](m_pad, ctx=ctx)
-    var av = _mut_view(a)
-    var pv = padded.tile()
-    var xw = x_wide.tile()
-    var wv = wide.tile()
-
-    # Width 1, for the static overload's reason: the source index comes
-    # from the destination coordinate.
-    @always_inline
-    def grow[w: Int, alignment: Int = 1](coord: Coord) {var av, var pv}:
-        pv.store[1](coord, av[coord])
-
-    elementwise[simd_width=1, target=_target[gpu]()](grow, Coord(m, k), ctx)
-
-    @always_inline
-    def grow_x[w: Int, alignment: Int = 1](coord: Coord) {var xv, var xw}:
-        xw.store[1](coord, xv[coord])
-
-    elementwise[simd_width=1, target=_target[gpu]()](grow_x, Coord(k), ctx)
-
-    var x_col = TileTensor(
-        xw.ptr_at_offset(Coord(0)), row_major(Coord(k_pad, 1))
+    _max_matmul[target=_target[gpu]()](
+        TileTensor(
+            result.tile().ptr_at_offset(Coord(0)), row_major(Coord(m, 1))
+        ),
+        _mut_view(a),
+        TileTensor(
+            _mut_view_as[A.dtype](x).ptr_at_offset(Coord(0)),
+            row_major(Coord(k, 1)),
+        ),
+        ctx,
     )
-    var y_col = TileTensor(
-        wv.ptr_at_offset(Coord(0)), row_major(Coord(m_pad, 1))
-    )
-    _max_matmul[target="gpu" if gpu else "cpu"](y_col, pv, x_col, ctx)
-
-    @always_inline
-    def trim[w: Int, alignment: Int = 1](coord: Coord) {var wv, var rv}:
-        rv.store[1](coord, wv[coord])
-
-    elementwise[simd_width=1, target=_target[gpu]()](trim, Coord(m), ctx)
-    ctx.synchronize()
-    # Pinned until the launches above, queued on a device, have read them.
-    _ = padded^
-    _ = x_wide^
-    _ = wide^
     return result^
 
 
@@ -657,7 +491,6 @@ def _matmul_auto_gpu_dyn[
     """Single dynamic-extent GPU GEMM instantiation shared by all static shapes
     under auto-device dispatch so compile memory stays O(1) in shape count."""
     _max_matmul[target="gpu"](c_tile, a_tile, b_tile, ctx)
-    ctx.synchronize()
 
 
 def _matmul_static_impl[
@@ -680,7 +513,6 @@ def _matmul_static_impl[
     _max_matmul[target="gpu" if gpu else "cpu"](
         c, _mut_view(a), _mut_view_as[A.dtype](b), ctx
     )
-    ctx.synchronize()
     return result^
 
 
@@ -795,7 +627,6 @@ def inner[
     _max_matmul[transpose_b=True, target=_target[gpu]()](
         c, _mut_view(a), _mut_view_as[A.dtype](b), ctx
     )
-    ctx.synchronize()
     return result^
 
 
@@ -991,38 +822,10 @@ def _matmul_dyn_impl[
         )
     var ctx = a.context()
     var m = a.dim[0]()
-    var k = a.dim[1]()
     var result = zeros_dyn[A.dtype, 2](m, b.dim[1](), ctx=ctx)
-    var c = result.tile()
-    comptime lanes = simd_width_of[A.dtype]()
-    if not gpu and b.dim[1]() == 1 and not (m % lanes == 0 and k % lanes == 0):
-        var column = zeros_dyn[A.dtype, 1](k, ctx=ctx)
-        var bv = _mut_view_as[A.dtype](b)
-        var cv = column.tile()
-
-        @always_inline
-        def take[w: Int, alignment: Int = 1](coord: Coord) {var bv, var cv}:
-            var j = coord_to_index_list(coord)[0]
-            cv.store[1](coord, bv[Coord(j, 0)])
-
-        elementwise[simd_width=1, target="cpu"](take, Coord(k), ctx)
-        var y = matvec(a, column)
-        var yv = y.tile()
-
-        @always_inline
-        def put[w: Int, alignment: Int = 1](coord: Coord) {var yv, var c}:
-            var i = coord_to_index_list(coord)[0]
-            c.store[1](Coord(i, 0), yv[coord])
-
-        elementwise[simd_width=1, target="cpu"](put, Coord(m), ctx)
-        ctx.synchronize()
-        _ = column^
-        _ = y^
-        return result^
-    _max_matmul[target="gpu" if gpu else "cpu"](
-        c, _mut_view(a), _mut_view_as[A.dtype](b), ctx
+    _max_matmul[target=_target[gpu]()](
+        result.tile(), _mut_view(a), _mut_view_as[A.dtype](b), ctx
     )
-    ctx.synchronize()
     return result^
 
 
@@ -1110,7 +913,6 @@ def batched_matmul[
             _mut_view_as[A.dtype](b),
             context=Optional(rebind_var[DeviceContext.CPU](ctx)),
         )
-    ctx.synchronize()
     return result^
 
 
@@ -1313,50 +1115,6 @@ def tensordot[
 
     var a2 = _canonical_dyn[2](a, m, k)
     var b2 = _canonical_dyn[2, dtype=A.dtype](b, k, n)
-
-    # Not `matmul`: MAX routes `n == 1` to a GEMV that stores whole SIMD
-    # vectors with no masked tail, so a row count off a lane multiple comes
-    # back with the tail wrong. No GEMM accelerates a BLAS-2 shape anyway,
-    # so this is one `elementwise` over flat rank-1 views.
-    if n == 1:
-        var ctx = a.context()
-        var out = zeros_dyn[A.dtype, 1](m, ctx=ctx)
-        var av = a2.tile()
-        var bv = b2.tile()
-        var flat_a = TileTensor(
-            av.ptr_at_offset(Coord(0, 0)), row_major(Coord(m * k))
-        )
-        var flat_b = TileTensor(
-            bv.ptr_at_offset(Coord(0, 0)), row_major(Coord(k))
-        )
-        var flat_out = out.tile()
-
-        @always_inline
-        def contract[
-            w: Int, alignment: Int = 1
-        ](coord: Coord) {var flat_a, var flat_b, var flat_out, var k}:
-            var i = coord_to_index_list(coord)[0]
-            var total = Scalar[A.dtype](0)
-            for j in range(k):
-                total += flat_a[Coord(i * k + j)] * flat_b[Coord(j)]
-            flat_out.store[1](coord, total)
-
-        elementwise[simd_width=1, target=_target[gpu]()](
-            contract, Coord(m), ctx
-        )
-        ctx.synchronize()
-
-        var extents_1 = List[Int](capacity=rank)
-        for d in range(ra - axes):
-            extents_1.append(a.dim_at(d))
-        for d in range(rb - axes):
-            extents_1.append(b.dim_at(axes + d))
-        return Dynamic[A.dtype, rank](
-            out._buffer.copy(),
-            row_major(_dyn_shape_from[rank](extents_1)),
-            out._ctx,
-            out.on_host(),
-        )
 
     var c = matmul(a2, b2)
 

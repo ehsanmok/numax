@@ -81,8 +81,9 @@ updates exactly one column, and `apply_q_transpose` of a single vector is
 one column by definition.
 
 Two columns instead of one keeps every product off that path, at the cost
-of one column of zeros through three GEMMs. Drop this to 1 when the
-upstream fix lands; nothing else changes.
+of one column of zeros through three GEMMs. MAX 26.8 no longer faults on
+the plain product, on any shape or vector width tried behind a guard page;
+these products carry an epilogue, which was not tried, so this stays.
 """
 
 

@@ -140,12 +140,9 @@ def test_matmul_dynamic_agrees_with_static() raises:
         )
 
 
-def test_matmul_dynamic_one_column_takes_the_padded_gemv() raises:
-    """A run-time `b` with one column is the GEMV shape whose tail MAX's
-    CPU kernel over-reads; `_ge2gb` reached it at `33 x 33` and faulted on
-    an AVX-512 runner. At shapes off every lane width the product still
-    equals a host dot product, and an aligned shape takes the direct call
-    to the same answer."""
+def test_matmul_dynamic_with_one_column() raises:
+    """A run-time `b` with one column goes to MAX's GEMV kernel. At shapes
+    on and off every lane width it equals a host dot product."""
     var ctx = _cpu()
     for shape in [(33, 17), (9, 9), (1, 5), (7, 3), (16, 16)]:
         var m = shape[0]
@@ -183,11 +180,7 @@ def test_matmul_dynamic_rejects_mismatched_shapes() raises:
 def test_matvec_agrees_with_matmul_against_a_column() raises:
     """`matvec` is a matmul at `n == 1`, so it had better agree with one.
 
-    The one place this family still compares against `matmul(a, column)`,
-    because that agreement *is* the claim. It is safe at this shape and
-    unsafe in general: `matmul` has no `n == 1` guard, so the comparison
-    is pinned to a hand-computed answer as well, and the shapes that
-    exercise the padding use a host reference instead.
+    The product is pinned to a hand-computed answer as well.
     """
     var ctx = _cpu()
     var a = Static[DType.float64, 2, 3]([1.0, 2.0, 3.0, 4.0, 5.0, 6.0], ctx)
@@ -198,150 +191,47 @@ def test_matvec_agrees_with_matmul_against_a_column() raises:
     assert_almost_equal(Float64(by_matvec[1]), 6.0, atol=1e-12)
 
 
-def test_matvec_when_the_row_count_is_not_a_lane_multiple() raises:
-    """The shape that segfaulted CI: `m = 6` against a 4-lane `float64`.
-
-    MAX's GEMV walks rows one per SIMD lane, so a row count that is not a
-    whole number of lanes made its last block read past the matrix. The
-    padded `matvec` overload exists for exactly this.
-
-    Checked against a host dot product rather than `matmul(b, column)`,
-    for the reason `_matvec_every_element_matches_matmul` below records:
-    that reference is the same unguarded `n == 1` shape.
-    """
+def _check_matvec[dtype: DType, m: Int, k: Int](atol: Float64) raises:
     var ctx = _cpu()
-    var values = List[Scalar[DType.float64]](capacity=24)
-    for i in range(24):
-        values.append(Scalar[DType.float64](Float64(i) - 11.0))
-    var a = Static[DType.float64, 6, 4](values.copy(), ctx)
-    var xs = [2.0, -1.0, 0.5, 3.0]
-    var x = Static[DType.float64, 4]([2.0, -1.0, 0.5, 3.0], ctx)
-    var got = matvec(a, x).to_host()
-
-    for i in range(6):
-        var want = 0.0
-        for j in range(4):
-            want += Float64(values[i * 4 + j]) * xs[j]
-        assert_almost_equal(Float64(got[i]), want, atol=1e-12)
-
-
-def _matvec_every_element_matches_matmul[m: Int, k: Int]() raises:
-    """`matvec` against a host dot product, not against `matmul`.
-
-    The reference used to be `matmul(b, column)` with a `k x 1` column,
-    which is the *same* `n == 1` GEMV shape `matvec` exists to guard --
-    and `matmul` carries no such guard, so the reference segfaulted on the
-    Linux runner at the larger `k` below while the thing under test was
-    already correct. A reference that shares the defect proves nothing;
-    this one is independent of MAX.
-    """
-    var ctx = _cpu()
-    var values = List[Scalar[DType.float64]](capacity=m * k)
+    var values = List[Scalar[dtype]](capacity=m * k)
     for i in range(m * k):
-        values.append(Scalar[DType.float64](Float64(i % 5) - 2.0))
-    var xs = List[Scalar[DType.float64]](capacity=k)
+        values.append(Scalar[dtype](Float64(i % 7) - 3.0))
+    var xs = List[Scalar[dtype]](capacity=k)
     for i in range(k):
-        xs.append(Scalar[DType.float64](Float64(i) * 0.5 - 1.0))
-    var a = Static[DType.float64, m, k](values.copy(), ctx)
-    var x = Static[DType.float64, k](xs.copy(), ctx)
-    var got = matvec(a, x).to_host()
+        xs.append(Scalar[dtype](Float64(i) * 0.5 - 1.0))
+    var a = Static[dtype, m, k](values.copy(), ctx)
+    var x = Static[dtype, k](xs.copy(), ctx)
+    var fixed = matvec(a, x).to_host()
+    var dynamic = matvec(a^.as_dynamic(), x^.as_dynamic()).to_host()
 
+    # A host reference: `matmul` against a column is the same MAX kernel.
     for i in range(m):
         var want = 0.0
         for j in range(k):
             want += Float64(values[i * k + j]) * Float64(xs[j])
-        assert_almost_equal(Float64(got[i]), want, atol=1e-12)
+        assert_almost_equal(Float64(fixed[i]), want, atol=atol)
+        assert_almost_equal(Float64(dynamic[i]), want, atol=atol)
 
 
-def test_matvec_odd_rows_and_odd_columns_every_element() raises:
-    """The padded path at shapes that are padded on *every* lane width --
-    `m` odd -- against odd `k`, checking element 0 in particular.
+def test_matvec_at_extents_off_every_lane_width() raises:
+    """`m` and `k` on and off a multiple of 2, 4, 8 and 16 lanes, both
+    overloads.
 
-    This is the shape that returned a heap pointer in `y[0]`: the padded
-    output buffer's last use was `.tile()`, so Mojo destroyed it before the
-    trimming pass read through the origin-erased view, and the queued free
-    ran at the next `synchronize`. The `m = 6` tests above are lane-aligned
-    on a 2-lane machine and never reached this path there.
+    MAX's CPU GEMV walks rows and columns in blocks of the lane count, and
+    until 26.8 read past an extent that was not a whole number of them,
+    which faulted on AVX-512 alone. numax padded both extents then and does
+    not now, so a wrong or missing tail shows up here.
     """
-    _matvec_every_element_matches_matmul[3, 5]()
-    _matvec_every_element_matches_matmul[1, 5]()
-    _matvec_every_element_matches_matmul[5, 5]()
-    _matvec_every_element_matches_matmul[7, 3]()
-    _matvec_every_element_matches_matmul[3, 4]()
-
-
-def test_matvec_at_a_k_misaligned_for_the_widest_lane_counts() raises:
-    """`k` off a lane multiple is a *second* over-read, independent of `m`.
-
-    MAX's GEMV unrolls the reduction along the row by the lane width too,
-    so the last load of row `i` reaches into row `i + 1` and, on the final
-    row, past the buffer. `simd_width_of[float64]()` is 2 on NEON and 8
-    under AVX-512, so a `k` these shapes leave misaligned on the wider
-    machine is aligned on the narrower one -- which is why padding only
-    `m` passed every local run and segfaulted `eigvals` and `nnls` on the
-    Linux runner.
-
-    These pin the padding arithmetic at `k` values misaligned modulo 2, 4,
-    8 and 16 at once. They cannot reproduce the fault on a 2-lane host --
-    an over-read only faults when the allocation ends on a page boundary --
-    so what they assert is that the widened product still equals the
-    matmul, which is what the phantom `0 * 0` columns are for.
-    """
-    _matvec_every_element_matches_matmul[4, 9]()
-    _matvec_every_element_matches_matmul[8, 17]()
-    _matvec_every_element_matches_matmul[16, 7]()
-    _matvec_every_element_matches_matmul[6, 11]()
-    # Both extents misaligned at every width in play.
-    _matvec_every_element_matches_matmul[9, 9]()
-
-
-def test_matvec_at_float32_where_a_lane_is_sixteen_wide() raises:
-    """The same padding at `float32`, whose lane count is twice
-    `float64`'s -- 16 under AVX-512 -- so a `k` well past any shape the
-    float64 tests reach is still inside one block."""
-    comptime m = 5
-    comptime k = 13
-    var ctx = _cpu()
-    var values = List[Scalar[DType.float32]](capacity=m * k)
-    for i in range(m * k):
-        values.append(Scalar[DType.float32](Float64(i % 7) - 3.0))
-    var xs = List[Scalar[DType.float32]](capacity=k)
-    for i in range(k):
-        xs.append(Scalar[DType.float32](Float64(i) * 0.25 - 1.0))
-
-    var a = Static[DType.float32, m, k](values.copy(), ctx)
-    var x = Static[DType.float32, k](xs.copy(), ctx)
-    var got = matvec(a, x).to_host()
-
-    # A host reference, for the reason the float64 helper above records.
-    for i in range(m):
-        var want = 0.0
-        for j in range(k):
-            want += Float64(values[i * k + j]) * Float64(xs[j])
-        assert_almost_equal(Float64(got[i]), want, atol=1e-5)
-
-
-def test_matvec_square_but_not_a_lane_multiple() raises:
-    """`6 x 6` -- square, and still not a lane multiple, which is the case
-    that showed the fault is about the row count and not about the matrix
-    being rectangular."""
-    var ctx = _cpu()
-    var values = List[Scalar[DType.float64]](capacity=36)
-    for i in range(36):
-        values.append(Scalar[DType.float64](Float64(i % 7) - 3.0))
-    var a = Static[DType.float64, 6, 6](values.copy(), ctx)
-    var xs = List[Scalar[DType.float64]](capacity=6)
-    for i in range(6):
-        xs.append(Scalar[DType.float64](Float64(i) - 2.5))
-    var x = Static[DType.float64, 6](xs.copy(), ctx)
-    var got = matvec(a, x).to_host()
-
-    # A host reference, as everywhere else in this family.
-    for i in range(6):
-        var want = 0.0
-        for j in range(6):
-            want += Float64(values[i * 6 + j]) * Float64(xs[j])
-        assert_almost_equal(Float64(got[i]), want, atol=1e-12)
+    _check_matvec[DType.float64, 6, 4](1e-12)
+    _check_matvec[DType.float64, 6, 6](1e-12)
+    _check_matvec[DType.float64, 1, 5](1e-12)
+    _check_matvec[DType.float64, 7, 3](1e-12)
+    _check_matvec[DType.float64, 8, 17](1e-12)
+    _check_matvec[DType.float64, 16, 7](1e-12)
+    _check_matvec[DType.float64, 9, 9](1e-12)
+    _check_matvec[DType.float64, 8, 16](1e-12)
+    _check_matvec[DType.float32, 5, 13](1e-5)
+    _check_matvec[DType.float32, 33, 35](1e-4)
 
 
 def _dynamic_matvec_matches_static[dtype: DType, m: Int, k: Int]() raises:

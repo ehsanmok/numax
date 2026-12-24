@@ -33,8 +33,7 @@ def _vector(n: Int, ctx: DeviceContext.Optional) raises -> Dynamic[f32, 1]:
 
 
 def test_dynamic_matvec_gpu_matches_host() raises:
-    """`70 x 70`, off a lane multiple, where the host pads and the device
-    takes the direct call."""
+    """`70 x 70`, off a lane multiple on every host."""
     var n = 70
     var gpu_ctx = DeviceContext()
     var cpu = DeviceContext.cpu()

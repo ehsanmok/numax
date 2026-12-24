@@ -34,6 +34,9 @@ suggests.
 
 ## 2.1 GEMV writes past the end of a destination whose row count is not a lane multiple
 
+**Fixed in MAX 26.8.** No fault on 392 run-time and 242 static `m x k x 1` cases behind
+a guard page at AVX-512 and AVX2; numax no longer pads.
+
 **Severity: crash.** The most severe item in this file.
 
 **Environment: reproduced on x86-64 Linux (GitHub Actions
