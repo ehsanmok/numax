@@ -9,6 +9,8 @@ summary: The FloatLike trait, all seven conformers, type nesting for Hessians an
 
 Every algorithm in νMAX's register tier (`special`, `Array`-tier `linalg`, `optimize`, `integrate`, `interpolate`, `fft`, `signal`) is written once against the `FloatLike` trait in `numax.core.numeric`. The conformer you pass at the call site determines what the algorithm computes.
 
+![One kernel through the FloatLike conformers](../diagrams/composable-types-pipeline.excalidraw.svg)
+
 ## The seven `FloatLike` conformers
 
 | Conformer | What it computes | Typical use |
