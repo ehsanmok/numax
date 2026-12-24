@@ -1178,6 +1178,12 @@ def eigsh[
     by dense `eigh` on the projected tridiagonal matrix.
     `which`: `"LA"` (largest algebraic), `"SA"` (smallest algebraic), or `"LM"`
     (largest magnitude).
+
+    One unrestarted sweep of at most `max(2 k + 10, 40)` steps. `converged` is
+    true when every pair has `||A v - lambda v|| <= tol |lambda|`; on a large
+    matrix with clustered eigenvalues it often is not, and the pairs are then
+    estimates. A Krylov space that ends before `k` steps leaves the missing
+    pairs zero and `converged` false.
     """
     if a.nrows != a.ncols:
         raise Error("eigsh: matrix must be square")
@@ -1200,6 +1206,8 @@ def eigsh[
     var alphas = List[Float64](capacity=m)
     var betas = List[Float64](capacity=m)
     var steps = 0
+    # The norm of what the last step left over, which bounds every pair.
+    var residual = 0.0
 
     for j in range(m):
         spmv_into(a, q, w)
@@ -1209,6 +1217,7 @@ def eigsh[
         alphas.append(column[j])
         var beta = column[j + 1]
         steps = j + 1
+        residual = beta
         if beta < 1e-12 or steps == m:
             break
         betas.append(beta)
@@ -1248,6 +1257,10 @@ def eigsh[
                 order[j] = tmp
 
     var out_vals = List[Scalar[dtype]](length=k, fill=Scalar[dtype](0))
+    # The whole space leaves nothing over but rounding.
+    if steps == n:
+        residual = 0.0
+    var converged = steps >= k
     # Ritz vectors: V = Q S_k, n x k.
     var ritz = List[Float64](length=steps * k, fill=0.0)
     for col in range(min(k, steps)):
@@ -1255,16 +1268,44 @@ def eigsh[
         out_vals[col] = Scalar[dtype](vals_t[idx])
         for j in range(steps):
             ritz[j * k + col] = vecs_t[j * steps + idx]
+        # `||A v - theta v||` is this product exactly, for a Lanczos pair.
+        var error = residual * _abs(vecs_t[(steps - 1) * steps + idx])
+        converged = converged and error <= tol * _abs(vals_t[idx])
 
     var e_vals = Dynamic[dtype, 1](row_major(_dyn_shape[1](k)), out_vals^, ctx)
     var e_vecs = basis.combine(ritz, k)
-    _ = tol
-    return SparseEighResult[dtype](e_vals^, e_vecs^, True)
+    return SparseEighResult[dtype](e_vals^, e_vecs^, converged)
 
 
 # ===========================================================================
 # 7. eigs — General Non-Symmetric Sparse Eigenvalues (Arnoldi)
 # ===========================================================================
+
+
+def _last_component(
+    h: List[Float64], stride: Int, m: Int, re: Float64, im: Float64
+) -> Float64:
+    """`|y_m| / ||y||` for the eigenvector `y` of the leading `m x m` of an
+    unreduced Hessenberg `h` at the eigenvalue `re + i im`.
+
+    Fixing `y_m = 1`, row `i` of `H y = theta y` gives `y_{i-1}` from the
+    entries after it.
+    """
+    var y_re = List[Float64](length=m, fill=0.0)
+    var y_im = List[Float64](length=m, fill=0.0)
+    y_re[m - 1] = 1.0
+    var total = 1.0
+    for i in range(m - 1, 0, -1):
+        var s_re = re * y_re[i] - im * y_im[i]
+        var s_im = re * y_im[i] + im * y_re[i]
+        for j in range(i, m):
+            s_re -= h[i * stride + j] * y_re[j]
+            s_im -= h[i * stride + j] * y_im[j]
+        var sub = h[i * stride + i - 1]
+        y_re[i - 1] = s_re / sub
+        y_im[i - 1] = s_im / sub
+        total += y_re[i - 1] * y_re[i - 1] + y_im[i - 1] * y_im[i - 1]
+    return 1.0 / _sqrt(total)
 
 
 def eigs[
@@ -1277,6 +1318,10 @@ def eigs[
     maxiter: Int = 0,
 ) raises -> SparseEigResult[dtype]:
     """Compute `k` eigenvalues of a general sparse matrix via Arnoldi iteration.
+
+    One unrestarted sweep, as `eigsh`'s; `converged` is true when every value
+    has a Ritz vector with `||A v - lambda v|| <= tol |lambda|`, and values
+    past the end of the Krylov space are zero with `converged` false.
     """
     if a.nrows != a.ncols:
         raise Error("eigs: matrix must be square")
@@ -1298,6 +1343,7 @@ def eigs[
 
     var h = List[Float64](length=m * m, fill=0.0)
     var steps = 0
+    var residual = 0.0
     for j in range(m):
         spmv_into(a, q, w)
         var column = basis.orthogonalize(w)
@@ -1307,6 +1353,7 @@ def eigs[
         steps = j + 1
         if j + 1 < m:
             h[(j + 1) * m + j] = h_sub
+        residual = h_sub
         if h_sub < 1e-12 or steps == m:
             break
         _scale_into(q, 1.0 / h_sub, w)
@@ -1349,14 +1396,21 @@ def eigs[
 
     var out_re = List[Scalar[dtype]](length=k, fill=Scalar[dtype](0))
     var out_im = List[Scalar[dtype]](length=k, fill=Scalar[dtype](0))
-    for i in range(k):
-        out_re[i] = Scalar[dtype](re_h[order[i]])
-        out_im[i] = Scalar[dtype](im_h[order[i]])
-    _ = tol
+    if steps == n:
+        residual = 0.0
+    var converged = steps >= k
+    for i in range(min(k, steps)):
+        var re = re_h[order[i]]
+        var im = im_h[order[i]]
+        out_re[i] = Scalar[dtype](re)
+        out_im[i] = Scalar[dtype](im)
+        if residual > 0.0:
+            var error = residual * _last_component(h, m, steps, re, im)
+            converged = converged and error <= tol * _hypot(re, im)
     return SparseEigResult[dtype](
         Dynamic[dtype, 1](row_major(_dyn_shape[1](k)), out_re^, ctx),
         Dynamic[dtype, 1](row_major(_dyn_shape[1](k)), out_im^, ctx),
-        True,
+        converged,
     )
 
 
