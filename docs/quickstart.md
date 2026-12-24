@@ -22,7 +22,7 @@ channels = [
 ]
 
 [dependencies]
-numax = ">=0.4.0,<0.5"
+numax = ">=0.5.0,<0.6"
 ```
 
 ```bash

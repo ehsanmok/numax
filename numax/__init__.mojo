@@ -81,8 +81,9 @@ still dispatch MAX GPU kernels on device buffers. Tier 1 never calls Tier 2.
 
 Every special function carries an error bound checked against 50-digit `mpmath`
 references (`pixi run accuracy`). Fancy indexing, implicit dtype promotion,
-reverse-mode autodiff, and distributed execution are intentionally omitted. On
-GPUs, `matmul`-backed routines are `float32` only at MAX 26.8.
+reverse-mode autodiff through whole tensors, and distributed execution are
+intentionally omitted. On GPUs, `matmul`-backed routines are `float32` only at
+MAX 26.8.
 
 See the user guides in `docs/` for walkthroughs, [Why νMAX](../docs/why/index.html),
 [Architecture](../docs/architecture/index.html), [Parity](../docs/parity/index.html),

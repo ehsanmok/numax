@@ -22,7 +22,7 @@
 
 context:
   name: numax
-  version: "0.4.0"
+  version: "0.5.0"
 
 package:
   name: ${{ name }}
@@ -77,6 +77,6 @@ about:
     arbitrary-precision integers, and byte-compatible .npy/.npz/text I/O.
 
     Young and experimental, so APIs may change. Fancy indexing, implicit
-    dtype promotion, reverse-mode autodiff, and distributed execution are
-    intentionally omitted. On GPUs, matmul-backed routines are float32 only
+    dtype promotion, reverse-mode autodiff through whole tensors, and
+    distributed execution are intentionally omitted. On GPUs, matmul-backed routines are float32 only
     at MAX 26.8. Documentation: https://ehsanmok.github.io/numax/.
