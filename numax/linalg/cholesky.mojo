@@ -24,7 +24,7 @@ matrix does not require it. That is a theorem, not luck.
 
 from layout import Coord, TileTensor, coord_to_index_list
 from layout.layout import TensorLayout, row_major
-from numax.core._drive import _max_matmul
+from numax.core._drive import _precise_matmul
 from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
 from std.sys.info import align_of
@@ -222,7 +222,7 @@ def _potrf_blocked[
                                 - rebind[SIMD[dtype, width]](value),
                             )
 
-                    _max_matmul[
+                    _precise_matmul[
                         transpose_b=True,
                         target=_target[gpu](),
                     ](product, left, right, subtract, ctx)

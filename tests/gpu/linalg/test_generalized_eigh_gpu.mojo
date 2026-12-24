@@ -45,8 +45,10 @@ def test_generalized_eigh_on_the_device_matches_the_host() raises:
     for i in range(n):
         assert_almost_equal(dv[i], hv[i], atol=1e-4)
         assert_almost_equal(only[i], dv[i], atol=1e-5)
-    var ax = matmul[gpu=True](da, d.vectors).to_host()
-    var bx = matmul[gpu=True](db, d.vectors).to_host()
+    # Multiplied on the host: the device's own `matmul` may be TF32.
+    var v = Static[f32, n, n](d.vectors.to_host(), cpu)
+    var ax = matmul(_sym(cpu, 0.0, 1.37), v).to_host()
+    var bx = matmul(_sym(cpu, Float32(2 * n), 0.53), v).to_host()
     for i in range(n):
         for j in range(n):
             assert_almost_equal(ax[i * n + j], bx[i * n + j] * dv[j], atol=2e-4)

@@ -53,6 +53,7 @@ No driver calls `ctx.synchronize()`. The launches are stream-ordered and
 """
 
 from std.math import sqrt
+from std.memory import bitcast
 from std.os import getenv, setenv
 from std.sys.defines import is_defined
 from layout import Coord, TileTensor, coord_to_index_list
@@ -62,7 +63,7 @@ from max.algorithm.functional import elementwise as _max_elementwise
 from max.algorithm.functional import parallelize
 from linalg.matmul import matmul as _raw_max_matmul
 from linalg.utils import ElementwiseEpilogueFn
-from max.gpu.host import DeviceContext
+from max.gpu.host import DeviceBuffer, DeviceContext
 from std.sys import has_accelerator, stderr
 from std.sys.info import num_physical_cores, simd_width_of
 from std.utils import IndexList
@@ -180,6 +181,172 @@ def _max_matmul[
             transpose_b=transpose_b,
             use_tf32=use_tf32,
         ](c, a, b, epilogue_fn, rebind_var[DeviceContext.CPU](ctx))
+
+
+@always_inline
+def _tf32_high[
+    width: SIMDLength
+](x: SIMD[DType.float32, width]) -> SIMD[DType.float32, width]:
+    """`x` rounded to TF32's ten stored mantissa bits; `x - _tf32_high(x)`
+    is then exact and has at most twelve."""
+    var bits = bitcast[DType.uint32, width](x)
+    return bitcast[DType.float32, width]((bits + 0x1000) & 0xFFFFE000)
+
+
+struct _Split[transpose_b: Bool](Movable):
+    """The operands of `_precise_matmul`, each split and laid side by side."""
+
+    comptime View = TileTensor[
+        DType.float32,
+        type_of(row_major(Coord(0, 0))),
+        MutUntrackedOrigin,
+        Engine=DefaultEngine[element_width=1],
+    ]
+
+    var a: DeviceBuffer[DType.float32]
+    var b: DeviceBuffer[DType.float32]
+    var m: Int
+    var k: Int
+    var n: Int
+
+    def __init__(
+        out self,
+        a: TileTensor[address_space=.generic, ...],
+        b: TileTensor[address_space=.generic, ...],
+        ctx: DeviceContext,
+    ) raises:
+        comptime f32 = DType.float32
+        var m = Int(a.dim[0]())
+        var k = Int(a.dim[1]())
+        var n = Int(b.dim[0]()) if Self.transpose_b else Int(b.dim[1]())
+        var dev = rebind_var[DeviceContext[]](ctx)
+        self.a = dev.enqueue_create_buffer[f32](m * 3 * k)
+        self.b = dev.enqueue_create_buffer[f32](n * 3 * k)
+        self.m = m
+        self.k = k
+        self.n = n
+        var wide_a = self.left()
+        var wide_b = self.right()
+
+        @always_inline
+        def split_a[
+            w: Int, alignment: Int = 1
+        ](at: Coord) {var a, var wide_a, var k}:
+            var j = Int(at[1].value())
+            var x = rebind[Float32](a[Coord(at[0], j % k)])
+            var high = _tf32_high(x)
+            wide_a.store[1](at, high if j < 2 * k else x - high)
+
+        elementwise[simd_width=1, target="gpu"](split_a, Coord(m, 3 * k), ctx)
+
+        @always_inline
+        def split_b[
+            w: Int, alignment: Int = 1
+        ](at: Coord) {var b, var wide_b, var k}:
+            var i = Int(at[0].value())
+            var j = Int(at[1].value())
+            var deep = j if Self.transpose_b else i
+            var x = rebind[Float32](
+                b[Coord(i, j % k)] if Self.transpose_b else b[Coord(i % k, j)]
+            )
+            var high = _tf32_high(x)
+            var low = deep >= k and deep < 2 * k
+            wide_b.store[1](at, x - high if low else high)
+
+        elementwise[simd_width=1, target="gpu"](
+            split_b,
+            Coord(
+                n if Self.transpose_b else 3 * k,
+                3 * k if Self.transpose_b else n,
+            ),
+            ctx,
+        )
+
+    def left(self) -> Self.View:
+        return Self.View(
+            ptr=self.a.unsafe_ptr()
+            .unsafe_mut_cast[True]()
+            .unsafe_origin_cast[MutUntrackedOrigin](),
+            layout=row_major(Coord(self.m, 3 * self.k)),
+        )
+
+    def right(self) -> Self.View:
+        return Self.View(
+            ptr=self.b.unsafe_ptr()
+            .unsafe_mut_cast[True]()
+            .unsafe_origin_cast[MutUntrackedOrigin](),
+            layout=row_major(
+                Coord(self.n, 3 * self.k) if Self.transpose_b else Coord(
+                    3 * self.k, self.n
+                )
+            ),
+        )
+
+
+def _precise_matmul[
+    EpilogueFnType: ElementwiseEpilogueFn,
+    //,
+    *,
+    transpose_b: Bool = False,
+    target: StaticString = "cpu",
+](
+    c: TileTensor[mut=True, address_space=.generic, ...],
+    a: TileTensor[address_space=.generic, ...],
+    b: TileTensor[address_space=.generic, ...],
+    epilogue_fn: EpilogueFnType,
+    ctx: DeviceContext,
+) raises:
+    """`_max_matmul` at `float32` precision on a device
+    whose `matmul` multiplies in TF32.
+
+    MAX's default rounds every `float32` operand to ten mantissa bits on
+    recent NVIDIA parts, and at 26.8 refuses `use_tf32=False` there. A
+    relative error of 2.5e-4 is fine for a product and ruinous inside a
+    factorization, where it lands on the matrix still to be eliminated: LU
+    on a random system of order 1024 lost every digit.
+
+    Each operand is split into `H + L`, `H` exact in TF32 and `L` at most
+    `2^-11` of it, and `A B` is `H H + H L + L H` to `2^-22`. (Measured on
+    a B200: 4e-7, against 1e-7 for a true `float32` product and 2.5e-4 for
+    TF32; keeping `L L` does not improve it.) Laid side by
+    side along the contracted axis, `[H H L]` and `[H; L; H]`, that is one
+    product three times as deep, so every device runs the same code and
+    none is asked what it is. One with true `float32` products does the
+    extra work for nothing.
+    """
+    comptime if target == "gpu" and a.dtype == DType.float32:
+        var split = _Split[transpose_b](a, b, ctx)
+        _max_matmul[transpose_b=transpose_b, target=target](
+            c, split.left(), split.right(), epilogue_fn, ctx
+        )
+        # Freed in queue order, after the product has read them.
+        _ = split^
+    else:
+        _max_matmul[transpose_b=transpose_b, target=target](
+            c, a, b, epilogue_fn, ctx
+        )
+
+
+def _precise_matmul[
+    *,
+    transpose_b: Bool = False,
+    target: StaticString = "cpu",
+](
+    c: TileTensor[mut=True, address_space=.generic, ...],
+    a: TileTensor[address_space=.generic, ...],
+    b: TileTensor[address_space=.generic, ...],
+    ctx: DeviceContext,
+) raises:
+    """`_precise_matmul` without an epilogue; see that overload."""
+    comptime if target == "gpu" and a.dtype == DType.float32:
+        var split = _Split[transpose_b](a, b, ctx)
+        _max_matmul[transpose_b=transpose_b, target=target](
+            c, split.left(), split.right(), ctx
+        )
+        # Freed in queue order, after the product has read them.
+        _ = split^
+    else:
+        _max_matmul[transpose_b=transpose_b, target=target](c, a, b, ctx)
 
 
 @always_inline

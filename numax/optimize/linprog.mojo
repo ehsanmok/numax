@@ -61,7 +61,7 @@ from ..core._drive import (
 )
 from ..core.tensorlike import TensorLike
 from ..core.tensor import Dynamic, _dyn_shape, _same_order, asarray
-from ..linalg.blas import matmul
+from ..linalg.blas import _precise_product
 from ..linalg.lu import DynamicLU, _lu_factor_runtime
 
 
@@ -444,7 +444,7 @@ struct _Normal[dtype: DType, gpu: Bool](
             scale, Coord(self.m * self.n), ctx
         )
         ctx.synchronize()
-        var product = matmul[gpu=Self.gpu](scaled, self.at)
+        var product = _precise_product[gpu=Self.gpu](scaled, self.at)
         _ = dv^
         _ = scaled^
         return _lu_factor_runtime[Self.dtype, Self.gpu](product)

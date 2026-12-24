@@ -60,7 +60,7 @@ pass, not the single block, was most of an LU: a 16-column
 from std.memory import stack_allocation
 from layout import Coord, TileTensor, coord_to_index_list
 from layout.layout import TensorLayout, row_major
-from numax.core._drive import _max_matmul
+from numax.core._drive import _precise_matmul
 from layout.tile_tensor import DefaultEngine
 
 from numax.core._drive import _parallel, elementwise
@@ -584,7 +584,7 @@ def getrf2[
                     - rebind[SIMD[dtype, width]](value),
                 )
 
-        _max_matmul[target="gpu" if gpu else "cpu"](
+        _precise_matmul[target="gpu" if gpu else "cpu"](
             out, l21, u12, subtract, ctx
         )
 

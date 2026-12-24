@@ -47,9 +47,10 @@ def test_ldl_on_the_device_matches_the_host() raises:
     for i in range(n * n):
         assert_almost_equal(dd[i], hd[i], atol=1e-4, rtol=1e-3)
         assert_almost_equal(dl[i], hl[i], atol=1e-4, rtol=1e-3)
-    var back = matmul[gpu=True](
-        matmul[gpu=True](dv.lu, dv.d), transpose[gpu=True](dv.lu)
-    ).to_host()
+    # Multiplied on the host: the device's own `matmul` may be TF32.
+    var l = Static[f32, n, n](dl.copy(), cpu)
+    var ld = matmul(l, Static[f32, n, n](dd.copy(), cpu))
+    var back = matmul(ld, transpose(l)).to_host()
     var a = _indefinite(cpu).to_host()
     for i in range(n * n):
         assert_almost_equal(back[i], a[i], atol=1e-4)

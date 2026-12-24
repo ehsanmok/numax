@@ -33,12 +33,12 @@ from layout import Coord, TileTensor, coord_to_index_list
 from layout.layout import row_major
 from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
-from numax.core._drive import _max_matmul
+from numax.core._drive import _precise_matmul
 from std.sys.info import align_of
 
 from ..core.tensor import Dynamic, _dyn_shape
 from .blas import (
-    matmul,
+    _precise_product,
 )
 from .common import _Dense, _vector_aligned
 from .panel import pack_block
@@ -355,7 +355,7 @@ def _subtract_product[
                 - rebind[SIMD[dtype, width]](value),
             )
 
-    _max_matmul[target=_target[gpu]()](pv, xv, yv, subtract, ctx)
+    _precise_matmul[target=_target[gpu]()](pv, xv, yv, subtract, ctx)
     ctx.synchronize()
     _ = product^
 
@@ -472,18 +472,21 @@ def _sy2sb[
         # band, and `Q^T` mixes their rows: `C -= V (T^T (V^T C))`.
         if k + p < r0:
             var c = _panel_copy[dtype, gpu](a, n, r0, k + p, m, r0 - k - p, ctx)
-            var w1 = matmul[gpu=gpu](q.vt, c)
-            var w2 = matmul[gpu=gpu](
+            var w1 = _precise_product[gpu=gpu](q.vt, c)
+            var w2 = _precise_product[gpu=gpu](
                 _transposed[dtype, gpu](q.t, p, p, ctx), w1
             )
-            var w3 = matmul[gpu=gpu](q.v, w2)
+            var w3 = _precise_product[gpu=gpu](q.v, w2)
             _subtract_into[dtype, gpu](a, n, r0, k + p, w3, m, r0 - k - p, ctx)
         var a22 = _panel_copy[dtype, gpu](a, n, r0, r0, m, m, ctx)
-        var x = matmul[gpu=gpu](matmul[gpu=gpu](a22, q.v), q.t)
-        var s = matmul[gpu=gpu](
-            _transposed[dtype, gpu](q.t, p, p, ctx), matmul[gpu=gpu](q.vt, x)
+        var x = _precise_product[gpu=gpu](
+            _precise_product[gpu=gpu](a22, q.v), q.t
         )
-        var vs = matmul[gpu=gpu](q.v, s)
+        var s = _precise_product[gpu=gpu](
+            _transposed[dtype, gpu](q.t, p, p, ctx),
+            _precise_product[gpu=gpu](q.vt, x),
+        )
+        var vs = _precise_product[gpu=gpu](q.v, s)
         var xp = x.tile().unsafe_ptr()
         var vsp = vs.tile().unsafe_ptr()
 
@@ -786,8 +789,10 @@ def _left_apply[
     if cols <= 0:
         return
     var c = _panel_copy[dtype, gpu](a, n, r0, c0, rows, cols, ctx)
-    var y = matmul[gpu=gpu](q.vt, c)
-    var z = matmul[gpu=gpu](_transposed[dtype, gpu](q.t, q.p, q.p, ctx), y)
+    var y = _precise_product[gpu=gpu](q.vt, c)
+    var z = _precise_product[gpu=gpu](
+        _transposed[dtype, gpu](q.t, q.p, q.p, ctx), y
+    )
     _subtract_product[dtype, gpu](a, r0, c0, q.v, z, rows, q.p, cols, ctx)
     _ = c^
 
@@ -809,7 +814,7 @@ def _right_apply[
     if rows <= 0:
         return
     var c = _panel_copy[dtype, gpu](a, n, r0, c0, rows, cols, ctx)
-    var w = matmul[gpu=gpu](matmul[gpu=gpu](c, q.v), q.t)
+    var w = _precise_product[gpu=gpu](_precise_product[gpu=gpu](c, q.v), q.t)
     _subtract_product[dtype, gpu](a, r0, c0, w, q.vt, rows, q.p, cols, ctx)
     _ = c^
 

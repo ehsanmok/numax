@@ -39,7 +39,7 @@ from max.gpu.host import DeviceContext
 
 from ..core.tensorlike import TensorLike, dim, is_row_major
 from ..core.tensor import _canonical, Static, transpose
-from ..linalg.blas import matmul, matvec
+from ..linalg.blas import _precise_product, matvec
 
 from .common import _as_tensor
 from .minimize import _to_list
@@ -219,7 +219,7 @@ def _normal_equations[
     comptime n = dim[A, 1]
     var at = transpose[gpu=gpu](a)
     var at_again = transpose[gpu=gpu](a)
-    var gram = matmul[gpu=gpu](at, a)
+    var gram = _precise_product[gpu=gpu](at, a)
     var rhs = matvec[gpu=gpu](at_again, _canonical[dim[A, 0]](b))
     var g_host = gram.to_host()
     var g = List[Float64](capacity=n * n)

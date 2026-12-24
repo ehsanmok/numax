@@ -42,7 +42,7 @@ from ..core.tensor import (
 from ..core.ops import add, multiply, subtract
 from .basic import inverse
 from .blas import (
-    matmul,
+    _precise_product,
 )
 from .common import _mut_view
 from .eigen import schur
@@ -114,9 +114,13 @@ def _sylvester[
 ) raises -> Static[dtype, n, m] where dtype.is_floating_point():
     var sa = schur[gpu=gpu](a)
     var sb = schur[gpu=gpu](b)
-    var f = matmul[gpu=gpu](transpose[gpu=gpu](sa.z), matmul[gpu=gpu](q, sb.z))
+    var f = _precise_product[gpu=gpu](
+        transpose[gpu=gpu](sa.z), _precise_product[gpu=gpu](q, sb.z)
+    )
     _trsyl[gpu=gpu](sa.t, sb.t, f)
-    return matmul[gpu=gpu](sa.z, matmul[gpu=gpu](f, transpose[gpu=gpu](sb.z)))
+    return _precise_product[gpu=gpu](
+        sa.z, _precise_product[gpu=gpu](f, transpose[gpu=gpu](sb.z))
+    )
 
 
 def solve_sylvester[
@@ -469,10 +473,14 @@ def solve_discrete_lyapunov[
     var identity = eye[n, dtype](ctx=ctx)
     var ah = transpose[gpu=gpu](ac)
     var ahi_inv = inverse[gpu=gpu](add[gpu=gpu](ah, identity))
-    var bmat = matmul[gpu=gpu](subtract[gpu=gpu](ah, identity), ahi_inv)
+    var bmat = _precise_product[gpu=gpu](
+        subtract[gpu=gpu](ah, identity), ahi_inv
+    )
     var c = multiply[gpu=gpu](
-        matmul[gpu=gpu](
-            matmul[gpu=gpu](inverse[gpu=gpu](add[gpu=gpu](ac, identity)), qc),
+        _precise_product[gpu=gpu](
+            _precise_product[gpu=gpu](
+                inverse[gpu=gpu](add[gpu=gpu](ac, identity)), qc
+            ),
             ahi_inv,
         ),
         Scalar[dtype](2.0),
@@ -643,8 +651,9 @@ def solve_continuous_are[
     var bc = rebind_var[Static[dtype, n, k]](
         _same_order(b, Static[B.dtype, n, k]._static_layout())
     )
-    var g = matmul[gpu=gpu](
-        bc, matmul[gpu=gpu](inverse[gpu=gpu](rc), transpose[gpu=gpu](bc))
+    var g = _precise_product[gpu=gpu](
+        bc,
+        _precise_product[gpu=gpu](inverse[gpu=gpu](rc), transpose[gpu=gpu](bc)),
     )
     var z = _hamiltonian[gpu=gpu](ac, g, qc)
     var ctx = z.context()
@@ -687,7 +696,9 @@ def solve_continuous_are[
         )
     var system = _stable_subspace_system[gpu=gpu](z)
     var factor = qr_factor[gpu=gpu](system[0])
-    var qt_rhs = matmul[gpu=gpu](transpose[gpu=gpu](factor.q()), system[1])
+    var qt_rhs = _precise_product[gpu=gpu](
+        transpose[gpu=gpu](factor.q()), system[1]
+    )
     var x = solve_triangular[upper=True, gpu=gpu](factor.r(), qt_rhs)
     return multiply[gpu=gpu](
         add[gpu=gpu](x, transpose[gpu=gpu](x)), Scalar[dtype](0.5)

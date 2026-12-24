@@ -37,7 +37,7 @@ cannot be. This tier is for the sizes that one cannot reach.
 from numax.core._repr import write_struct
 from layout import Coord, TileTensor, coord_to_index_list
 from layout.layout import TensorLayout, row_major
-from numax.core._drive import _max_matmul
+from numax.core._drive import _precise_matmul
 from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
 from std.builtin.sort import sort as _std_sort
@@ -547,7 +547,7 @@ def _subtract_panel[
         product.ptr_at_offset(Coord(0, 0)), row_major(Coord(rows, cols))
     )
 
-    _max_matmul[
+    _precise_matmul[
         transpose_b=True,
         target=_target[gpu](),
     ](out, la, ra, subtract, ctx)
@@ -876,7 +876,7 @@ struct _RotationBatch[
             var out: _Dense[Self.dtype, _] = TileTensor(
                 zv.ptr_at_offset(Coord(c_lo, 0)), row_major(Coord(w, cols))
             )
-            _max_matmul[target=_target[Self.gpu]()](out, ut, staged, ctx)
+            _precise_matmul[target=_target[Self.gpu]()](out, ut, staged, ctx)
             ctx.synchronize()
 
         self.rot_index.clear()
@@ -1439,7 +1439,7 @@ def _eigh_run[
     var q = _accumulate_reflectors_run[gpu=gpu](
         reflectors, taus, n, n - 2, block
     )
-    _max_matmul[transpose_b=True, target=_target[gpu]()](
+    _precise_matmul[transpose_b=True, target=_target[gpu]()](
         vectors.tile(), q.tile(), zt_sorted.tile(), ctx
     )
     ctx.synchronize()
@@ -2913,7 +2913,7 @@ def _schur_run[
         # product rather than `_hqr`'s transposed batch.
         var zh = zeros_dyn[T.dtype, 2](n, n, ctx=ctx)
         zh.copy_from_host(z)
-        _max_matmul[target=_target[gpu]()](
+        _precise_matmul[target=_target[gpu]()](
             vectors.tile(), q.tile(), zh.tile(), ctx
         )
         ctx.synchronize()
@@ -2926,7 +2926,7 @@ def _schur_run[
     t.copy_from_host(h)
     # `acc.zt` holds `Z_h^T`: `inner`'s `transpose_b=True`, so it is never
     # transposed back.
-    _max_matmul[transpose_b=True, target=_target[gpu]()](
+    _precise_matmul[transpose_b=True, target=_target[gpu]()](
         vectors.tile(), q.tile(), acc.zt.tile(), ctx
     )
     ctx.synchronize()
@@ -2954,7 +2954,7 @@ def _left_products[
     var out: _Dense[A.dtype, _] = TileTensor(
         result.tile().ptr_at_offset(Coord(0)), row_major(Coord(1, n))
     )
-    _max_matmul[target=_target[gpu]()](out, row, _mut_view(a), ctx)
+    _precise_matmul[target=_target[gpu]()](out, row, _mut_view(a), ctx)
     ctx.synchronize()
     return result^
 
@@ -4212,10 +4212,10 @@ def _svd_run[
 
     var q = _orgbr_q_run[gpu=gpu](left, taus_left, m, n, block)
     var p = _orgbr_p_run[gpu=gpu](right, taus_right, n, block)
-    _max_matmul[transpose_b=True, target=_target[gpu]()](
+    _precise_matmul[transpose_b=True, target=_target[gpu]()](
         u.tile(), q.tile(), ub_t.tile(), ctx
     )
-    _max_matmul[transpose_b=True, target=_target[gpu]()](
+    _precise_matmul[transpose_b=True, target=_target[gpu]()](
         v.tile(), p.tile(), vb_t.tile(), ctx
     )
     ctx.synchronize()

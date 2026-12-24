@@ -102,7 +102,12 @@ device and `.tile()` on the host.
 - `linalg.transpose` remains host-only (`DeviceContext.CPU`), and GPU
   `linalg.matmul` on SM100 (B200) still does not support `float64` and uses
   TF32 for static `float32` tensor-core shapes (`use_tf32=False` is rejected
-  outside the narrow split-K GEMV gate).
+  outside the narrow split-K GEMV gate). `matmul`, `@` and `einsum` return
+  that product (`NVIDIA_TF32_OVERRIDE=0` in the environment turns TF32 off). Every numax algorithm built on one (the factorizations,
+  `solve`, the matrix functions, `corrcoef`) goes through `_precise_matmul`,
+  which splits each `float32` operand into a TF32-exact high part and a
+  remainder and has MAX multiply `[H H L] [H; L; H]`, one product with three
+  times the inner extent.
 
 **Batched small problems (`map_blocks`)** were gated at the pin and in
 `~/workspace/modular-oss` across every top-level kernel root.

@@ -57,11 +57,11 @@ def _assert_close(
 def test_matmul_on_the_device_matches_the_host() raises:
     var gpu = DeviceContext()
     var cpu = DeviceContext.cpu()
-    _assert_close(
-        matmul[gpu=True](_spd(gpu), _spd(gpu)).to_host(),
-        matmul(_spd(cpu), _spd(cpu)).to_host(),
-        atol=1e-1,
-    )
+    var got = matmul[gpu=True](_spd(gpu), _spd(gpu)).to_host()
+    var want = matmul(_spd(cpu), _spd(cpu)).to_host()
+    # `matmul` is MAX's, which may multiply in TF32.
+    for i in range(len(want)):
+        assert_almost_equal(got[i], want[i], atol=1e-1, rtol=1e-3)
 
 
 def test_cholesky_on_the_device_matches_the_host() raises:

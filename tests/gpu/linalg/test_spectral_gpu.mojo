@@ -227,14 +227,12 @@ def test_the_svd_dependents_on_the_device_match_the_host() raises:
         rhs_values.append(Float32(i % 5) - 2.0)
     var rhs_d = Static[f32, m](rhs_values.copy(), gpu)
     var rhs_h = Static[f32, m](rhs_values^, cpu)
-    # SM100 (B200) tcgen05 matmul uses TF32 (10-bit mantissa) for static FP32
-    # shapes, which gives ~1.3e-3 entrywise error on 48x32 SVD least squares.
     assert_true(
         _max_abs_diff(
             lstsq[gpu=True, method="svd"](_general[m, k](gpu), rhs_d).to_host(),
             lstsq[method="svd"](_general[m, k](cpu), rhs_h).to_host(),
         )
-        < 5e-3
+        < 1e-3
     )
     var root = sqrtm[gpu=True](_symmetric(gpu)).to_host()
     var square = _product(root, root, n, n, n)
@@ -269,14 +267,12 @@ def test_the_matrix_functions_on_the_device_match_the_host() raises:
         )
         < 1e-3 * scale
     )
-    # SM100 (B200) tcgen05 matmul uses TF32 (10-bit mantissa) for static FP32
-    # shapes, which gives ~2.7e-3 entrywise error on 40x40 polar factors.
     assert_true(
         _max_abs_diff(
             polar[gpu=True](_general[n, n](gpu)).p.to_host(),
             polar(_general[n, n](cpu)).p.to_host(),
         )
-        < 5e-3
+        < 1e-3
     )
     assert_true(
         _max_abs_diff(

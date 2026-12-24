@@ -1452,6 +1452,9 @@ Measured on the same machine: **Intel Xeon Platinum 8559C** (host) and
 \* MAX's `linalg.matmul` defaults to `use_tf32=True` on NVIDIA tensor cores;
 `bench/torch/linalg.py` sets `allow_tf32=False` (strict IEEE FP32). Both
 modes are flagged so TF32 and strict FP32 numbers are never conflated.
+TF32 costs digits: about 2.5e-4 relative error per product, against 1e-7.
+numax's own factorizations and matrix functions do not inherit it, because
+they multiply through a split that keeps `float32`'s precision.
 In v0.4, warp-coalesced 2-D panel kernels sped up B200 `qr_factor` (`n = 1024`)
 by **4.33x** (from 58.5 ms to 13.51 ms).
 

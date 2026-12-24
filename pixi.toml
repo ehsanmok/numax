@@ -157,7 +157,7 @@ compile-fail-check = "python3 tools/check_compile_fail.py"
 # The `gpu=True` comparisons in `tests/gpu/`: every device routine against
 # its host answer at float32 (Metal has no double). Needs a real device, so
 # it is a local gate; CI compiles the same tests for `sm_80` below.
-tests-gpu = { cmd = "python3 tools/run_tests.py tests/gpu", env = { NVIDIA_TF32_OVERRIDE = "0" } }
+tests-gpu = "python3 tools/run_tests.py tests/gpu"
 tests-gpu-build = { cmd = "python3 tools/run_tests.py tests/gpu --build-only", env = { TEST_BUILD_FLAGS = "--target-accelerator sm_80", BUILD_DIR = "build/tests_gpu_sm80" } }
 example-gaussian = "mojo -I . examples/basic/gaussian.mojo"
 example-array-creation = "mojo -I . examples/basic/array_creation.mojo"

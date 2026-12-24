@@ -40,7 +40,7 @@ from numax.core.rowwise import RowCoord
 from layout import Coord, TileTensor, coord_to_index_list
 from layout.layout import row_major
 from linalg.bmm import batched_matmul as _max_batched_matmul
-from numax.core._drive import _max_matmul
+from numax.core._drive import _max_matmul, _precise_matmul
 from numax.core._drive import _can_auto_gpu, elementwise
 from max.gpu.host import DeviceContext
 from std.math import sqrt as _sqrt
@@ -497,6 +497,7 @@ def _matmul_static_impl[
     A: TensorLike,
     B: TensorLike,
     gpu: Bool,
+    precise: Bool = False,
 ](a: A, b: B) raises -> Static[A.dtype, dim[A, 0], dim[B, 1]] where (
     A.LayoutType.rank == 2
     and A.LayoutType.all_dims_known
@@ -509,11 +510,30 @@ def _matmul_static_impl[
     comptime n = dim[B, 1]
     var ctx = a.context()
     var result = Static[A.dtype, m, n](ctx)
-    var c = result.tile()
-    _max_matmul[target="gpu" if gpu else "cpu"](
-        c, _mut_view(a), _mut_view_as[A.dtype](b), ctx
-    )
+    comptime if precise:
+        _precise_matmul[target=_target[gpu]()](
+            result.tile(), _mut_view(a), _mut_view_as[A.dtype](b), ctx
+        )
+    else:
+        _max_matmul[target=_target[gpu]()](
+            result.tile(), _mut_view(a), _mut_view_as[A.dtype](b), ctx
+        )
     return result^
+
+
+def _precise_product[
+    A: TensorLike, B: TensorLike, gpu: Bool = False
+](a: A, b: B) raises -> Static[A.dtype, dim[A, 0], dim[B, 1]] where (
+    A.LayoutType.rank == 2
+    and A.LayoutType.all_dims_known
+    and B.dtype == A.dtype
+    and B.LayoutType.rank == 2
+    and B.LayoutType.all_dims_known
+    and dim[B, 0] == dim[A, 1]
+):
+    """`matmul` for a product inside an algorithm rather than a caller's own:
+    `float32` on a device keeps its precision. See `_precise_matmul`."""
+    return _matmul_static_impl[A, B, gpu, precise=True](a, b)
 
 
 def matmul[
@@ -531,6 +551,12 @@ def matmul[
     """The matrix product `a @ b`, on `a`'s own device.
 
     When `gpu` is omitted (`None`), runs on `a`'s device automatically.
+
+    On recent NVIDIA parts MAX multiplies `float32` in TF32, which keeps ten
+    mantissa bits: a relative error near 2.5e-4 where `float32` gives 1e-7.
+    Setting `NVIDIA_TF32_OVERRIDE=0` in the environment restores the latter.
+    The factorizations and matrix functions here keep their precision
+    either way.
     """
     comptime if gpu:
         return _matmul_static_impl[A, B, gpu.value()](a, b)
@@ -618,14 +644,31 @@ def inner[
         If a buffer allocation, host copy, or kernel launch on `a`'s
         device context fails.
     """
-    comptime m = dim[A, 0]
-    comptime k = dim[A, 1]
-    comptime n = dim[B, 0]
     var ctx = a.context()
-    var result = Static[A.dtype, m, n](ctx)
-    var c = result.tile()
+    var result = Static[A.dtype, dim[A, 0], dim[B, 0]](ctx)
     _max_matmul[transpose_b=True, target=_target[gpu]()](
-        c, _mut_view(a), _mut_view_as[A.dtype](b), ctx
+        result.tile(), _mut_view(a), _mut_view_as[A.dtype](b), ctx
+    )
+    return result^
+
+
+def _precise_inner[
+    A: TensorLike,
+    B: TensorLike,
+    gpu: Bool = False,
+](a: A, b: B) raises -> Static[A.dtype, dim[A, 0], dim[B, 0]] where (
+    A.LayoutType.rank == 2
+    and A.LayoutType.all_dims_known
+    and B.dtype == A.dtype
+    and B.LayoutType.rank == 2
+    and B.LayoutType.all_dims_known
+    and dim[B, 1] == dim[A, 1]
+):
+    """`inner` for a product inside an algorithm; see `_precise_matmul`."""
+    var ctx = a.context()
+    var result = Static[A.dtype, dim[A, 0], dim[B, 0]](ctx)
+    _precise_matmul[transpose_b=True, target=_target[gpu]()](
+        result.tile(), _mut_view(a), _mut_view_as[A.dtype](b), ctx
     )
     return result^
 
@@ -781,7 +824,7 @@ def matrix_power[
     while remaining > 0:
         if remaining % 2 == 1:
             if seeded:
-                result = matmul[gpu=gpu](result, base)
+                result = _precise_product[gpu=gpu](result, base)
             else:
                 result.copy_from_host(base.to_host())
                 seeded = True
@@ -793,7 +836,7 @@ def matrix_power[
             # `ponytail:` `floor(log2(power))` host round trips per call; a
             # device-resident `copy` removes them.
             var mirror = copy(base)
-            base = matmul[gpu=gpu](base, mirror)
+            base = _precise_product[gpu=gpu](base, mirror)
 
     return result^
 
@@ -802,6 +845,7 @@ def _matmul_dyn_impl[
     A: TensorLike,
     B: TensorLike,
     gpu: Bool,
+    precise: Bool = False,
 ](a: A, b: B) raises -> Dynamic[A.dtype, 2] where (
     A.LayoutType.rank == 2
     and not A.LayoutType.all_dims_known
@@ -823,10 +867,28 @@ def _matmul_dyn_impl[
     var ctx = a.context()
     var m = a.dim[0]()
     var result = zeros_dyn[A.dtype, 2](m, b.dim[1](), ctx=ctx)
-    _max_matmul[target=_target[gpu]()](
-        result.tile(), _mut_view(a), _mut_view_as[A.dtype](b), ctx
-    )
+    comptime if precise:
+        _precise_matmul[target=_target[gpu]()](
+            result.tile(), _mut_view(a), _mut_view_as[A.dtype](b), ctx
+        )
+    else:
+        _max_matmul[target=_target[gpu]()](
+            result.tile(), _mut_view(a), _mut_view_as[A.dtype](b), ctx
+        )
     return result^
+
+
+def _precise_product[
+    A: TensorLike, B: TensorLike, gpu: Bool = False
+](a: A, b: B) raises -> Dynamic[A.dtype, 2] where (
+    A.LayoutType.rank == 2
+    and not A.LayoutType.all_dims_known
+    and B.dtype == A.dtype
+    and B.LayoutType.rank == 2
+    and not B.LayoutType.all_dims_known
+):
+    """The run-time-shaped overload of the one above."""
+    return _matmul_dyn_impl[A, B, gpu, precise=True](a, b)
 
 
 def matmul[

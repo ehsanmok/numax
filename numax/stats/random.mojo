@@ -100,7 +100,7 @@ from ..core.tensor import (
 from ..core.tensorlike import TensorLike, dim
 from ..core.sorting import argsort, searchsorted, take
 from ..core.elementwise import clip
-from ..linalg.blas import matmul
+from ..linalg.blas import _precise_product
 from ..linalg.cholesky import cholesky
 from .statistics import (
     cumsum,
@@ -1392,7 +1392,9 @@ struct Generator(Copyable):
         var z = self.normal[dtype, count, d, gpu=gpu](ctx=ctx)
         var lower = cholesky[gpu=gpu](cov)
         var upper = rebind_var[Static[dtype, d, d]](transpose[gpu=gpu](lower))
-        var out = rebind_var[Static[dtype, count, d]](matmul[gpu=gpu](z, upper))
+        var out = rebind_var[Static[dtype, count, d]](
+            _precise_product[gpu=gpu](z, upper)
+        )
         # The shift below reads the product from its own launch.
         ctx.synchronize()
         var mp = mean.tile().unsafe_ptr()

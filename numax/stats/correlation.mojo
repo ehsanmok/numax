@@ -82,7 +82,7 @@ from std.math import sqrt as _sqrt
 from layout import Coord, TileTensor, coord_to_index_list
 from layout.layout import row_major
 from layout.tile_tensor import DefaultEngine
-from numax.core._drive import _max_matmul
+from numax.core._drive import _precise_matmul
 from numax.core._drive import elementwise
 
 from ..core.tensorlike import TensorLike, dim, is_row_major
@@ -299,7 +299,7 @@ def _gram[
     var product: _Block[dtype, _] = TileTensor(
         ov.ptr_at_offset(Coord(0, 0)), row_major(Coord(rows, rows))
     )
-    _max_matmul[transpose_b=True, target=_target[gpu]()](
+    _precise_matmul[transpose_b=True, target=_target[gpu]()](
         product, left, right, ctx
     )
     ctx.synchronize()

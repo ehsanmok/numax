@@ -92,7 +92,7 @@ from ..core.complex import Complex
 from ..core.numeric import FloatLike
 from ..core.ops import add, multiply, subtract
 
-from .blas import matmul
+from .blas import _precise_product
 from .eigen import schur
 from .lu import lu_factor
 from .misc import _matrix_norm
@@ -211,11 +211,11 @@ def expm[
     # squaring needs a second named copy: `matmul` takes both operands
     # `mut` and Mojo will not pass one binding twice.
     var scaled_again = copy(scaled)
-    var a2 = matmul[gpu=gpu](scaled, scaled_again)
+    var a2 = _precise_product[gpu=gpu](scaled, scaled_again)
     var a2_again = copy(a2)
-    var a4 = matmul[gpu=gpu](a2, a2_again)
+    var a4 = _precise_product[gpu=gpu](a2, a2_again)
     var a2_third = copy(a2)
-    var a6 = matmul[gpu=gpu](a4, a2_third)
+    var a6 = _precise_product[gpu=gpu](a4, a2_third)
     var identity = eye[n, T.dtype](ctx)
 
     var odd_inner = add(
@@ -235,8 +235,8 @@ def expm[
         ),
         multiply(identity, Scalar[T.dtype](_B1)),
     )
-    var odd_part = add(matmul[gpu=gpu](a6, odd_inner), odd_outer)
-    var u = matmul[gpu=gpu](scaled, odd_part)
+    var odd_part = add(_precise_product[gpu=gpu](a6, odd_inner), odd_outer)
+    var u = _precise_product[gpu=gpu](scaled, odd_part)
 
     var even_inner = add(
         add(
@@ -255,7 +255,7 @@ def expm[
         ),
         multiply(identity, Scalar[T.dtype](_B0)),
     )
-    var v = add(matmul[gpu=gpu](a6, even_inner), even_outer)
+    var v = add(_precise_product[gpu=gpu](a6, even_inner), even_outer)
 
     # `(V - U) r = V + U`, solved against the whole right-hand side at once
     # so the update between diagonal blocks is a GEMM rather than `n`
@@ -268,7 +268,7 @@ def expm[
     # 3. Undo the scaling.
     for _ in range(squarings):
         var mirror = copy(result)
-        result = matmul[gpu=gpu](result, mirror)
+        result = _precise_product[gpu=gpu](result, mirror)
     return result^
 
 
@@ -725,8 +725,8 @@ def _similar[
     comptime n = dim[T, 0]
     var f = Static[T.dtype, n, n](f_host.copy(), ctx)
     var zt = rebind_var[Static[T.dtype, n, n]](transpose[gpu=gpu](z))
-    var half = matmul[gpu=gpu](z, f)
-    return matmul[gpu=gpu](half, zt)
+    var half = _precise_product[gpu=gpu](z, f)
+    return _precise_product[gpu=gpu](half, zt)
 
 
 def funm[

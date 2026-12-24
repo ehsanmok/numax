@@ -20,7 +20,7 @@ whole identity in one call.
 
 from layout import Coord, TileTensor
 from layout.layout import TensorLayout, row_major
-from numax.core._drive import _max_matmul
+from numax.core._drive import _precise_matmul
 from max.gpu.host import DeviceContext
 from std.sys.info import align_of
 
@@ -212,7 +212,9 @@ def _trsm[
                     - rebind[SIMD[dtype, width]](value),
                 )
 
-        _max_matmul[target=_target[gpu]()](product, left, right, subtract, ctx)
+        _precise_matmul[target=_target[gpu]()](
+            product, left, right, subtract, ctx
+        )
 
     ctx.synchronize()
 

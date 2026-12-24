@@ -26,7 +26,7 @@ one file.
 from numax.core._repr import write_struct
 from layout import Coord, TileTensor, coord_to_index_list
 from layout.layout import TensorLayout, row_major
-from numax.core._drive import _max_matmul
+from numax.core._drive import _precise_matmul
 from std.sys.info import align_of
 
 from numax.core._drive import elementwise
@@ -273,16 +273,16 @@ def _apply_block_reflector[
         var whole: _Dense[dtype, _] = TileTensor(
             c.ptr_at_offset(Coord(row0, 0)), row_major(Coord(rows, width))
         )
-        _max_matmul[target=_target[gpu]()](w, v_t, whole, ctx)
+        _precise_matmul[target=_target[gpu]()](w, v_t, whole, ctx)
     else:
-        _max_matmul[target=_target[gpu]()](w, v_t, staged, ctx)
+        _precise_matmul[target=_target[gpu]()](w, v_t, staged, ctx)
 
     # `Y = T W`, or `T^T W`: `larft_panel` built whichever was asked for,
     # since `matmul` transposes `b` and never `a`.
     var y: _Dense[dtype, _] = TileTensor(
         work.y.tile().ptr_at_offset(Coord(0, 0)), row_major(Coord(nb, padded))
     )
-    _max_matmul[target=_target[gpu]()](y, t_block, w, ctx)
+    _precise_matmul[target=_target[gpu]()](y, t_block, w, ctx)
 
     var product: _Dense[dtype, _] = TileTensor(
         work.product.tile().ptr_at_offset(Coord(0, 0)),
@@ -315,14 +315,14 @@ def _apply_block_reflector[
                     - rebind[SIMD[dtype, lanes]](value),
                 )
 
-        _max_matmul[target=_target[gpu]()](product, v, y, subtract, ctx)
+        _precise_matmul[target=_target[gpu]()](product, v, y, subtract, ctx)
     else:
         # The padded case cannot fuse: an epilogue store is as wide as the
         # SIMD lane it is given, so a two-column product would write the
         # pad column into whatever sits beside `C`. Subtract the real
         # columns afterwards instead -- one extra kernel, still no host
         # round trip.
-        _max_matmul[target=_target[gpu]()](product, v, y, ctx)
+        _precise_matmul[target=_target[gpu]()](product, v, y, ctx)
 
         @always_inline
         def apply[

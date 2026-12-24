@@ -32,7 +32,7 @@ zero pivot; `cond` on the original matrix is the check.
 from numax.core._repr import write_struct
 from layout import Coord, TileTensor, coord_to_index_list
 from layout.layout import row_major
-from numax.core._drive import _max_matmul
+from numax.core._drive import _precise_matmul
 from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
 from std.math import log as _log
@@ -670,7 +670,7 @@ def lu_factor[
                         - rebind[SIMD[T.dtype, width]](value),
                     )
 
-            _max_matmul[target=_target[gpu]()](
+            _precise_matmul[target=_target[gpu]()](
                 product, left, right, subtract, ctx
             )
 
@@ -1316,7 +1316,7 @@ def _lu_factor_runtime[
                         - rebind[SIMD[dtype, width]](value),
                     )
 
-            _max_matmul[target=_target[gpu]()](
+            _precise_matmul[target=_target[gpu]()](
                 product, left, right, subtract, ctx
             )
         k += nb
