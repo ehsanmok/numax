@@ -272,7 +272,9 @@ def reduce_all[
     var out = dst
 
     comptime if gpu:
-        comptime _GPU_CHUNKS = 512
+        # Enough rows to occupy every core of a large device; past this a
+        # sweep to 4096 on a B200 is flat.
+        comptime _GPU_CHUNKS = 2048
         comptime _MIN_TWO_PASS = 65536
         if n >= _MIN_TWO_PASS:
             var dev = rebind_var[DeviceContext[]](ctx.value())

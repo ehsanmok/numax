@@ -1429,9 +1429,9 @@ Measured on the same machine: **Intel Xeon Platinum 8559C** (host) and
 | Kernel | numax | PyTorch | CuPy |
 |---|---:|---:|---:|
 | `axpy` | **6,356 GB/s (126.7 us)** | 6,253 GB/s (128.8 us) | 1,341 GB/s (600.7 us) |
-| `asum` | **2,211 GB/s (121.4 us)** | 1,789 GB/s (150.0 us) | 756 GB/s (354.9 us) |
-| `dot` | 3,787 GB/s (141.8 us) | **5,066 GB/s (106.0 us)** | 1,462 GB/s (367.2 us) |
-| `nrm2` | 2,209 GB/s (121.5 us) | **4,532 GB/s (59.2 us)** | 753 GB/s (356.5 us) |
+| `asum` | **3,482 GB/s (77.1 us)** | 1,789 GB/s (150.0 us) | 756 GB/s (354.9 us) |
+| `dot` | 4,850 GB/s (110.7 us) | **5,066 GB/s (106.0 us)** | 1,462 GB/s (367.2 us) |
+| `nrm2` | 3,482 GB/s (77.1 us) | **4,532 GB/s (59.2 us)** | 753 GB/s (356.5 us) |
 
 ### GPU — Dense Linalg & `einsum` (`float32`, per-call)
 
