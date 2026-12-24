@@ -11,7 +11,7 @@ from layout import Coord, coord_to_index_list
 from max.algorithm import elementwise
 from max.gpu.host import DeviceContext
 
-from numax import FloatLike, Static, grad, hessian, zeros
+from numax import FloatLike, grad, hessian, zeros
 from numax.core._trace import _value_and_grad_graph
 from numax.special import ndtr
 
