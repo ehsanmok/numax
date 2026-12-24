@@ -24,7 +24,7 @@ matrix does not require it. That is a theorem, not luck.
 
 from layout import Coord, TileTensor, coord_to_index_list
 from layout.layout import TensorLayout, row_major
-from numax.core._drive import _precise_matmul
+from numax.core._drive import _expect_target, _precise_matmul
 from numax.core._drive import elementwise
 from max.gpu.host import DeviceContext
 from std.sys.info import align_of
@@ -77,6 +77,7 @@ def _potrf_blocked[
     `tile x tile` GEMMs with a subtracting epilogue. `iv` receives the
     first non-positive pivot, one-based. Both `cholesky` overloads run
     this; the caller synchronizes and reads `iv`."""
+    _expect_target[_target[gpu]()](ctx)
     # `L21` made dense for the GEMM. `n x block` covers every step's panel,
     # so it is allocated once rather than per step.
     var operand = zeros_dyn[dtype, 2](n, block, ctx=ctx)

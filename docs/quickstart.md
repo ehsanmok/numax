@@ -110,7 +110,7 @@ Because `FloatLike` conformers nest, `Gradient[Dual[P], 2]` computes a full $2 \
 
 ## Running on a GPU
 
-A `Tensor` owns a MAX `DeviceBuffer` and tracks which device holds it. Pass a `DeviceContext()` as the last argument to any factory, and subsequent operations auto-dispatch to that device when `gpu` is omitted.
+A `Tensor` owns a MAX `DeviceBuffer` and tracks which device holds it. Pass a `DeviceContext()` as the last argument to any factory, and elementwise math, reductions, `matmul`, `einsum` and FFTs run on that device. Factorizations and solvers need `gpu=True` as well, as in `solve[gpu=True](a, b)`, and raise an error without it.
 
 ```mojo
 from max.gpu.host import DeviceContext

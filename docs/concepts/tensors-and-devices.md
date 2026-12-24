@@ -173,14 +173,15 @@ Every `Tensor` records whether its `DeviceBuffer` lives on the host or on an acc
 - Pass `ctx=DeviceContext()` as the final argument of any factory to allocate on the default accelerator (CUDA or Metal).
 - Move existing tensors with `.gpu(ctx)`, `.cpu()`, or `.to(ctx)`.
 - Call `to_host()` or `copy_from_host()` for bulk host reads and writes. Direct pointer dereferencing on a CUDA device buffer segfaults.
-- Configure mismatch behavior with `set_fallback("warn")` (default), `set_fallback("silent")`, or `set_fallback("raise")`.
+- Elementwise math, reductions, `matmul`, `einsum`, FFTs and sparse products run on the tensor's device by themselves. Factorizations, solvers and the other blocked routines take `gpu=True`, and raise an error if they are handed a device tensor without it.
+- Where an operation can fall back to the host, configure what it says with `set_fallback("warn")` (default), `set_fallback("silent")`, or `set_fallback("raise")`.
 
 ### Device precision rules
 
 On accelerators, use `f32` (`DType.float32`):
 
 - Apple Metal hardware has no `float64`.
-- On CUDA at MAX 26.8, every routine backed by `linalg.matmul` (factorizations, `solve`, `eigh`, `svd`, `schur`, `einsum`) supports `float32` on device. A `float64` device tensor falls back to the host with a notice.
+- On CUDA at MAX 26.8, every routine backed by `linalg.matmul` (factorizations, `solve`, `eigh`, `svd`, `schur`, `einsum`) supports `float32` on device. Elementwise math at `float64` falls back to the host with a notice; a matrix routine raises, and `.cpu()` moves the tensor.
 - On CUDA, `float32` `sin`, `cos`, and `log` inside device kernels use hardware approximations (about $10^{-6}$ absolute error for `cos`).
 
 ## One `Tensor` type across CPU and GPU

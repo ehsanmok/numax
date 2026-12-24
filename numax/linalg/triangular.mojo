@@ -20,7 +20,7 @@ whole identity in one call.
 
 from layout import Coord, TileTensor
 from layout.layout import TensorLayout, row_major
-from numax.core._drive import _precise_matmul
+from numax.core._drive import _expect_target, _precise_matmul
 from max.gpu.host import DeviceContext
 from std.sys.info import align_of
 
@@ -70,6 +70,7 @@ def _trsv[
     rest of the vector, which is `O(n^2)` overall and parallel over rows.
     Nothing crosses to the host.
     """
+    _expect_target[_target[gpu]()](ctx)
     var steps = (n + block - 1) // block
     for step in range(steps):
         var k = (n - (step + 1) * block) if upper else (step * block)

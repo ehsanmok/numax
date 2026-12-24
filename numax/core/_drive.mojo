@@ -97,6 +97,29 @@ def _target[gpu: Bool]() -> StaticString:
     return "gpu" if gpu else "cpu"
 
 
+def _expect_target[target: StaticString](context: DeviceContext) raises:
+    """Raise if `context` is not of the kind `target` launches on.
+
+    MAX aborts the process when a host launch is handed a device context.
+    Every numax launch passes through here first, so a routine left at
+    `gpu=False` on a device tensor fails with an error a caller can catch.
+    The check is one string comparison per launch.
+    """
+    if (context.api() == "cpu") == (target != "gpu"):
+        return
+    comptime if target == "gpu":
+        raise Error(
+            "numax: gpu=True was asked of a tensor on the host; build it on a"
+            " `DeviceContext()` or move it with `.gpu(ctx)`"
+        )
+    else:
+        raise Error(
+            "numax: this routine runs on the host unless told otherwise, and"
+            " its tensor is on a device; pass gpu=True (float32 only, for the"
+            " routines built on `matmul`), or move the tensor with `.cpu()`"
+        )
+
+
 @always_inline
 def elementwise[
     FuncType: ImplicitlyCopyable
@@ -113,8 +136,10 @@ def elementwise[
     `DeviceContext`'s compile-time `target` parameter. Because numax's `Tensor`
     erases `DeviceContext` to `DeviceContext.Unknown` so one tensor type covers
     both CPU and GPU, this wrapper rebinds the context to `DeviceContext[]` or
-    `DeviceContext.CPU` based on `target`.
+    `DeviceContext.CPU` based on `target`, after `_expect_target` has checked
+    that it is one.
     """
+    _expect_target[target](context)
     comptime if target == "gpu":
         _max_elementwise[simd_width, _trace_description=_trace_description](
             func, shape, rebind_var[DeviceContext[]](context)
@@ -138,6 +163,7 @@ def _max_matmul[
     ctx: DeviceContext,
 ) raises:
     """Target-dispatched wrapper over MAX 26.8's `linalg.matmul.matmul`."""
+    _expect_target[target](ctx)
     comptime if target == "gpu":
         _raw_max_matmul[
             transpose_a=transpose_a,
@@ -170,6 +196,7 @@ def _max_matmul[
 ) raises:
     """Target-dispatched epilogue wrapper over MAX 26.8's `linalg.matmul.matmul`.
     """
+    _expect_target[target](ctx)
     comptime if target == "gpu":
         _raw_max_matmul[
             transpose_a=transpose_a,

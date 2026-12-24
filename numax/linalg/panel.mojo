@@ -63,7 +63,12 @@ from layout.layout import TensorLayout, row_major
 from numax.core._drive import _precise_matmul
 from layout.tile_tensor import DefaultEngine
 
-from numax.core._drive import _parallel, elementwise
+from numax.core._drive import (
+    _expect_target,
+    _parallel,
+    _target,
+    elementwise,
+)
 from max.gpu import AddressSpace, barrier
 from max.gpu.host import DeviceContext
 from max.gpu import block_dim, block_idx, thread_idx
@@ -756,6 +761,7 @@ def getrf2[
     `n x n`. Stream ordering is what makes the reuse safe -- a deeper level's
     GEMM completes before the shallower one that follows it is enqueued.
     """
+    _expect_target[_target[gpu]()](ctx)
     if nb <= base or nb < _MIN_SPLIT:
         comptime if gpu:
             rebind_var[DeviceContext[]](ctx).enqueue_function[

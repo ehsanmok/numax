@@ -26,7 +26,7 @@ one file.
 from numax.core._repr import write_struct
 from layout import Coord, TileTensor, coord_to_index_list
 from layout.layout import TensorLayout, row_major
-from numax.core._drive import _precise_matmul
+from numax.core._drive import _expect_target, _precise_matmul
 from std.sys.info import align_of
 
 from numax.core._drive import elementwise
@@ -337,6 +337,7 @@ def _factor[
     """The blocked factorization in place on the `m x n` matrix `a`: each
     panel by `geqr2_panel`, then its block reflector on the columns to the
     right. Both `qr_factor` overloads run this."""
+    _expect_target[_target[gpu]()](ctx)
     var work = _ReflectorWork[dtype](m, n, block, ctx)
     # The host factors a dense copy of the panel. In place, a column's
     # entries are a row of `a` apart, and where that is a power of two they
