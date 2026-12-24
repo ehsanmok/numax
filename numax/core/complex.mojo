@@ -59,7 +59,7 @@ one call site here isn't reason enough to add them: `cosh(b) =
   does for real arguments).
 """
 
-from .numeric import FloatLike, _SIMD_FLOATLIKE_READY, ge_indicator, max_of
+from .numeric import FloatLike, ge_indicator, max_of
 
 comptime _PI = 3.14159265358979323846
 comptime _TWO_OVER_SQRT_PI = 1.1283791670955126
@@ -134,7 +134,7 @@ def _atan2[T: FloatLike](y: T, x: T) -> T:
 @fieldwise_init
 struct Complex[Inner: FloatLike](
     Copyable, FloatLike, Movable, Writable where conforms_to(Inner, Writable)
-) where (_SIMD_FLOATLIKE_READY or True):
+):
     """A complex number, `re + i*im`, over any `FloatLike` base type.
 
     Conforms to `Writable` when `Inner` does, so `print(z)` writes

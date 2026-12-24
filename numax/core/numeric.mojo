@@ -36,7 +36,7 @@ from std.math import (
 from .libm import erf as _erf, exp as _exp, log as _log
 
 
-trait FloatLike(Copyable, Deinitable):
+trait FloatLikeBase(Copyable, Deinitable):
     """The minimal arithmetic a real-valued vectorized kernel needs."""
 
     @staticmethod
@@ -281,7 +281,7 @@ trait FloatLike(Copyable, Deinitable):
 # and vectors: `exp`, `ln`, and `erf` route through `numax.core.libm`
 # (fdlibm in SIMD form, within 1 ulp at `float64`); remaining transcendentals
 # delegate to `std.math`; arithmetic operators are inherited from `SIMD`.
-__extension SIMD(FloatLike):
+__extension SIMD(FloatLikeBase):
     @staticmethod
     @always_inline
     def one() -> Self:
@@ -394,6 +394,24 @@ __extension SIMD(FloatLike):
             comptime assert (
                 False
             ), "FloatLike.trunc requires a floating-point SIMD dtype"
+
+
+def _simd_is_floatlike[T: FloatLikeBase](x: T) -> Bool:
+    return True
+
+
+comptime FloatLike = FloatLikeBase if _simd_is_floatlike(
+    Float64()
+) else FloatLikeBase
+"""The bound every kernel is written against: `FloatLikeBase`, whose
+docstring lists the operations.
+
+Both arms are the same trait. Mojo 1.3 looks an `__extension` up lazily: a
+call `f(x)` with `x: Float64`, compiled in any module but `main`, reports
+that `Float64` does not conform unless something has already asked. Naming
+the bound through this condition asks, so every use of `FloatLike` does,
+and no caller has to import or call anything first.
+"""
 
 
 def max_of[T: FloatLike](a: T, b: T) -> T:
@@ -570,14 +588,3 @@ def default_erf_approx[T: FloatLike](x: T) -> T:
 
     var erf_ax = T.one() - (poly * (-(ax * ax)).exp())
     return erf_ax.copysign(x)
-
-
-def _register_simd_floatlike[T: FloatLike](x: T) -> Bool:
-    return True
-
-
-# Force Mojo 1.3 to eagerly register the `__extension SIMD(FloatLike)`
-# conformance whenever a `FloatLike`-parameterized struct is referenced,
-# so callers can write `Dual[Float64]` or `Dual[Scalar[dtype]]` from any
-# re-exporting module without first calling a `FloatLike`-generic function.
-comptime _SIMD_FLOATLIKE_READY: Bool = _register_simd_floatlike(Float64())

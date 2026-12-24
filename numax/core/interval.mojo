@@ -73,7 +73,6 @@ own divisor straddles zero.
 
 from .numeric import (
     FloatLike,
-    _SIMD_FLOATLIKE_READY,
     blend,
     ge_indicator,
     max_of,
@@ -110,7 +109,7 @@ def _period_contains[T: FloatLike](lo: T, hi: T, phase: T) -> T:
 @fieldwise_init
 struct Interval[Inner: FloatLike](
     Copyable, FloatLike, Movable, Writable where conforms_to(Inner, Writable)
-) where (_SIMD_FLOATLIKE_READY or True):
+):
     """A closed interval `[lo, hi]` over any other `FloatLike` type.
 
     Conforms to `Writable` when `Inner` does, so `print(x)` writes

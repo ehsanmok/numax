@@ -199,10 +199,10 @@ from ._drive import (
 from .dual import Dual
 from .tensor import Static, Tensor
 from .tensorlike import TensorLike, is_row_major
-from .numeric import FloatLike, _SIMD_FLOATLIKE_READY, max_of
+from .numeric import FloatLike, max_of
 
 
-def add_op[T: FloatLike](a: T, b: T) -> T where _SIMD_FLOATLIKE_READY or True:
+def add_op[T: FloatLike](a: T, b: T) -> T:
     """Sum two `FloatLike` values -- the default `reduce`/`reduce_rows` op.
 
     Parameters:
@@ -218,7 +218,7 @@ def add_op[T: FloatLike](a: T, b: T) -> T where _SIMD_FLOATLIKE_READY or True:
     return a + b
 
 
-def max_op[T: FloatLike](a: T, b: T) -> T where _SIMD_FLOATLIKE_READY or True:
+def max_op[T: FloatLike](a: T, b: T) -> T:
     """The larger of two `FloatLike` values, lane-wise -- `max_of` from
     `numax.core.numeric`, the exact selection, under the name the
     reduction scaffolding pairs with `add_op`.
@@ -2709,9 +2709,7 @@ def map_kernel[
     X: TensorLike,
     gpu: Bool = False,
 ](x: X) raises -> Tensor[X.dtype, X.LayoutType] where (
-    X.dtype.is_floating_point()
-    and is_row_major[X]
-    and (_SIMD_FLOATLIKE_READY or True)
+    X.dtype.is_floating_point() and is_row_major[X]
 ):
     """Apply a `FloatLike`-generic kernel `f` directly to any row-major tensor,
     with zero wrapper boilerplate.
@@ -2768,11 +2766,7 @@ def map_deriv[
     gpu: Bool = False,
 ](x: X) raises -> Tuple[
     Tensor[X.dtype, X.LayoutType], Tensor[X.dtype, X.LayoutType]
-] where (
-    X.dtype.is_floating_point()
-    and is_row_major[X]
-    and (_SIMD_FLOATLIKE_READY or True)
-):
+] where (X.dtype.is_floating_point() and is_row_major[X]):
     """Evaluate `(f(x), f'(x))` elementwise across any row-major tensor in a
     single fused CPU or GPU pass using forward-mode `Dual` arithmetic.
 

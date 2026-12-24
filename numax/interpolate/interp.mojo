@@ -57,7 +57,7 @@ from ..linalg.eigen import Eigenvalues, eigvals
 from ..linalg.qr import lstsq
 from ..linalg.special_matrices import companion
 from std.collections import Array
-from ..core.numeric import FloatLike, _SIMD_FLOATLIKE_READY
+from ..core.numeric import FloatLike
 from ._array.interp import horner as _array_horner
 
 comptime _View[dtype: DType, LayoutType: TensorLayout] = TileTensor[
@@ -574,9 +574,7 @@ def polyfit[
     return lstsq[gpu=gpu](design, y)
 
 
-def horner[
-    T: FloatLike, n: Int
-](coefficients: Array[T, n], x: T) -> T where _SIMD_FLOATLIKE_READY or True:
+def horner[T: FloatLike, n: Int](coefficients: Array[T, n], x: T) -> T:
     """The `Array`-tier overload: one problem in registers, generic over
     the `FloatLike` conformer. The algorithm and its bound are documented
     at `numax.interpolate._array.interp.horner`.

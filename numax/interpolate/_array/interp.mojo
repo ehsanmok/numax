@@ -44,7 +44,6 @@ from std.math import cos as _cos_f64
 from ...linalg._array.triangular import tridiagonal_solve
 from ...core.numeric import (
     FloatLike,
-    _SIMD_FLOATLIKE_READY,
     blend,
     ge_indicator,
     max_of,
@@ -54,9 +53,7 @@ from ...core.numeric import (
 comptime _PI = 3.14159265358979323846
 
 
-def horner[
-    T: FloatLike, n: Int
-](coefficients: Array[T, n], x: T) -> T where _SIMD_FLOATLIKE_READY or True:
+def horner[T: FloatLike, n: Int](coefficients: Array[T, n], x: T) -> T:
     """Evaluate a polynomial at `x`, coefficients in ascending order
     (`coefficients[i]` multiplies `x^i`).
 
@@ -72,7 +69,7 @@ def horner[
 
 def cubic_spline_moments[
     T: FloatLike, n: Int
-](y: Array[T, n], h: T) -> Array[T, n] where _SIMD_FLOATLIKE_READY or True:
+](y: Array[T, n], h: T) -> Array[T, n]:
     """The natural cubic spline's second derivatives at `n` uniformly
     spaced knots (`n >= 3`).
 
@@ -107,9 +104,7 @@ def cubic_spline_moments[
 
 def cubic_spline_moments[
     T: FloatLike, n: Int
-](x: Array[T, n], y: Array[T, n]) -> Array[T, n] where (
-    _SIMD_FLOATLIKE_READY or True
-):
+](x: Array[T, n], y: Array[T, n]) -> Array[T, n]:
     """The natural cubic spline's second derivatives at `n` knots `x` that
     need not be uniformly spaced (`n >= 3`).
 
@@ -150,9 +145,7 @@ def cubic_spline_moments[
 
 def cubic_spline_eval[
     T: FloatLike, n: Int
-](x: Array[T, n], y: Array[T, n], moments: Array[T, n], at: T) -> T where (
-    _SIMD_FLOATLIKE_READY or True
-):
+](x: Array[T, n], y: Array[T, n], moments: Array[T, n], at: T) -> T:
     """Evaluate the spline through `(x, y)` with `moments` from the
     non-uniform `cubic_spline_moments` at `at`.
 
@@ -193,9 +186,7 @@ def cubic_spline_eval[
 
 def cubic_spline_eval[
     T: FloatLike, n: Int
-](y: Array[T, n], moments: Array[T, n], x0: T, h: T, x: T) -> T where (
-    _SIMD_FLOATLIKE_READY or True
-):
+](y: Array[T, n], moments: Array[T, n], x0: T, h: T, x: T) -> T:
     """Evaluate the spline through `y` (with `moments` from
     `cubic_spline_moments`) at `x`.
 
@@ -246,7 +237,7 @@ def chebyshev_fit[
     T: FloatLike,
     f: def[U: FloatLike](U) thin -> U,
     n_terms: Int = 16,
-](a: T, b: T) -> Array[T, n_terms] where _SIMD_FLOATLIKE_READY or True:
+](a: T, b: T) -> Array[T, n_terms]:
     """Chebyshev coefficients approximating `f` on `[a, b]`.
 
     `c[k] = (2/N) * sum_j f(t_j) * cos(k*pi*(j+0.5)/N)` at the `N`
@@ -288,9 +279,7 @@ def chebyshev_fit[
 
 def chebyshev_eval[
     T: FloatLike, n: Int
-](coefficients: Array[T, n], a: T, b: T, x: T) -> T where (
-    _SIMD_FLOATLIKE_READY or True
-):
+](coefficients: Array[T, n], a: T, b: T, x: T) -> T:
     """Evaluate a `chebyshev_fit` result at `x`, by Clenshaw recurrence.
 
     Clenshaw rather than summing `c[k]*T_k(x)` term by term: it folds the
@@ -341,9 +330,7 @@ def _chebyshev_cosine_table[n: Int]() -> Array[Float64, n * n]:
 
 
 @fieldwise_init
-struct ArrayCubicSpline[T: FloatLike, n: Int](Copyable) where (
-    _SIMD_FLOATLIKE_READY or True
-):
+struct ArrayCubicSpline[T: FloatLike, n: Int](Copyable):
     """A natural cubic spline through `n` uniformly spaced knots, built
     once and called many times. `scipy.interpolate.CubicSpline`.
 
@@ -379,9 +366,7 @@ struct ArrayCubicSpline[T: FloatLike, n: Int](Copyable) where (
 
 
 @fieldwise_init
-struct ArrayChebyshev[T: FloatLike, n: Int](Copyable) where (
-    _SIMD_FLOATLIKE_READY or True
-):
+struct ArrayChebyshev[T: FloatLike, n: Int](Copyable):
     """A Chebyshev series on `[a, b]`, built once and called many times.
     `numpy.polynomial.chebyshev.Chebyshev`.
 

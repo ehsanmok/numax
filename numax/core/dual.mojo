@@ -20,13 +20,13 @@ itself actually track a second derivative, instead of just producing a
 differently-shaped first derivative.
 """
 
-from .numeric import FloatLike, _SIMD_FLOATLIKE_READY
+from .numeric import FloatLike
 
 
 @fieldwise_init
 struct Dual[Inner: FloatLike](
     Copyable, FloatLike, Movable, Writable where conforms_to(Inner, Writable)
-) where (_SIMD_FLOATLIKE_READY or True):
+):
     """`value` is `f(x)`, `deriv` is `df/dx` at the same point.
 
     Conforms to `Writable` when `Inner` does, so `print(d)` writes both

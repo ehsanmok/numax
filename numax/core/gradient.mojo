@@ -26,7 +26,7 @@ multi-variable gradients.
 
 from std.collections import Array
 
-from .numeric import FloatLike, _SIMD_FLOATLIKE_READY
+from .numeric import FloatLike
 
 
 def _zero_grad[T: FloatLike, n_vars: Int]() -> Array[T, n_vars]:
@@ -36,7 +36,7 @@ def _zero_grad[T: FloatLike, n_vars: Int]() -> Array[T, n_vars]:
 @fieldwise_init
 struct Gradient[Inner: FloatLike, n_vars: Int](
     Copyable, FloatLike, Movable, Writable where conforms_to(Inner, Writable)
-) where (_SIMD_FLOATLIKE_READY or True):
+):
     """`value` is `f(x_0, ..., x_{n_vars-1})`; `grad[i]` is `df/dx_i` at the
     same point.
 

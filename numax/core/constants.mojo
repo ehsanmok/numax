@@ -11,7 +11,7 @@ names a literal, and writing `T.constant(3.141592653589793)` inline loses
 the name at the call site.
 """
 
-from .numeric import FloatLike, _SIMD_FLOATLIKE_READY
+from .numeric import FloatLike
 
 comptime pi: Float64 = 3.141592653589793
 """Ratio of a circle's circumference to its diameter."""
@@ -20,7 +20,7 @@ comptime e: Float64 = 2.718281828459045
 """Base of the natural logarithm."""
 
 
-def pi_at[T: FloatLike]() -> T where _SIMD_FLOATLIKE_READY or True:
+def pi_at[T: FloatLike]() -> T:
     """`pi` as a `T`, for use inside a `FloatLike` kernel.
 
     Parameters:
@@ -32,7 +32,7 @@ def pi_at[T: FloatLike]() -> T where _SIMD_FLOATLIKE_READY or True:
     return T.constant(pi)
 
 
-def e_at[T: FloatLike]() -> T where _SIMD_FLOATLIKE_READY or True:
+def e_at[T: FloatLike]() -> T:
     """`e` as a `T`, for use inside a `FloatLike` kernel.
 
     Parameters:

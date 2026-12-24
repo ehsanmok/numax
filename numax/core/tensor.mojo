@@ -195,7 +195,7 @@ from .complex import Complex
 from .dual import Dual
 from .gradient import Gradient
 from .interval import Interval
-from .numeric import FloatLike, _SIMD_FLOATLIKE_READY
+from .numeric import FloatLike
 from .rowwise import RowCoord, reduce_all
 from .tensorlike import (
     TensorLike,
@@ -7465,9 +7465,7 @@ def _format_one[dtype: DType](x: Scalar[dtype], precision: Int) -> String:
 
 def to_array[
     T: FloatLike, X: TensorLike
-](a: X) raises -> Array[T, X.LayoutType.static_product] where (
-    _SIMD_FLOATLIKE_READY or True
-):
+](a: X) raises -> Array[T, X.LayoutType.static_product]:
     """`a`'s elements as an `Array` of `T`, row-major.
 
     The lift into the conformer layer: `numax.linalg`'s matrices and

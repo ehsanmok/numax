@@ -29,7 +29,7 @@ from std.reflection import reflect
 
 from .dual import Dual
 from .gradient import Gradient
-from .numeric import FloatLike, _SIMD_FLOATLIKE_READY
+from .numeric import FloatLike
 
 
 def value_and_deriv[
@@ -37,7 +37,7 @@ def value_and_deriv[
     dtype: DType = DType.float64,
 ](x: Scalar[dtype]) -> Tuple[
     Scalar[dtype], Scalar[dtype]
-] where dtype.is_floating_point() and (_SIMD_FLOATLIKE_READY or True):
+] where dtype.is_floating_point():
     """Evaluate `(f(x), f'(x))` in one forward-mode pass.
 
     Parameters:
@@ -57,9 +57,7 @@ def value_and_deriv[
 def deriv[
     f: def[T: FloatLike](T) thin -> T,
     dtype: DType = DType.float64,
-](x: Scalar[dtype]) -> Scalar[dtype] where dtype.is_floating_point() and (
-    _SIMD_FLOATLIKE_READY or True
-):
+](x: Scalar[dtype]) -> Scalar[dtype] where dtype.is_floating_point():
     """First derivative `f'(x)` of a `FloatLike`-generic function `f`.
 
     Parameters:
@@ -78,9 +76,7 @@ def deriv[
 def second_deriv[
     f: def[T: FloatLike](T) thin -> T,
     dtype: DType = DType.float64,
-](x: Scalar[dtype]) -> Scalar[dtype] where dtype.is_floating_point() and (
-    _SIMD_FLOATLIKE_READY or True
-):
+](x: Scalar[dtype]) -> Scalar[dtype] where dtype.is_floating_point():
     """Exact second derivative `f''(x)` via nested `Dual[Dual[Scalar[dtype]]]`.
 
     Parameters:
@@ -108,7 +104,7 @@ def value_and_grad[
     f: def[T: FloatLike](Array[T, n]) thin -> T,
 ](x: Array[Scalar[dtype], n]) -> Tuple[
     Scalar[dtype], Array[Scalar[dtype], n]
-] where dtype.is_floating_point() and (_SIMD_FLOATLIKE_READY or True):
+] where dtype.is_floating_point():
     """Evaluate `(f(x), grad f(x))` in one pass via `Gradient[Scalar[dtype], n]`.
 
     Parameters:
@@ -137,7 +133,7 @@ def grad[
     f: def[T: FloatLike](Array[T, n]) thin -> T,
 ](x: Array[Scalar[dtype], n]) -> Array[
     Scalar[dtype], n
-] where dtype.is_floating_point() and (_SIMD_FLOATLIKE_READY or True):
+] where dtype.is_floating_point():
     """Gradient vector `grad f(x)` in one forward-mode pass.
 
     Parameters:
@@ -163,7 +159,7 @@ def jacobian[
     f: def[T: FloatLike](Array[T, n]) thin -> Array[T, m],
 ](x: Array[Scalar[dtype], n]) -> Array[
     Scalar[dtype], m * n
-] where dtype.is_floating_point() and (_SIMD_FLOATLIKE_READY or True):
+] where dtype.is_floating_point():
     """Exact `m x n` Jacobian matrix `J[i * n + j] = df_i / dx_j` in one pass.
 
     Parameters:
@@ -198,7 +194,7 @@ def hvp[
     f: def[T: FloatLike](Array[T, n]) thin -> T,
 ](x: Array[Scalar[dtype], n], v: Array[Scalar[dtype], n]) -> Array[
     Scalar[dtype], n
-] where dtype.is_floating_point() and (_SIMD_FLOATLIKE_READY or True):
+] where dtype.is_floating_point():
     """Exact Hessian-vector product `H(x) @ v` in a single pass.
 
     Uses `Gradient[Dual[Scalar[dtype]], n]`, seeding variable `i` with
@@ -236,7 +232,7 @@ def hessian[
     f: def[T: FloatLike](Array[T, n]) thin -> T,
 ](x: Array[Scalar[dtype], n]) -> Array[
     Scalar[dtype], n * n
-] where dtype.is_floating_point() and (_SIMD_FLOATLIKE_READY or True):
+] where dtype.is_floating_point():
     """Exact `n x n` Hessian matrix `H[i * n + j] = d^2 f / (dx_i dx_j)`.
 
     Evaluates `n` Hessian-vector products along the standard basis vectors,
@@ -280,9 +276,7 @@ def value_and_grad_struct[
     //,
     f: def[T: FloatLike](Array[T, n]) thin -> T,
     dtype: DType = DType.float64,
-](params: S) -> Tuple[Scalar[dtype], S] where dtype.is_floating_point() and (
-    _SIMD_FLOATLIKE_READY or True
-):
+](params: S) -> Tuple[Scalar[dtype], S] where dtype.is_floating_point():
     """Differentiate `f` with respect to every `Scalar[dtype]` field of `params`.
 
     Uses Mojo 1.3 compile-time reflection (`reflect[S]`) to pack all
@@ -340,9 +334,7 @@ def grad_struct[
     //,
     f: def[T: FloatLike](Array[T, n]) thin -> T,
     dtype: DType = DType.float64,
-](params: S) -> S where dtype.is_floating_point() and (
-    _SIMD_FLOATLIKE_READY or True
-):
+](params: S) -> S where dtype.is_floating_point():
     """Return a struct of the same type `S` holding `df / d(field)` for every
     `Scalar[dtype]` field of `params`.
 
