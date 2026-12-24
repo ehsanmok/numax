@@ -1,4 +1,4 @@
-"""The same `gaussian` kernel from `examples/gaussian.mojo`, run on the GPU.
+"""The same `gaussian` kernel from `examples/basic/gaussian.mojo`, run on the GPU.
 
 `DevicePassable` -- the trait a value must conform to in order to cross the
 host/device boundary as a kernel argument -- only constrains what's passed
@@ -7,16 +7,19 @@ itself). `SIMD`, `Dual`, and `Compensated` are all built entirely from
 `SIMD` lanes already on the device side, with no pointers or allocations of
 their own, so none of them need any changes to be used inside a kernel body:
 `gaussian` itself, and every `FloatLike` type it's called with here, are
-exactly the same code imported from `numax.special`, `numax.core.plain`,
-`numax.core.dual`, and `numax.core.compensated` as the CPU example uses.
+exactly the same code imported from `numax.special`, `numax.core.dual` and
+`numax.core.compensated` as the CPU example uses.
+
+`map_kernel[gaussian, gpu=True]` is the short way to do the first pass. This
+example launches the primitive under it by hand, for the caller who owns the
+destination tensors or the launch grid.
 
 The walk itself is `numax.core.functional.map[gpu=True]`, launched once per element
 via `DeviceContext.enqueue_function` -- one GPU thread per element, since
 GPU parallelism comes from thread count rather than per-thread SIMD
 registers (unlike the CPU example's `map[gpu=False]`, which vectorizes
-within a thread). Same function, same `step` shape ("`wrap` -> kernel ->
-`unwrap`" composed inline) as the CPU example, over a `Tensor` built on the
-GPU context instead of the CPU one -- picked with one `gpu: Bool`
+within a thread). Same function over a `Tensor` built on the GPU context
+instead of the CPU one -- picked with one `gpu: Bool`
 compile-time parameter rather than a separate name (see
 `numax/core/functional.mojo`'s module docstring for why `step` has to stay `thin` on
 both paths for that to work through `enqueue_function`).

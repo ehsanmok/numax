@@ -10,32 +10,22 @@ gets three different things out, with no change to `gaussian` itself:
 plain `float32` SIMD, the value plus its derivative (`Dual`), and the value
 carried to roughly double precision (`Compensated`).
 
-The 4096 points live in a `Tensor`, which owns its storage. The walk is
-`numax.core.functional.map` over two tensors, here driven at the CPU's
-native SIMD width with a scalar tail for whatever doesn't divide evenly.
-`examples/gaussian_gpu.mojo` hands the same tensors to the same `map` on a
-GPU.
+The 4096 points live in a `Tensor`, which owns its storage. `map_kernel` and
+`map_deriv` take `gaussian` itself and walk the tensor at the CPU's native
+SIMD width. The compensated pass drops to `numax.core.functional.map`, the
+primitive under them, because it keeps two results per element.
+`examples/advanced/gaussian_gpu.mojo` launches that primitive on a GPU.
 """
 
 from std.math import exp
 from std.sys.info import simd_width_of
 
-from numax import Compensated, Dual, gaussian, zeros
+from numax import Compensated, gaussian, map_deriv, map_kernel, zeros
 from numax.core.functional import map
 
 comptime dtype = DType.float32
 comptime n = 4096
 comptime width = simd_width_of[dtype]()
-
-
-def gaussian_step[w: Int](x: SIMD[dtype, w]) -> SIMD[dtype, w]:
-    return gaussian(SIMD[dtype, w](x))
-
-
-def gaussian_deriv_step[w: Int](x: SIMD[dtype, w]) -> SIMD[dtype, w]:
-    return gaussian(
-        Dual[SIMD[dtype, w]](SIMD[dtype, w](x), SIMD[dtype, w](1))
-    ).deriv
 
 
 def gaussian_compensated_value_step[
@@ -55,18 +45,17 @@ def main() raises:
     for i in range(n):
         xs[i] = Scalar[dtype](i) * 0.001 - 2.0
 
-    var ys = zeros[dtype, n]()
-    var dydx = zeros[dtype, n]()
     var precise_values = zeros[dtype, n]()
     var precise_errors = zeros[dtype, n]()
 
     # 1. Plain SIMD, at the CPU's native width.
-    map[width=width, step=gaussian_step](xs, ys)
+    var ys = map_kernel[gaussian](xs)
 
     # 2. The same function, differentiated.
-    map[width=width, step=gaussian_deriv_step](xs, dydx)
+    var dydx = map_deriv[gaussian](xs)[1].copy()
 
-    # 3. The same function again, at extra precision.
+    # 3. The same function again, at extra precision. `map` takes the lane-wise
+    # step itself, which is where picking `.value` or `.error` goes.
     map[width=width, step=gaussian_compensated_value_step](xs, precise_values)
     map[width=width, step=gaussian_compensated_error_step](xs, precise_errors)
 

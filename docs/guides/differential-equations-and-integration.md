@@ -133,9 +133,8 @@ the equation is linear in $y$, so the exact sensitivity is $\partial y(1)/\parti
 from max.gpu.host import DeviceContext
 from std.math import exp as exp_f64
 
-from numax import Dual, FloatLike, Static
+from numax import FloatLike, Static, map_deriv, map_kernel
 from numax.integrate import rk4
-from numax.core.functional import map
 
 comptime dtype = DType.float32
 comptime n = 1024
@@ -147,20 +146,10 @@ def cooling[U: FloatLike](t: U, y: U) -> U:
     return -(U.constant(1.5) * (y - t.sin()))
 
 
-def trajectory_step[w: Int](y0: SIMD[dtype, w]) -> SIMD[dtype, w]:
-    comptime P = SIMD[dtype, w]
+def trajectory[U: FloatLike](y0: U) -> U:
     return rk4[f=cooling, num_steps=num_steps](
-        P.constant(0.0), P(y0), P.constant(t_final)
+        U.constant(0.0), y0, U.constant(t_final)
     )
-
-
-def sensitivity_step[w: Int](y0: SIMD[dtype, w]) -> SIMD[dtype, w]:
-    """The sensitivity dy(t_final)/dy0 from the same integrator by swapping SIMD for Dual."""
-    comptime P = SIMD[dtype, w]
-    comptime D = Dual[P]
-    return rk4[f=cooling, num_steps=num_steps](
-        D.constant(0.0), D(P(y0), P.constant(1.0)), D.constant(t_final)
-    ).deriv
 
 
 def main() raises:
@@ -172,26 +161,15 @@ def main() raises:
         host_y0.append(Scalar[dtype](i) * (4.0 / Scalar[dtype](n)) - 2.0)
 
     var y0 = Ensemble(host_y0.copy(), ctx)
-    var yt = Ensemble(ctx)
-    var dydy0 = Ensemble(ctx)
-
-    comptime block_size = 256
-    comptime num_blocks = (n + block_size - 1) // block_size
-    ctx.enqueue_function[map[LayoutType=Ensemble.LayoutType, step=trajectory_step, gpu=True]](
-        y0, yt, grid_dim=num_blocks, block_dim=block_size
-    )
-    ctx.enqueue_function[map[LayoutType=Ensemble.LayoutType, step=sensitivity_step, gpu=True]](
-        y0, dydy0, grid_dim=num_blocks, block_dim=block_size
-    )
-    ctx.synchronize()
+    # One launch: y(t_final) and dy(t_final)/dy0, the same integrator at Dual
+    var fused = map_deriv[trajectory, gpu=True](y0)
 
     # Compare against CPU native SIMD
     var cpu = DeviceContext.cpu()
     var cpu_in = Ensemble(host_y0.copy(), cpu)
-    var cpu_out = Ensemble(cpu)
-    map[step=trajectory_step](cpu_in, cpu_out)
+    var cpu_out = map_kernel[trajectory](cpu_in)
 
-    print("GPU dy(1)/dy0 =", dydy0.to_host()[0], "exact exp(-1.5) =", exp_f64(-1.5))
+    print("GPU dy(1)/dy0 =", fused[1].to_host()[0], "exact exp(-1.5) =", exp_f64(-1.5))
 ```
 
 ## Monte Carlo ODE ensembles with bit-identical CPU and GPU RNG
@@ -203,11 +181,9 @@ For Monte Carlo ensembles rather than fixed grids, `Generator(seed=2026).uniform
 
 ```mojo
 from max.gpu.host import DeviceContext
-from numax import Static
-from numax.core.numeric import FloatLike
+from numax import FloatLike, map_kernel
 from numax.integrate import rk4
 from numax.stats import Generator
-from numax.core.functional import map
 
 comptime dtype = DType.float32
 comptime n = 4096
@@ -217,13 +193,13 @@ def cooling[U: FloatLike](t: U, y: U) -> U:
     return -(U.constant(1.5) * (y - t.sin()))
 
 
-def trajectory_step[w: Int](y0: SIMD[dtype, w]) -> SIMD[dtype, w]:
-    comptime P = SIMD[dtype, w]
-    return rk4[f=cooling, num_steps=32](P.constant(0.0), P(y0), P.constant(1.0))
+def trajectory[U: FloatLike](y0: U) -> U:
+    return rk4[f=cooling, num_steps=32](
+        U.constant(0.0), y0, U.constant(1.0)
+    )
 
 
 def main() raises:
-    comptime Ensemble = Static[dtype, n]
     var cpu = DeviceContext.cpu()
     var gpu = DeviceContext()
 
@@ -233,13 +209,8 @@ def main() raises:
     var y0_cpu = cpu_rng.uniform[dtype, n](-2, 2, ctx=cpu)
     var y0_gpu = gpu_rng.uniform[dtype, n, gpu=True](-2, 2, ctx=gpu)
 
-    var yt_cpu = Ensemble(cpu)
-    var yt_gpu = Ensemble(gpu)
-    map[step=trajectory_step](y0_cpu, yt_cpu)
-    gpu.enqueue_function[map[LayoutType=Ensemble.LayoutType, step=trajectory_step, gpu=True]](
-        y0_gpu, yt_gpu, grid_dim=n // 256, block_dim=256
-    )
-    gpu.synchronize()
+    var yt_cpu = map_kernel[trajectory](y0_cpu)
+    var yt_gpu = map_kernel[trajectory, gpu=True](y0_gpu)
 
     # Verify all 4096 initial conditions match bit-for-bit across host and device
     var h_cpu = y0_cpu.to_host()

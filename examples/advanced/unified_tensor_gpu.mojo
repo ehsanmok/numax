@@ -22,9 +22,9 @@ GPU-less CI runner cannot.
 
 The last section runs the same two routines over a `Dynamic`, whose extents
 live in the value rather than the type. That is not a host fallback either:
-`max.algorithm.elementwise` computes its grid from a run-time `Coord`, so
-only `enqueue_function` -- the `map[gpu=True]` launch above -- needs the
-extent in the type.
+`max.algorithm.elementwise` computes its grid from a run-time `Coord`. Only
+a kernel launched by hand with `enqueue_function` needs the extent in the
+type.
 
 This example runs one `FloatLike` kernel over the same tensor type on both
 devices and checks the results agree elementwise to within one float32 ulp
@@ -32,9 +32,8 @@ devices and checks the results agree elementwise to within one float32 ulp
 device codegen differ in the last place, which is a property of the math
 library rather than of anything `numax` does). What differs between the
 two halves below is exactly two things -- which context is created, and
-whether the walk is `map[gpu=False]` (a host SIMD loop) or `map[gpu=True]`
-(one thread per element, launched with `enqueue_function`). Everything
-about the tensor itself is shared, which is the point.
+whether the call says `gpu=True` (one thread per element) or not (a host
+SIMD walk). Everything about the tensor itself is shared, which is the point.
 
 Needs real GPU hardware (Metal or CUDA, whichever `DeviceContext` finds),
 so this is a local/manual example rather than a CI one -- the same reason
@@ -43,24 +42,13 @@ so this is a local/manual example rather than a CI one -- the same reason
 
 from max.gpu.host import DeviceContext
 
-from numax import exp, gaussian, greater
-from numax.core.tensor import Static, Tensor, linspace, zeros
-from numax.core.functional import map
+from numax import exp, gaussian, greater, map_kernel
+from numax.core.tensor import Static, linspace, zeros
 from numax.stats import norm
 from numax.stats import sum as tensor_sum
 
 comptime dtype = DType.float32
 comptime n = 1024
-comptime block_size = 256
-comptime num_blocks = (n + block_size - 1) // block_size
-
-comptime TensorType = Static[dtype, n]
-comptime LayoutType = TensorType.LayoutType
-
-
-def gaussian_step[w: Int](x: SIMD[dtype, w]) -> SIMD[dtype, w]:
-    """`exp(-x*x)` written once against `FloatLike`, called here at `SIMD`."""
-    return gaussian(SIMD[dtype, w](x))
 
 
 def main() raises:
@@ -69,21 +57,14 @@ def main() raises:
     print("cpu context api:", cpu.api())
 
     var cpu_xs = linspace[n, dtype](-2.0, 2.0, ctx=cpu)
-    var cpu_ys = TensorType(cpu)
-    map[step=gaussian_step, width=8](cpu_xs, cpu_ys)
+    var cpu_ys = map_kernel[gaussian](cpu_xs)
 
     # ---- GPU: device context, device launch, same tensor type ----
     var gpu = DeviceContext()
     print("gpu context api:", gpu.api())
 
     var gpu_xs = linspace[n, dtype](-2.0, 2.0, ctx=gpu)
-    var gpu_ys = TensorType(gpu)
-    # The tensors themselves are the launch arguments: `Tensor` is
-    # `DevicePassable` and the kernel receives each one's view.
-    gpu.enqueue_function[
-        map[LayoutType=LayoutType, step=gaussian_step, gpu=True]
-    ](gpu_xs, gpu_ys, grid_dim=num_blocks, block_dim=block_size)
-    gpu.synchronize()
+    var gpu_ys = map_kernel[gaussian, gpu=True](gpu_xs)
 
     # ---- the same values, from two devices ----
     var cpu_values = cpu_ys.to_host()
@@ -177,8 +158,7 @@ def main() raises:
     # ---- a run-time shape, on the device. `Dynamic` carries its extents in
     # the value, not the type, and `max.algorithm.elementwise` computes its
     # grid from a run-time `Coord`, so `exp[gpu=True]` and `norm.cdf[gpu=True]`
-    # launch over it unchanged. `enqueue_function` is what needs the extent in
-    # the type, which is why `map[gpu=True]` above still wants a `Static` ----
+    # launch over it unchanged ----
     var mu = Scalar[dtype](0.0)
     var sigma = Scalar[dtype](1.0)
     var dyn_xs = linspace[n, dtype](-2.0, 2.0, ctx=gpu).as_dynamic()

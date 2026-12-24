@@ -2709,6 +2709,41 @@ def map[
         )
 
 
+def _map_captured[
+    X: TensorLike,
+    F: (def[w: Int](SIMD[X.dtype, w]) -> SIMD[X.dtype, w])
+    & ImplicitlyCopyable
+    & RegisterPassable,
+    //,
+    gpu: Bool,
+    name: StaticString,
+](x: X, f: F) raises -> Tensor[X.dtype, X.LayoutType] where is_row_major[X]:
+    """`f` over every element of `x`: the launch behind `map_kernel` and the
+    distributions' tensor overloads. `f` may capture, which is how a
+    distribution's parameters reach the lane. A `gpu` that disagrees with
+    where `x` lives walks it on the host and reports `name` on `stderr`."""
+    comptime dtype = X.dtype
+    var ctx = x.context()
+    var n = x.size()
+    if not _check_device[X, gpu](x):
+        _notice[gpu](name)
+        var values = x.to_host()
+        for i in range(n):
+            values[i] = f[1](values[i])
+        return Tensor[dtype, X.LayoutType](x.tile().layout, values^, ctx)
+
+    var out = Tensor[dtype, X.LayoutType]._uninitialized(ctx, x.tile().layout)
+    var xs = _flat(x)
+    var ys = _flat_out(out)
+
+    @always_inline
+    def body[w: Int, alignment: Int = 1](coord: Coord) {var xs, var ys, var f}:
+        ys.store[w](coord, f[w](xs.load[w](coord)))
+
+    _launch[gpu=gpu, lanes=_width[dtype, gpu]()](body, n, ctx)
+    return out^
+
+
 def map_kernel[
     f: def[T: FloatLike](T) thin -> T,
     X: TensorLike,
@@ -2738,31 +2773,12 @@ def map_kernel[
     Raises:
         If `x` is non-contiguous, allocation fails, or the launch fails.
     """
-    comptime dtype = X.dtype
-    comptime LayoutType = X.LayoutType
-    if not _check_device[X, gpu](x):
-        _notice[gpu]("map_kernel")
-        var n = x.size()
-        var vals = x.to_host()
-        var out_vals = List[Scalar[dtype]](length=n, fill=0)
-        for i in range(n):
-            out_vals[i] = f[Scalar[dtype]](vals[i])
-        return Tensor[dtype, LayoutType](
-            x.tile().layout, out_vals^, x.context()
-        )
-
-    var ctx = x.context()
-    var n = x.size()
-    var out = Tensor[dtype, LayoutType]._uninitialized(ctx, x.tile().layout)
-    var xs = _flat(x)
-    var ys = _flat_out(out)
 
     @always_inline
-    def body[w: Int, alignment: Int = 1](coord: Coord) {var xs, var ys}:
-        ys.store[w](coord, f[SIMD[dtype, w]](xs.load[w](coord)))
+    def at[w: Int](v: SIMD[X.dtype, w]) {} -> SIMD[X.dtype, w]:
+        return f[SIMD[X.dtype, w]](v)
 
-    _launch[gpu=gpu, lanes=_width[dtype, gpu]()](body, n, ctx)
-    return out^
+    return _map_captured[gpu=gpu, name="map_kernel"](x, at)
 
 
 def map_deriv[

@@ -134,14 +134,7 @@ a short scan around it, once `FloatLike` can round a seed to an integer.
 from layout import Coord
 from layout.layout import TensorLayout
 
-from ..core._drive import (
-    _check_device,
-    _flat,
-    _flat_out,
-    _launch,
-    _notice,
-    _width,
-)
+from ..core.functional import _map_captured
 from ..core.tensorlike import TensorLike, dim, is_row_major
 from ..core.tensor import Tensor
 from max.gpu.host import DeviceContext
@@ -191,371 +184,45 @@ def _log_beta[T: FloatLike](a: T, b: T) -> T:
 
 
 def _over1[
-    T: TensorLike,
-    step: def[w: Int](SIMD[T.dtype, w], SIMD[T.dtype, 1]) thin -> SIMD[
-        T.dtype, w
-    ],
+    X: TensorLike,
+    //,
+    f: def[T: FloatLike](T, T) thin -> T,
     gpu: Bool,
     name: StaticString,
-](x: T, p0: Scalar[T.dtype]) raises -> Tensor[T.dtype, T.LayoutType] where (
-    is_row_major[T] and T.dtype.is_floating_point()
+](x: X, p0: Scalar[X.dtype]) raises -> Tensor[X.dtype, X.LayoutType] where (
+    is_row_major[X] and X.dtype.is_floating_point()
 ):
-    """Drive a one-parameter distribution kernel across `x` through
-    `numax.core._drive`: threaded at native SIMD width on the host, one
-    thread per element on the device, with `p0` captured by the body.
+    """`f` over every element of `x`, its parameter held at `p0`.
 
-    One signature covers `Static` and `Dynamic` alike. `_flat` builds the
-    rank-1 view over the buffer pointer rather than `coalesce()`, and
-    `max.algorithm.elementwise` computes its grid from a run-time `Coord`,
-    so a tensor whose extents are known only at run time launches on the
-    device exactly as a compile-time-shaped one does. `enqueue_function` is
-    what needs the extent in the type, and this route does not use it.
-
-    `elementwise` rather than `map[gpu=True]` under `enqueue_function` for
-    the reason `findings.mdc` records: a kernel that carries a layout
-    `where` clause cannot be named inside `enqueue_function` from a generic
-    function. `numax.fft` and `transpose` launch this way for the same
-    reason.
-
-    A `gpu` that disagrees with where `x`'s memory lives runs the host walk
-    and says so on `stderr` -- the same fallback, through the same
-    `_check_device`/`_notice`, that the elementwise surface takes.
-    """
-    comptime dtype = T.dtype
-    comptime LayoutType = T.LayoutType
-    if not _check_device[gpu=gpu](x):
-        _notice[gpu](name)
-        var values = x.to_host()
-        var walked = List[Scalar[dtype]](length=len(values), fill=0)
-        for i in range(len(values)):
-            walked[i] = step[1](values[i], p0)[0]
-        return Tensor[dtype, LayoutType](x.tile().layout, walked^, x.context())
-
-    var ctx = x.context()
-    var out = Tensor[dtype, LayoutType]._uninitialized(ctx, x.tile().layout)
-    var xs = _flat(x)
-    var ys = _flat_out(out)
+    `f` is the distribution's own `FloatLike` method: `SIMD` conforms, so
+    the kernel a caller instantiates at `Dual` is the one that runs here at
+    the native width."""
 
     @always_inline
-    def body[
-        width: Int, alignment: Int = 1
-    ](coord: Coord) {var xs, var ys, var p0}:
-        ys.store[width](coord, step[width](xs.load[width](coord), p0))
+    def at[w: Int](v: SIMD[X.dtype, w]) {var p0} -> SIMD[X.dtype, w]:
+        return f[SIMD[X.dtype, w]](v, SIMD[X.dtype, w](p0))
 
-    _launch[gpu=gpu, lanes=_width[dtype, gpu]()](body, x.size(), ctx)
-    return out^
+    return _map_captured[gpu=gpu, name=name](x, at)
 
 
 def _over2[
-    T: TensorLike,
-    step: def[w: Int](
-        SIMD[T.dtype, w], SIMD[T.dtype, 1], SIMD[T.dtype, 1]
-    ) thin -> SIMD[T.dtype, w],
+    X: TensorLike,
+    //,
+    f: def[T: FloatLike](T, T, T) thin -> T,
     gpu: Bool,
     name: StaticString,
-](x: T, p0: Scalar[T.dtype], p1: Scalar[T.dtype]) raises -> Tensor[
-    T.dtype, T.LayoutType
-] where (is_row_major[T] and T.dtype.is_floating_point()):
+](x: X, p0: Scalar[X.dtype], p1: Scalar[X.dtype]) raises -> Tensor[
+    X.dtype, X.LayoutType
+] where (is_row_major[X] and X.dtype.is_floating_point()):
     """`_over1` for a two-parameter distribution."""
-    comptime dtype = T.dtype
-    comptime LayoutType = T.LayoutType
-    if not _check_device[gpu=gpu](x):
-        _notice[gpu](name)
-        var values = x.to_host()
-        var walked = List[Scalar[dtype]](length=len(values), fill=0)
-        for i in range(len(values)):
-            walked[i] = step[1](values[i], p0, p1)[0]
-        return Tensor[dtype, LayoutType](x.tile().layout, walked^, x.context())
-
-    var ctx = x.context()
-    var out = Tensor[dtype, LayoutType]._uninitialized(ctx, x.tile().layout)
-    var xs = _flat(x)
-    var ys = _flat_out(out)
 
     @always_inline
-    def body[
-        width: Int, alignment: Int = 1
-    ](coord: Coord) {var xs, var ys, var p0, var p1}:
-        ys.store[width](coord, step[width](xs.load[width](coord), p0, p1))
+    def at[w: Int](v: SIMD[X.dtype, w]) {var p0, var p1} -> SIMD[X.dtype, w]:
+        return f[SIMD[X.dtype, w]](
+            v, SIMD[X.dtype, w](p0), SIMD[X.dtype, w](p1)
+        )
 
-    _launch[gpu=gpu, lanes=_width[dtype, gpu]()](body, x.size(), ctx)
-    return out^
-
-
-def _norm_pdf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], mu: SIMD[dtype, 1], sigma: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return norm.pdf(
-        x,
-        SIMD[dtype, w](mu[0]),
-        SIMD[dtype, w](sigma[0]),
-    )
-
-
-def _norm_cdf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], mu: SIMD[dtype, 1], sigma: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return norm.cdf(
-        x,
-        SIMD[dtype, w](mu[0]),
-        SIMD[dtype, w](sigma[0]),
-    )
-
-
-def _norm_ppf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], mu: SIMD[dtype, 1], sigma: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return norm.ppf(
-        x,
-        SIMD[dtype, w](mu[0]),
-        SIMD[dtype, w](sigma[0]),
-    )
-
-
-def _gamma_pdf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], shape: SIMD[dtype, 1], scale: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return gamma.pdf(
-        x,
-        SIMD[dtype, w](shape[0]),
-        SIMD[dtype, w](scale[0]),
-    )
-
-
-def _gamma_cdf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], shape: SIMD[dtype, 1], scale: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return gamma.cdf(
-        x,
-        SIMD[dtype, w](shape[0]),
-        SIMD[dtype, w](scale[0]),
-    )
-
-
-def _gamma_ppf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], shape: SIMD[dtype, 1], scale: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return gamma.ppf(
-        x,
-        SIMD[dtype, w](shape[0]),
-        SIMD[dtype, w](scale[0]),
-    )
-
-
-def _beta_pdf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], a: SIMD[dtype, 1], b: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return beta.pdf(
-        x,
-        SIMD[dtype, w](a[0]),
-        SIMD[dtype, w](b[0]),
-    )
-
-
-def _beta_cdf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], a: SIMD[dtype, 1], b: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return beta.cdf(
-        x,
-        SIMD[dtype, w](a[0]),
-        SIMD[dtype, w](b[0]),
-    )
-
-
-def _beta_ppf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], a: SIMD[dtype, 1], b: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return beta.ppf(
-        x,
-        SIMD[dtype, w](a[0]),
-        SIMD[dtype, w](b[0]),
-    )
-
-
-def _f_pdf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], df1: SIMD[dtype, 1], df2: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return f.pdf(
-        x,
-        SIMD[dtype, w](df1[0]),
-        SIMD[dtype, w](df2[0]),
-    )
-
-
-def _f_cdf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], df1: SIMD[dtype, 1], df2: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return f.cdf(
-        x,
-        SIMD[dtype, w](df1[0]),
-        SIMD[dtype, w](df2[0]),
-    )
-
-
-def _f_ppf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], df1: SIMD[dtype, 1], df2: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return f.ppf(
-        x,
-        SIMD[dtype, w](df1[0]),
-        SIMD[dtype, w](df2[0]),
-    )
-
-
-def _binom_pmf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], n: SIMD[dtype, 1], prob: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return binom.pmf(
-        x,
-        SIMD[dtype, w](n[0]),
-        SIMD[dtype, w](prob[0]),
-    )
-
-
-def _binom_cdf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], n: SIMD[dtype, 1], prob: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return binom.cdf(
-        x,
-        SIMD[dtype, w](n[0]),
-        SIMD[dtype, w](prob[0]),
-    )
-
-
-def _binom_ppf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], n: SIMD[dtype, 1], prob: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return binom.ppf(
-        x,
-        SIMD[dtype, w](n[0]),
-        SIMD[dtype, w](prob[0]),
-    )
-
-
-def _expon_pdf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], rate: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return expon.pdf(x, SIMD[dtype, w](rate[0]))
-
-
-def _expon_cdf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], rate: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return expon.cdf(x, SIMD[dtype, w](rate[0]))
-
-
-def _expon_ppf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], rate: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return expon.ppf(x, SIMD[dtype, w](rate[0]))
-
-
-def _chi2_pdf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], df: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return chi2.pdf(x, SIMD[dtype, w](df[0]))
-
-
-def _chi2_cdf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], df: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return chi2.cdf(x, SIMD[dtype, w](df[0]))
-
-
-def _chi2_ppf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], df: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return chi2.ppf(x, SIMD[dtype, w](df[0]))
-
-
-def _t_pdf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], df: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return t.pdf(x, SIMD[dtype, w](df[0]))
-
-
-def _t_cdf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], df: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return t.cdf(x, SIMD[dtype, w](df[0]))
-
-
-def _t_ppf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], df: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return t.ppf(x, SIMD[dtype, w](df[0]))
-
-
-def _poisson_pmf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], rate: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return poisson.pmf(x, SIMD[dtype, w](rate[0]))
-
-
-def _poisson_cdf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], rate: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return poisson.cdf(x, SIMD[dtype, w](rate[0]))
-
-
-def _poisson_ppf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], rate: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return poisson.ppf(x, SIMD[dtype, w](rate[0]))
+    return _map_captured[gpu=gpu, name=name](x, at)
 
 
 def _log64(x: Float64) -> Float64:
@@ -683,41 +350,27 @@ def _log64_scalar[
 
 
 def _over3[
-    T: TensorLike,
-    step: def[w: Int](
-        SIMD[T.dtype, w], SIMD[T.dtype, 1], SIMD[T.dtype, 1], SIMD[T.dtype, 1]
-    ) thin -> SIMD[T.dtype, w],
+    X: TensorLike,
+    //,
+    f: def[T: FloatLike](T, T, T, T) thin -> T,
     gpu: Bool,
     name: StaticString,
 ](
-    x: T, p0: Scalar[T.dtype], p1: Scalar[T.dtype], p2: Scalar[T.dtype]
-) raises -> Tensor[T.dtype, T.LayoutType] where (
-    is_row_major[T] and T.dtype.is_floating_point()
+    x: X, p0: Scalar[X.dtype], p1: Scalar[X.dtype], p2: Scalar[X.dtype]
+) raises -> Tensor[X.dtype, X.LayoutType] where (
+    is_row_major[X] and X.dtype.is_floating_point()
 ):
     """`_over1` for a three-parameter distribution."""
-    comptime dtype = T.dtype
-    comptime LayoutType = T.LayoutType
-    if not _check_device[gpu=gpu](x):
-        _notice[gpu](name)
-        var values = x.to_host()
-        var walked = List[Scalar[dtype]](length=len(values), fill=0)
-        for i in range(len(values)):
-            walked[i] = step[1](values[i], p0, p1, p2)[0]
-        return Tensor[dtype, LayoutType](x.tile().layout, walked^, x.context())
-
-    var ctx = x.context()
-    var out = Tensor[dtype, LayoutType]._uninitialized(ctx, x.tile().layout)
-    var xs = _flat(x)
-    var ys = _flat_out(out)
 
     @always_inline
-    def body[
-        width: Int, alignment: Int = 1
-    ](coord: Coord) {var xs, var ys, var p0, var p1, var p2}:
-        ys.store[width](coord, step[width](xs.load[width](coord), p0, p1, p2))
+    def at[
+        w: Int
+    ](v: SIMD[X.dtype, w]) {var p0, var p1, var p2} -> SIMD[X.dtype, w]:
+        return f[SIMD[X.dtype, w]](
+            v, SIMD[X.dtype, w](p0), SIMD[X.dtype, w](p1), SIMD[X.dtype, w](p2)
+        )
 
-    _launch[gpu=gpu, lanes=_width[dtype, gpu]()](body, x.size(), ctx)
-    return out^
+    return _map_captured[gpu=gpu, name=name](x, at)
 
 
 def _lbinom[T: FloatLike](a: T, b: T) -> T:
@@ -835,10 +488,7 @@ struct norm:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The density over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over2[step=_norm_pdf_step[dtype, _], gpu=gpu, name="norm.pdf"](
-            x, mu, sigma
-        )
+        return _over2[norm.pdf, gpu=gpu, name="norm.pdf"](x, mu, sigma)
 
     @staticmethod
     def cdf[
@@ -852,10 +502,7 @@ struct norm:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The CDF over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over2[step=_norm_cdf_step[dtype, _], gpu=gpu, name="norm.cdf"](
-            x, mu, sigma
-        )
+        return _over2[norm.cdf, gpu=gpu, name="norm.cdf"](x, mu, sigma)
 
     @staticmethod
     def ppf[
@@ -869,10 +516,7 @@ struct norm:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The quantile over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over2[step=_norm_ppf_step[dtype, _], gpu=gpu, name="norm.ppf"](
-            p, mu, sigma
-        )
+        return _over2[norm.ppf, gpu=gpu, name="norm.ppf"](p, mu, sigma)
 
     @staticmethod
     def rvs[
@@ -1081,10 +725,7 @@ struct expon:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The density over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over1[
-            step=_expon_pdf_step[dtype, _], gpu=gpu, name="expon.pdf"
-        ](x, rate)
+        return _over1[expon.pdf, gpu=gpu, name="expon.pdf"](x, rate)
 
     @staticmethod
     def cdf[
@@ -1094,10 +735,7 @@ struct expon:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The CDF over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over1[
-            step=_expon_cdf_step[dtype, _], gpu=gpu, name="expon.cdf"
-        ](x, rate)
+        return _over1[expon.cdf, gpu=gpu, name="expon.cdf"](x, rate)
 
     @staticmethod
     def ppf[
@@ -1107,10 +745,7 @@ struct expon:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The quantile over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over1[
-            step=_expon_ppf_step[dtype, _], gpu=gpu, name="expon.ppf"
-        ](p, rate)
+        return _over1[expon.ppf, gpu=gpu, name="expon.ppf"](p, rate)
 
     @staticmethod
     def rvs[
@@ -1304,10 +939,7 @@ struct gamma:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The density over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over2[
-            step=_gamma_pdf_step[dtype, _], gpu=gpu, name="gamma.pdf"
-        ](x, shape, scale)
+        return _over2[gamma.pdf, gpu=gpu, name="gamma.pdf"](x, shape, scale)
 
     @staticmethod
     def cdf[
@@ -1321,10 +953,7 @@ struct gamma:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The CDF over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over2[
-            step=_gamma_cdf_step[dtype, _], gpu=gpu, name="gamma.cdf"
-        ](x, shape, scale)
+        return _over2[gamma.cdf, gpu=gpu, name="gamma.cdf"](x, shape, scale)
 
     @staticmethod
     def ppf[
@@ -1338,10 +967,7 @@ struct gamma:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The quantile over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over2[
-            step=_gamma_ppf_step[dtype, _], gpu=gpu, name="gamma.ppf"
-        ](p, shape, scale)
+        return _over2[gamma.ppf[_], gpu=gpu, name="gamma.ppf"](p, shape, scale)
 
     @staticmethod
     def rvs[
@@ -1493,10 +1119,7 @@ struct chi2:
     ):
         """The density over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over1[step=_chi2_pdf_step[dtype, _], gpu=gpu, name="chi2.pdf"](
-            x, df
-        )
+        return _over1[chi2.pdf, gpu=gpu, name="chi2.pdf"](x, df)
 
     @staticmethod
     def cdf[
@@ -1506,10 +1129,7 @@ struct chi2:
     ):
         """The CDF over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over1[step=_chi2_cdf_step[dtype, _], gpu=gpu, name="chi2.cdf"](
-            x, df
-        )
+        return _over1[chi2.cdf, gpu=gpu, name="chi2.cdf"](x, df)
 
     @staticmethod
     def ppf[
@@ -1519,10 +1139,7 @@ struct chi2:
     ):
         """The quantile over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over1[step=_chi2_ppf_step[dtype, _], gpu=gpu, name="chi2.ppf"](
-            p, df
-        )
+        return _over1[chi2.ppf, gpu=gpu, name="chi2.ppf"](p, df)
 
     @staticmethod
     def rvs[
@@ -1700,10 +1317,7 @@ struct beta:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The density over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over2[step=_beta_pdf_step[dtype, _], gpu=gpu, name="beta.pdf"](
-            x, a, b
-        )
+        return _over2[beta.pdf, gpu=gpu, name="beta.pdf"](x, a, b)
 
     @staticmethod
     def cdf[
@@ -1713,10 +1327,7 @@ struct beta:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The CDF over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over2[step=_beta_cdf_step[dtype, _], gpu=gpu, name="beta.cdf"](
-            x, a, b
-        )
+        return _over2[beta.cdf, gpu=gpu, name="beta.cdf"](x, a, b)
 
     @staticmethod
     def ppf[
@@ -1726,10 +1337,7 @@ struct beta:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The quantile over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over2[step=_beta_ppf_step[dtype, _], gpu=gpu, name="beta.ppf"](
-            p, a, b
-        )
+        return _over2[beta.ppf[_], gpu=gpu, name="beta.ppf"](p, a, b)
 
     @staticmethod
     def rvs[
@@ -1919,8 +1527,7 @@ struct t:
     ):
         """The density over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over1[step=_t_pdf_step[dtype, _], gpu=gpu, name="t.pdf"](x, df)
+        return _over1[t.pdf, gpu=gpu, name="t.pdf"](x, df)
 
     @staticmethod
     def cdf[
@@ -1930,8 +1537,7 @@ struct t:
     ):
         """The CDF over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over1[step=_t_cdf_step[dtype, _], gpu=gpu, name="t.cdf"](x, df)
+        return _over1[t.cdf, gpu=gpu, name="t.cdf"](x, df)
 
     @staticmethod
     def ppf[
@@ -1941,8 +1547,7 @@ struct t:
     ):
         """The quantile over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over1[step=_t_ppf_step[dtype, _], gpu=gpu, name="t.ppf"](p, df)
+        return _over1[t.ppf[_], gpu=gpu, name="t.ppf"](p, df)
 
     @staticmethod
     def rvs[
@@ -2139,10 +1744,7 @@ struct f:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The density over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over2[step=_f_pdf_step[dtype, _], gpu=gpu, name="f.pdf"](
-            x, df1, df2
-        )
+        return _over2[f.pdf, gpu=gpu, name="f.pdf"](x, df1, df2)
 
     @staticmethod
     def cdf[
@@ -2152,10 +1754,7 @@ struct f:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The CDF over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over2[step=_f_cdf_step[dtype, _], gpu=gpu, name="f.cdf"](
-            x, df1, df2
-        )
+        return _over2[f.cdf, gpu=gpu, name="f.cdf"](x, df1, df2)
 
     @staticmethod
     def ppf[
@@ -2165,10 +1764,7 @@ struct f:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The quantile over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over2[step=_f_ppf_step[dtype, _], gpu=gpu, name="f.ppf"](
-            p, df1, df2
-        )
+        return _over2[f.ppf[_], gpu=gpu, name="f.ppf"](p, df1, df2)
 
     @staticmethod
     def rvs[
@@ -2378,10 +1974,7 @@ struct poisson:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The PMF over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over1[
-            step=_poisson_pmf_step[dtype, _], gpu=gpu, name="poisson.pmf"
-        ](k, rate)
+        return _over1[poisson.pmf, gpu=gpu, name="poisson.pmf"](k, rate)
 
     @staticmethod
     def cdf[
@@ -2391,10 +1984,7 @@ struct poisson:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The CDF over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over1[
-            step=_poisson_cdf_step[dtype, _], gpu=gpu, name="poisson.cdf"
-        ](k, rate)
+        return _over1[poisson.cdf, gpu=gpu, name="poisson.cdf"](k, rate)
 
     @staticmethod
     def ppf[
@@ -2404,10 +1994,7 @@ struct poisson:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The quantile over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over1[
-            step=_poisson_ppf_step[dtype, _], gpu=gpu, name="poisson.ppf"
-        ](p, rate)
+        return _over1[poisson.ppf[_], gpu=gpu, name="poisson.ppf"](p, rate)
 
     @staticmethod
     def rvs[
@@ -2596,10 +2183,7 @@ struct binom:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The PMF over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over2[
-            step=_binom_pmf_step[dtype, _], gpu=gpu, name="binom.pmf"
-        ](k, n, prob)
+        return _over2[binom.pmf, gpu=gpu, name="binom.pmf"](k, n, prob)
 
     @staticmethod
     def cdf[
@@ -2609,10 +2193,7 @@ struct binom:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The CDF over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over2[
-            step=_binom_cdf_step[dtype, _], gpu=gpu, name="binom.cdf"
-        ](k, n, prob)
+        return _over2[binom.cdf, gpu=gpu, name="binom.cdf"](k, n, prob)
 
     @staticmethod
     def ppf[
@@ -2622,10 +2203,7 @@ struct binom:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The quantile over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over2[
-            step=_binom_ppf_step[dtype, _], gpu=gpu, name="binom.ppf"
-        ](p, n, prob)
+        return _over2[binom.ppf[_], gpu=gpu, name="binom.ppf"](p, n, prob)
 
     @staticmethod
     def rvs[
@@ -2797,9 +2375,8 @@ struct uniform_dist:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The density over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
         return _over2[
-            step=_uniform_dist_pdf_step[dtype, _],
+            uniform_dist.pdf,
             gpu=gpu,
             name="uniform_dist.pdf",
         ](x, loc, scale)
@@ -2812,9 +2389,8 @@ struct uniform_dist:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The CDF over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
         return _over2[
-            step=_uniform_dist_cdf_step[dtype, _],
+            uniform_dist.cdf,
             gpu=gpu,
             name="uniform_dist.cdf",
         ](x, loc, scale)
@@ -2827,9 +2403,8 @@ struct uniform_dist:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The quantile over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
         return _over2[
-            step=_uniform_dist_ppf_step[dtype, _],
+            uniform_dist.ppf,
             gpu=gpu,
             name="uniform_dist.ppf",
         ](p, loc, scale)
@@ -2937,42 +2512,6 @@ struct uniform_dist:
         return _log64(scale)
 
 
-def _uniform_dist_pdf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], loc: SIMD[dtype, 1], scale: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return uniform_dist.pdf(
-        x,
-        SIMD[dtype, w](loc[0]),
-        SIMD[dtype, w](scale[0]),
-    )
-
-
-def _uniform_dist_cdf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], loc: SIMD[dtype, 1], scale: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return uniform_dist.cdf(
-        x,
-        SIMD[dtype, w](loc[0]),
-        SIMD[dtype, w](scale[0]),
-    )
-
-
-def _uniform_dist_ppf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], loc: SIMD[dtype, 1], scale: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return uniform_dist.ppf(
-        x,
-        SIMD[dtype, w](loc[0]),
-        SIMD[dtype, w](scale[0]),
-    )
-
-
 struct lognorm:
     """The log-normal distribution: `ln(X)` normal with standard deviation `s` and mean `ln(scale)`. `scipy.stats.lognorm`.
     """
@@ -3052,10 +2591,7 @@ struct lognorm:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The density over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over2[
-            step=_lognorm_pdf_step[dtype, _], gpu=gpu, name="lognorm.pdf"
-        ](x, s, scale)
+        return _over2[lognorm.pdf, gpu=gpu, name="lognorm.pdf"](x, s, scale)
 
     @staticmethod
     def cdf[
@@ -3065,10 +2601,7 @@ struct lognorm:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The CDF over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over2[
-            step=_lognorm_cdf_step[dtype, _], gpu=gpu, name="lognorm.cdf"
-        ](x, s, scale)
+        return _over2[lognorm.cdf, gpu=gpu, name="lognorm.cdf"](x, s, scale)
 
     @staticmethod
     def ppf[
@@ -3078,10 +2611,7 @@ struct lognorm:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The quantile over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over2[
-            step=_lognorm_ppf_step[dtype, _], gpu=gpu, name="lognorm.ppf"
-        ](p, s, scale)
+        return _over2[lognorm.ppf, gpu=gpu, name="lognorm.ppf"](p, s, scale)
 
     @staticmethod
     def rvs[
@@ -3186,42 +2716,6 @@ struct lognorm:
         return 0.5 + 0.5 * _LN_2PI + _log64(s) + _log64(scale)
 
 
-def _lognorm_pdf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], s: SIMD[dtype, 1], scale: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return lognorm.pdf(
-        x,
-        SIMD[dtype, w](s[0]),
-        SIMD[dtype, w](scale[0]),
-    )
-
-
-def _lognorm_cdf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], s: SIMD[dtype, 1], scale: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return lognorm.cdf(
-        x,
-        SIMD[dtype, w](s[0]),
-        SIMD[dtype, w](scale[0]),
-    )
-
-
-def _lognorm_ppf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], s: SIMD[dtype, 1], scale: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return lognorm.ppf(
-        x,
-        SIMD[dtype, w](s[0]),
-        SIMD[dtype, w](scale[0]),
-    )
-
-
 struct weibull_min:
     """The Weibull minimum-extreme-value distribution with shape `c`. `scipy.stats.weibull_min`.
     """
@@ -3289,9 +2783,8 @@ struct weibull_min:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The density over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
         return _over2[
-            step=_weibull_min_pdf_step[dtype, _],
+            weibull_min.pdf,
             gpu=gpu,
             name="weibull_min.pdf",
         ](x, c, scale)
@@ -3304,9 +2797,8 @@ struct weibull_min:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The CDF over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
         return _over2[
-            step=_weibull_min_cdf_step[dtype, _],
+            weibull_min.cdf,
             gpu=gpu,
             name="weibull_min.cdf",
         ](x, c, scale)
@@ -3319,9 +2811,8 @@ struct weibull_min:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The quantile over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
         return _over2[
-            step=_weibull_min_ppf_step[dtype, _],
+            weibull_min.ppf,
             gpu=gpu,
             name="weibull_min.ppf",
         ](p, c, scale)
@@ -3443,42 +2934,6 @@ struct weibull_min:
         return _EULER * (1.0 - 1.0 / c) - _log64(c) + 1.0 + _log64(scale)
 
 
-def _weibull_min_pdf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], c: SIMD[dtype, 1], scale: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return weibull_min.pdf(
-        x,
-        SIMD[dtype, w](c[0]),
-        SIMD[dtype, w](scale[0]),
-    )
-
-
-def _weibull_min_cdf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], c: SIMD[dtype, 1], scale: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return weibull_min.cdf(
-        x,
-        SIMD[dtype, w](c[0]),
-        SIMD[dtype, w](scale[0]),
-    )
-
-
-def _weibull_min_ppf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], c: SIMD[dtype, 1], scale: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return weibull_min.ppf(
-        x,
-        SIMD[dtype, w](c[0]),
-        SIMD[dtype, w](scale[0]),
-    )
-
-
 struct cauchy:
     """The Cauchy (Lorentz) distribution. `scipy.stats.cauchy`."""
 
@@ -3536,10 +2991,7 @@ struct cauchy:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The density over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over2[
-            step=_cauchy_pdf_step[dtype, _], gpu=gpu, name="cauchy.pdf"
-        ](x, loc, scale)
+        return _over2[cauchy.pdf, gpu=gpu, name="cauchy.pdf"](x, loc, scale)
 
     @staticmethod
     def cdf[
@@ -3549,10 +3001,7 @@ struct cauchy:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The CDF over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over2[
-            step=_cauchy_cdf_step[dtype, _], gpu=gpu, name="cauchy.cdf"
-        ](x, loc, scale)
+        return _over2[cauchy.cdf, gpu=gpu, name="cauchy.cdf"](x, loc, scale)
 
     @staticmethod
     def ppf[
@@ -3562,10 +3011,7 @@ struct cauchy:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The quantile over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over2[
-            step=_cauchy_ppf_step[dtype, _], gpu=gpu, name="cauchy.ppf"
-        ](p, loc, scale)
+        return _over2[cauchy.ppf, gpu=gpu, name="cauchy.ppf"](p, loc, scale)
 
     @staticmethod
     def rvs[
@@ -3680,42 +3126,6 @@ struct cauchy:
         return _log64(4.0 * _PI * scale)
 
 
-def _cauchy_pdf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], loc: SIMD[dtype, 1], scale: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return cauchy.pdf(
-        x,
-        SIMD[dtype, w](loc[0]),
-        SIMD[dtype, w](scale[0]),
-    )
-
-
-def _cauchy_cdf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], loc: SIMD[dtype, 1], scale: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return cauchy.cdf(
-        x,
-        SIMD[dtype, w](loc[0]),
-        SIMD[dtype, w](scale[0]),
-    )
-
-
-def _cauchy_ppf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], loc: SIMD[dtype, 1], scale: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return cauchy.ppf(
-        x,
-        SIMD[dtype, w](loc[0]),
-        SIMD[dtype, w](scale[0]),
-    )
-
-
 struct laplace:
     """The Laplace (double exponential) distribution. `scipy.stats.laplace`."""
 
@@ -3781,10 +3191,7 @@ struct laplace:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The density over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over2[
-            step=_laplace_pdf_step[dtype, _], gpu=gpu, name="laplace.pdf"
-        ](x, loc, scale)
+        return _over2[laplace.pdf, gpu=gpu, name="laplace.pdf"](x, loc, scale)
 
     @staticmethod
     def cdf[
@@ -3794,10 +3201,7 @@ struct laplace:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The CDF over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over2[
-            step=_laplace_cdf_step[dtype, _], gpu=gpu, name="laplace.cdf"
-        ](x, loc, scale)
+        return _over2[laplace.cdf, gpu=gpu, name="laplace.cdf"](x, loc, scale)
 
     @staticmethod
     def ppf[
@@ -3807,10 +3211,7 @@ struct laplace:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The quantile over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over2[
-            step=_laplace_ppf_step[dtype, _], gpu=gpu, name="laplace.ppf"
-        ](p, loc, scale)
+        return _over2[laplace.ppf, gpu=gpu, name="laplace.ppf"](p, loc, scale)
 
     @staticmethod
     def rvs[
@@ -3925,42 +3326,6 @@ struct laplace:
         return 1.0 + _log64(2.0 * scale)
 
 
-def _laplace_pdf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], loc: SIMD[dtype, 1], scale: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return laplace.pdf(
-        x,
-        SIMD[dtype, w](loc[0]),
-        SIMD[dtype, w](scale[0]),
-    )
-
-
-def _laplace_cdf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], loc: SIMD[dtype, 1], scale: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return laplace.cdf(
-        x,
-        SIMD[dtype, w](loc[0]),
-        SIMD[dtype, w](scale[0]),
-    )
-
-
-def _laplace_ppf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], loc: SIMD[dtype, 1], scale: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return laplace.ppf(
-        x,
-        SIMD[dtype, w](loc[0]),
-        SIMD[dtype, w](scale[0]),
-    )
-
-
 struct rayleigh:
     """The Rayleigh distribution: the length of a 2-D standard normal vector, times `scale`. `scipy.stats.rayleigh`.
     """
@@ -4029,10 +3394,7 @@ struct rayleigh:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The density over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over1[
-            step=_rayleigh_pdf_step[dtype, _], gpu=gpu, name="rayleigh.pdf"
-        ](x, scale)
+        return _over1[rayleigh.pdf, gpu=gpu, name="rayleigh.pdf"](x, scale)
 
     @staticmethod
     def cdf[
@@ -4042,10 +3404,7 @@ struct rayleigh:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The CDF over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over1[
-            step=_rayleigh_cdf_step[dtype, _], gpu=gpu, name="rayleigh.cdf"
-        ](x, scale)
+        return _over1[rayleigh.cdf, gpu=gpu, name="rayleigh.cdf"](x, scale)
 
     @staticmethod
     def ppf[
@@ -4055,10 +3414,7 @@ struct rayleigh:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The quantile over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over1[
-            step=_rayleigh_ppf_step[dtype, _], gpu=gpu, name="rayleigh.ppf"
-        ](p, scale)
+        return _over1[rayleigh.ppf, gpu=gpu, name="rayleigh.ppf"](p, scale)
 
     @staticmethod
     def rvs[
@@ -4166,30 +3522,6 @@ struct rayleigh:
         return 1.0 + _log64(scale / _SQRT_2) + _EULER / 2.0
 
 
-def _rayleigh_pdf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], scale: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return rayleigh.pdf(x, SIMD[dtype, w](scale[0]))
-
-
-def _rayleigh_cdf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], scale: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return rayleigh.cdf(x, SIMD[dtype, w](scale[0]))
-
-
-def _rayleigh_ppf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], scale: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return rayleigh.ppf(x, SIMD[dtype, w](scale[0]))
-
-
 struct logistic:
     """The logistic distribution. `scipy.stats.logistic`."""
 
@@ -4256,10 +3588,7 @@ struct logistic:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The density over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over2[
-            step=_logistic_pdf_step[dtype, _], gpu=gpu, name="logistic.pdf"
-        ](x, loc, scale)
+        return _over2[logistic.pdf, gpu=gpu, name="logistic.pdf"](x, loc, scale)
 
     @staticmethod
     def cdf[
@@ -4269,10 +3598,7 @@ struct logistic:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The CDF over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over2[
-            step=_logistic_cdf_step[dtype, _], gpu=gpu, name="logistic.cdf"
-        ](x, loc, scale)
+        return _over2[logistic.cdf, gpu=gpu, name="logistic.cdf"](x, loc, scale)
 
     @staticmethod
     def ppf[
@@ -4282,10 +3608,7 @@ struct logistic:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The quantile over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over2[
-            step=_logistic_ppf_step[dtype, _], gpu=gpu, name="logistic.ppf"
-        ](p, loc, scale)
+        return _over2[logistic.ppf, gpu=gpu, name="logistic.ppf"](p, loc, scale)
 
     @staticmethod
     def rvs[
@@ -4400,42 +3723,6 @@ struct logistic:
         return 2.0 + _log64(scale)
 
 
-def _logistic_pdf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], loc: SIMD[dtype, 1], scale: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return logistic.pdf(
-        x,
-        SIMD[dtype, w](loc[0]),
-        SIMD[dtype, w](scale[0]),
-    )
-
-
-def _logistic_cdf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], loc: SIMD[dtype, 1], scale: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return logistic.cdf(
-        x,
-        SIMD[dtype, w](loc[0]),
-        SIMD[dtype, w](scale[0]),
-    )
-
-
-def _logistic_ppf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], loc: SIMD[dtype, 1], scale: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return logistic.ppf(
-        x,
-        SIMD[dtype, w](loc[0]),
-        SIMD[dtype, w](scale[0]),
-    )
-
-
 struct pareto:
     """The Pareto distribution with shape `b`, supported on `x >= scale`. `scipy.stats.pareto`.
     """
@@ -4502,10 +3789,7 @@ struct pareto:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The density over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over2[
-            step=_pareto_pdf_step[dtype, _], gpu=gpu, name="pareto.pdf"
-        ](x, b, scale)
+        return _over2[pareto.pdf, gpu=gpu, name="pareto.pdf"](x, b, scale)
 
     @staticmethod
     def cdf[
@@ -4515,10 +3799,7 @@ struct pareto:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The CDF over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over2[
-            step=_pareto_cdf_step[dtype, _], gpu=gpu, name="pareto.cdf"
-        ](x, b, scale)
+        return _over2[pareto.cdf, gpu=gpu, name="pareto.cdf"](x, b, scale)
 
     @staticmethod
     def ppf[
@@ -4528,10 +3809,7 @@ struct pareto:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The quantile over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over2[
-            step=_pareto_ppf_step[dtype, _], gpu=gpu, name="pareto.ppf"
-        ](p, b, scale)
+        return _over2[pareto.ppf, gpu=gpu, name="pareto.ppf"](p, b, scale)
 
     @staticmethod
     def rvs[
@@ -4649,42 +3927,6 @@ struct pareto:
         return _log64(scale / b) + 1.0 / b + 1.0
 
 
-def _pareto_pdf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], b: SIMD[dtype, 1], scale: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return pareto.pdf(
-        x,
-        SIMD[dtype, w](b[0]),
-        SIMD[dtype, w](scale[0]),
-    )
-
-
-def _pareto_cdf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], b: SIMD[dtype, 1], scale: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return pareto.cdf(
-        x,
-        SIMD[dtype, w](b[0]),
-        SIMD[dtype, w](scale[0]),
-    )
-
-
-def _pareto_ppf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], b: SIMD[dtype, 1], scale: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return pareto.ppf(
-        x,
-        SIMD[dtype, w](b[0]),
-        SIMD[dtype, w](scale[0]),
-    )
-
-
 struct bernoulli:
     """The Bernoulli distribution: `1` with probability `p`, else `0`.
     `scipy.stats.bernoulli`."""
@@ -4753,10 +3995,7 @@ struct bernoulli:
     ):
         """The PMF over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over1[
-            step=_bernoulli_pmf_step[dtype, _], gpu=gpu, name="bernoulli.pmf"
-        ](k, p)
+        return _over1[bernoulli.pmf, gpu=gpu, name="bernoulli.pmf"](k, p)
 
     @staticmethod
     def cdf[
@@ -4766,10 +4005,7 @@ struct bernoulli:
     ):
         """The CDF over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over1[
-            step=_bernoulli_cdf_step[dtype, _], gpu=gpu, name="bernoulli.cdf"
-        ](k, p)
+        return _over1[bernoulli.cdf, gpu=gpu, name="bernoulli.cdf"](k, p)
 
     @staticmethod
     def ppf[
@@ -4779,10 +4015,7 @@ struct bernoulli:
     ):
         """The quantile over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over1[
-            step=_bernoulli_ppf_step[dtype, _], gpu=gpu, name="bernoulli.ppf"
-        ](q, p)
+        return _over1[bernoulli.ppf, gpu=gpu, name="bernoulli.ppf"](q, p)
 
     @staticmethod
     def rvs[
@@ -4879,30 +4112,6 @@ struct bernoulli:
         return _bernoulli_entropy(p)
 
 
-def _bernoulli_pmf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], p: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return bernoulli.pmf(x, SIMD[dtype, w](p[0]))
-
-
-def _bernoulli_cdf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], p: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return bernoulli.cdf(x, SIMD[dtype, w](p[0]))
-
-
-def _bernoulli_ppf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], p: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return bernoulli.ppf(x, SIMD[dtype, w](p[0]))
-
-
 struct geom:
     """The geometric distribution: trials up to and including the first
     success, on `k = 1, 2, ...`. `scipy.stats.geom`."""
@@ -4963,10 +4172,7 @@ struct geom:
     ):
         """The PMF over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over1[step=_geom_pmf_step[dtype, _], gpu=gpu, name="geom.pmf"](
-            k, p
-        )
+        return _over1[geom.pmf, gpu=gpu, name="geom.pmf"](k, p)
 
     @staticmethod
     def cdf[
@@ -4976,10 +4182,7 @@ struct geom:
     ):
         """The CDF over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over1[step=_geom_cdf_step[dtype, _], gpu=gpu, name="geom.cdf"](
-            k, p
-        )
+        return _over1[geom.cdf, gpu=gpu, name="geom.cdf"](k, p)
 
     @staticmethod
     def ppf[
@@ -4989,10 +4192,7 @@ struct geom:
     ):
         """The quantile over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over1[step=_geom_ppf_step[dtype, _], gpu=gpu, name="geom.ppf"](
-            q, p
-        )
+        return _over1[geom.ppf, gpu=gpu, name="geom.ppf"](q, p)
 
     @staticmethod
     def rvs[
@@ -5099,30 +4299,6 @@ struct geom:
         return (-(1.0 - p) * _log64(1.0 - p) - p * _log64(p)) / p
 
 
-def _geom_pmf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], p: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return geom.pmf(x, SIMD[dtype, w](p[0]))
-
-
-def _geom_cdf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], p: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return geom.cdf(x, SIMD[dtype, w](p[0]))
-
-
-def _geom_ppf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], p: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return geom.ppf(x, SIMD[dtype, w](p[0]))
-
-
 struct nbinom:
     """The negative binomial distribution: failures before the `n`-th
     success, on `k = 0, 1, ...`; `n` need not be an integer.
@@ -5199,10 +4375,7 @@ struct nbinom:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The PMF over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over2[
-            step=_nbinom_pmf_step[dtype, _], gpu=gpu, name="nbinom.pmf"
-        ](k, n, p)
+        return _over2[nbinom.pmf, gpu=gpu, name="nbinom.pmf"](k, n, p)
 
     @staticmethod
     def cdf[
@@ -5212,10 +4385,7 @@ struct nbinom:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The CDF over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over2[
-            step=_nbinom_cdf_step[dtype, _], gpu=gpu, name="nbinom.cdf"
-        ](k, n, p)
+        return _over2[nbinom.cdf, gpu=gpu, name="nbinom.cdf"](k, n, p)
 
     @staticmethod
     def ppf[
@@ -5225,10 +4395,7 @@ struct nbinom:
     ] where (is_row_major[T] and T.dtype.is_floating_point()):
         """The quantile over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over2[
-            step=_nbinom_ppf_step[dtype, _], gpu=gpu, name="nbinom.ppf"
-        ](q, n, p)
+        return _over2[nbinom.ppf[_], gpu=gpu, name="nbinom.ppf"](q, n, p)
 
     @staticmethod
     def rvs[
@@ -5334,42 +4501,6 @@ struct nbinom:
         return _nbinom_entropy(n, p)
 
 
-def _nbinom_pmf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], n: SIMD[dtype, 1], p: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return nbinom.pmf(
-        x,
-        SIMD[dtype, w](n[0]),
-        SIMD[dtype, w](p[0]),
-    )
-
-
-def _nbinom_cdf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], n: SIMD[dtype, 1], p: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return nbinom.cdf(
-        x,
-        SIMD[dtype, w](n[0]),
-        SIMD[dtype, w](p[0]),
-    )
-
-
-def _nbinom_ppf_step[
-    dtype: DType, w: Int
-](x: SIMD[dtype, w], n: SIMD[dtype, 1], p: SIMD[dtype, 1]) -> SIMD[
-    dtype, w
-] where dtype.is_floating_point():
-    return nbinom.ppf(
-        x,
-        SIMD[dtype, w](n[0]),
-        SIMD[dtype, w](p[0]),
-    )
-
-
 struct hypergeom:
     """The hypergeometric distribution: good balls among `N` drawn without
     replacement from `M` balls of which `n` are good. `scipy.stats.hypergeom`,
@@ -5468,10 +4599,7 @@ struct hypergeom:
     ):
         """The PMF over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over3[
-            step=_hypergeom_pmf_step[dtype, _], gpu=gpu, name="hypergeom.pmf"
-        ](k, M, n, N)
+        return _over3[hypergeom.pmf, gpu=gpu, name="hypergeom.pmf"](k, M, n, N)
 
     @staticmethod
     def cdf[
@@ -5483,10 +4611,9 @@ struct hypergeom:
     ):
         """The CDF over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over3[
-            step=_hypergeom_cdf_step[dtype, _], gpu=gpu, name="hypergeom.cdf"
-        ](k, M, n, N)
+        return _over3[hypergeom.cdf[_], gpu=gpu, name="hypergeom.cdf"](
+            k, M, n, N
+        )
 
     @staticmethod
     def ppf[
@@ -5498,10 +4625,9 @@ struct hypergeom:
     ):
         """The quantile over a `Tensor`, parameters as scalars; see the module
         docstring for the two paths `gpu` picks between."""
-        comptime dtype = T.dtype
-        return _over3[
-            step=_hypergeom_ppf_step[dtype, _], gpu=gpu, name="hypergeom.ppf"
-        ](q, M, n, N)
+        return _over3[hypergeom.ppf[_], gpu=gpu, name="hypergeom.ppf"](
+            q, M, n, N
+        )
 
     @staticmethod
     def rvs[
@@ -5612,42 +4738,3 @@ struct hypergeom:
             The entropy.
         """
         return _hypergeom_entropy(M, n, N)
-
-
-def _hypergeom_pmf_step[
-    dtype: DType, w: Int
-](
-    x: SIMD[dtype, w], M: SIMD[dtype, 1], n: SIMD[dtype, 1], N: SIMD[dtype, 1]
-) -> SIMD[dtype, w] where dtype.is_floating_point():
-    return hypergeom.pmf(
-        x,
-        SIMD[dtype, w](M[0]),
-        SIMD[dtype, w](n[0]),
-        SIMD[dtype, w](N[0]),
-    )
-
-
-def _hypergeom_cdf_step[
-    dtype: DType, w: Int
-](
-    x: SIMD[dtype, w], M: SIMD[dtype, 1], n: SIMD[dtype, 1], N: SIMD[dtype, 1]
-) -> SIMD[dtype, w] where dtype.is_floating_point():
-    return hypergeom.cdf(
-        x,
-        SIMD[dtype, w](M[0]),
-        SIMD[dtype, w](n[0]),
-        SIMD[dtype, w](N[0]),
-    )
-
-
-def _hypergeom_ppf_step[
-    dtype: DType, w: Int
-](
-    x: SIMD[dtype, w], M: SIMD[dtype, 1], n: SIMD[dtype, 1], N: SIMD[dtype, 1]
-) -> SIMD[dtype, w] where dtype.is_floating_point():
-    return hypergeom.ppf(
-        x,
-        SIMD[dtype, w](M[0]),
-        SIMD[dtype, w](n[0]),
-        SIMD[dtype, w](N[0]),
-    )

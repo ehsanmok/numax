@@ -28,28 +28,18 @@ All seven conformers are built purely from `SIMD` fields with no heap pointers o
 **Source:** [`examples/basic/gaussian.mojo`](https://github.com/ehsanmok/numax/blob/main/examples/basic/gaussian.mojo)
 **Run:** `pixi run example-gaussian`
 
-`numax.gaussian` is one line: `return (-(x * x)).exp()`. Calling it across 4,096 elements via `map` at native SIMD width with three different conformers computes the `float32` value, the exact derivative $-2x e^{-x^2}$, and a double-double `Compensated` value approaching `float64` accuracy from the exact same function:
+`numax.gaussian` is one line: `return (-(x * x)).exp()`. Calling it across 4,096 elements at native SIMD width with three different conformers computes the `float32` value, the exact derivative $-2x e^{-x^2}$, and a double-double `Compensated` value approaching `float64` accuracy from the exact same function:
 
 ```mojo
 from std.math import exp
 from std.sys.info import simd_width_of
 
-from numax import Compensated, Dual, gaussian, zeros
+from numax import Compensated, gaussian, map_deriv, map_kernel, zeros
 from numax.core.functional import map
 
 comptime dtype = DType.float32
 comptime n = 4096
 comptime width = simd_width_of[dtype]()
-
-
-def gaussian_step[w: Int](x: SIMD[dtype, w]) -> SIMD[dtype, w]:
-    return gaussian(x)
-
-
-def gaussian_deriv_step[w: Int](x: SIMD[dtype, w]) -> SIMD[dtype, w]:
-    return gaussian(
-        Dual[SIMD[dtype, w]](x, 1)
-    ).deriv
 
 
 def gaussian_comp_val[w: Int](x: SIMD[dtype, w]) -> SIMD[dtype, w]:
@@ -65,16 +55,15 @@ def main() raises:
     for i in range(n):
         xs[i] = Scalar[dtype](i) * 0.001 - 2.0
 
-    var ys = zeros[dtype, n]()
-    var dydx = zeros[dtype, n]()
     var precise_val = zeros[dtype, n]()
     var precise_err = zeros[dtype, n]()
 
     # 1. `SIMD` at native CPU width
-    map[width=width, step=gaussian_step](xs, ys)
+    var ys = map_kernel[gaussian](xs)
     # 2. Exact derivative via Dual
-    map[width=width, step=gaussian_deriv_step](xs, dydx)
-    # 3. Double-double precision via Compensated
+    var dydx = map_deriv[gaussian](xs)[1].copy()
+    # 3. Double-double precision via Compensated: two results per element, so
+    #    this one drops to `map`, the primitive under the other two
     map[width=width, step=gaussian_comp_val](xs, precise_val)
     map[width=width, step=gaussian_comp_err](xs, precise_err)
 

@@ -7,7 +7,7 @@ ways:
 
 - **CPU**: `numax.stats.uniform` draws the initial conditions directly
   into a `Tensor`, reproducibly under a fixed `seed`, then
-  `numax.integrate.rk4` integrates every trajectory via `numax.core.functional.map` at
+  `numax.integrate.rk4` integrates every trajectory through `map_kernel` at
   native SIMD width -- no different from `ode.mojo`'s own CPU path once the
   initial conditions exist.
 - **GPU**: the same call with `gpu=True` and a device context,
@@ -26,11 +26,9 @@ since the RK4 steps round differently on the two processors.
 
 from max.gpu.host import DeviceContext
 
-from numax import Static
-from numax.core.numeric import FloatLike
+from numax import FloatLike, map_kernel
 from numax.integrate import rk4
 from numax.stats import Generator, uniform
-from numax.core.functional import map
 
 comptime dtype = DType.float32
 comptime n = 4096
@@ -46,9 +44,10 @@ def cooling[U: FloatLike](t: U, y: U) -> U:
     return -(U.constant(1.5) * (y - t.sin()))
 
 
-def trajectory_step[w: Int](y0: SIMD[dtype, w]) -> SIMD[dtype, w]:
-    comptime P = SIMD[dtype, w]
-    return rk4[f=cooling, num_steps=num_steps](P(0.0), P(y0), P(t_final))
+def trajectory[U: FloatLike](y0: U) -> U:
+    return rk4[f=cooling, num_steps=num_steps](
+        U.constant(0.0), y0, U.constant(t_final)
+    )
 
 
 def sample_mean(xs: List[Scalar[dtype]]) -> Float64:
@@ -64,9 +63,7 @@ def main() raises:
     var rng = Generator(seed=Int(rng_seed))
     var y0_cpu = rng.uniform[dtype, n](-2, 2, ctx=cpu)
 
-    comptime Ensemble = Static[dtype, n]
-    var yt_cpu = Ensemble(cpu)
-    map[step=trajectory_step](y0_cpu, yt_cpu)
+    var yt_cpu = map_kernel[trajectory](y0_cpu)
 
     print("CPU ensemble:", n, "trajectories, initial conditions ~ U(-2, 2)")
     print("  sample mean of y0:  ", sample_mean(y0_cpu.to_host()))
@@ -79,14 +76,7 @@ def main() raises:
 
     var device_rng = Generator(seed=Int(rng_seed))
     var y0_gpu = device_rng.uniform[dtype, n, gpu=True](-2, 2, ctx=ctx)
-    var yt_gpu = Ensemble(ctx)
-
-    comptime block_size = 256
-    comptime num_blocks = (n + block_size - 1) // block_size
-    ctx.enqueue_function[
-        map[LayoutType=Ensemble.LayoutType, step=trajectory_step, gpu=True]
-    ](y0_gpu, yt_gpu, grid_dim=num_blocks, block_dim=block_size)
-    ctx.synchronize()
+    var yt_gpu = map_kernel[trajectory, gpu=True](y0_gpu)
 
     var y0_gpu_host = y0_gpu.to_host()
     var y0_cpu_host = y0_cpu.to_host()

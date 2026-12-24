@@ -188,43 +188,30 @@ On accelerators, use `f32` (`DType.float32`):
 **Source:** [`examples/advanced/unified_tensor_gpu.mojo`](https://github.com/ehsanmok/numax/blob/main/examples/advanced/unified_tensor_gpu.mojo)
 **Run:** `pixi run example-unified-tensor-gpu` (requires a Metal or CUDA GPU)
 
-This example runs one tensor type across host and accelerator for four distinct patterns: custom `map[gpu=True]`, NumPy-named elementwise math and comparisons (`exp[gpu=True]`, `greater[gpu=True]`), device-side MAX monoid reductions (`sum[gpu=True]`), and runtime-shaped `Dynamic` tensors on GPU (`exp[gpu=True]` and `norm.cdf[gpu=True]`):
+This example runs one tensor type across host and accelerator for four distinct patterns: custom `map_kernel[gpu=True]`, NumPy-named elementwise math and comparisons (`exp[gpu=True]`, `greater[gpu=True]`), device-side MAX monoid reductions (`sum[gpu=True]`), and runtime-shaped `Dynamic` tensors on GPU (`exp[gpu=True]` and `norm.cdf[gpu=True]`):
 
 ```mojo
 from max.gpu.host import DeviceContext
 
-from numax import exp, gaussian, greater
-from numax.core.tensor import Static, linspace, zeros
-from numax.core.functional import map
+from numax import exp, gaussian, greater, map_kernel
+from numax.core.tensor import linspace, zeros
 from numax.stats import norm
 from numax.stats import sum as tensor_sum
 
 comptime dtype = DType.float32
 comptime n = 1024
-comptime block_size = 256
-comptime num_blocks = (n + block_size - 1) // block_size
-comptime TensorType = Static[dtype, n]
-
-
-def gaussian_step[w: Int](x: SIMD[dtype, w]) -> SIMD[dtype, w]:
-    return gaussian(x)
 
 
 def main() raises:
     var cpu = DeviceContext.cpu()
     var gpu = DeviceContext()
 
-    # 1. Custom FloatLike kernel on both devices via the exact same TensorType
+    # 1. Custom FloatLike kernel on both devices from one call
     var cpu_xs = linspace[n, dtype](-2.0, 2.0, ctx=cpu)
-    var cpu_ys = TensorType(cpu)
-    map[step=gaussian_step, width=8](cpu_xs, cpu_ys)
+    var cpu_ys = map_kernel[gaussian](cpu_xs)
 
     var gpu_xs = linspace[n, dtype](-2.0, 2.0, ctx=gpu)
-    var gpu_ys = TensorType(gpu)
-    gpu.enqueue_function[
-        map[LayoutType=TensorType.LayoutType, step=gaussian_step, gpu=True]
-    ](gpu_xs, gpu_ys, grid_dim=num_blocks, block_dim=block_size)
-    gpu.synchronize()
+    var gpu_ys = map_kernel[gaussian, gpu=True](gpu_xs)
     # Host and GPU outputs agree within 1 float32 ulp (~1.2e-7)
 
     # 2. NumPy-named elementwise math, boolean comparisons, and MAX reductions on GPU
@@ -245,7 +232,8 @@ def main() raises:
 
 `numax.core.functional` drives any non-capturing `FloatLike` kernel across a `TileTensor` with one compile-time `gpu: Bool` flag:
 
-- `map[step=..., gpu=...]` maps a unary or binary kernel elementwise over any rank (auto-coalescing static layouts) with optional thread coarsening (`width=4`).
+- `map_kernel[f]` and `map_deriv[f]` take a `FloatLike` kernel and a tensor, allocate the result and run on the CPU or, with `gpu=True`, the GPU. Start here.
+- `map[step=..., gpu=...]` is the raw-SIMD primitive under them, for a caller that owns the destination or the launch. It maps a unary or binary kernel elementwise over any rank (auto-coalescing static layouts) with optional thread coarsening (`width=4`).
 - `map_threaded[step=...]` spreads a CPU walk across cores via `max.algorithm.elementwise`.
 - `reduce`, `reduce_rows`, `reduce_axis`, `broadcast_op_rows`, and `broadcast_op_axis` run parallel reductions and row/axis broadcasts.
 - `map_blocks` maps an entire small problem per SIMD lane on CPU or per thread on GPU in structure-of-arrays `(k, batch)` layout.

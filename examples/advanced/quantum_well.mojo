@@ -13,7 +13,7 @@ is what lets the same function answer four different questions here:
   perturbation theory written anywhere, checked against the analytic `1/2`;
 - inside `numax.optimize.newton`, which frequency puts the ground state at a
   target energy, using a derivative the caller never supplied;
-- inside `numax.core.functional.map`, a sweep over `w`, on the GPU with the whole
+- inside `map_deriv` and `map_kernel`, a sweep over `w`, on the GPU with the whole
   eigensolve running inside a single thread, and on the CPU across SIMD
   lanes. Both come out bit-identical on Metal and within 1.4e-5 on CUDA,
   where `float32` math functions are the hardware's approximations.
@@ -22,7 +22,7 @@ The second half runs the other three answers the same way: `dE0/dw` at
 `Dual` for every well in the sweep, and `newton` from 256 starting guesses,
 each thread carrying its own chain of `Dual` eigensolves. Nothing about the
 kernels changes between the two halves except the type they are called
-with; the GPU launch is the same `map` the CPU path uses.
+with; the GPU launch is the CPU call plus `gpu=True`.
 
 Three real limits are visible here rather than hidden:
 
@@ -49,7 +49,6 @@ one `dtype` so the bit-for-bit comparison is between equals.
 from max.gpu.host import DeviceContext
 
 from numax.core.numeric import min_of
-from numax.core.functional import map
 from numax.linalg import eigh
 from numax.optimize import newton
 from numax.prelude import *
@@ -86,23 +85,10 @@ def detuning[T: FloatLike](w: T) -> T:
     return ground_energy(w) - T.one()
 
 
-def energy_step[w: Int](ws: SIMD[dtype, w]) -> SIMD[dtype, w]:
-    """`E0(w)` for a lane-vector of frequencies: one eigensolve per lane."""
-    return ground_energy(SIMD[dtype, w](ws))
-
-
-def sensitivity_step[w: Int](ws: SIMD[dtype, w]) -> SIMD[dtype, w]:
-    """`dE0/dw` for the same frequencies -- the same eigensolve at `Dual`,
-    with the derivative seeded to `1`."""
-    comptime Pw = SIMD[dtype, w]
-    return ground_energy(Dual[Pw](Pw(ws), Pw(1.0))).deriv
-
-
-def inversion_step[w: Int](guesses: SIMD[dtype, w]) -> SIMD[dtype, w]:
-    """The frequency that puts `E0` at `1`, by Newton from each lane's own
-    starting guess: every iteration is a `Dual` eigensolve, inside the
-    thread."""
-    return newton[f=detuning](SIMD[dtype, w](guesses))
+def tuned_frequency[T: FloatLike](guess: T) -> T:
+    """The frequency that puts `E0` at `1`, by Newton from `guess`: every
+    iteration is an eigensolve at `Dual`, inside the thread."""
+    return newton[f=detuning](guess)
 
 
 def widest_gap(a: Sweep, b: Sweep) raises -> Float64:
@@ -136,31 +122,14 @@ def main() raises:
     var device_guesses = linspace[sweep, dtype](0.5, 4.0, ctx=gpu)
     var host_guesses = linspace[sweep, dtype](0.5, 4.0, ctx=cpu)
 
-    var device_es = zeros[dtype, sweep](gpu)
-    var device_slopes = zeros[dtype, sweep](gpu)
-    var device_roots = zeros[dtype, sweep](gpu)
-    var host_es = zeros[dtype, sweep](cpu)
-    var host_slopes = zeros[dtype, sweep](cpu)
-    var host_roots = zeros[dtype, sweep](cpu)
+    # `map_deriv` answers both questions of each well in one eigensolve.
+    var device_wells = map_deriv[ground_energy, gpu=True](device_ws)
+    var device_roots = map_kernel[tuned_frequency, gpu=True](device_guesses)
+    var host_wells = map_deriv[ground_energy](host_ws)
+    var host_roots = map_kernel[tuned_frequency](host_guesses)
 
-    comptime Layout = Sweep.LayoutType
-    gpu.enqueue_function[map[LayoutType=Layout, step=energy_step, gpu=True]](
-        device_ws, device_es, grid_dim=4, block_dim=64
-    )
-    gpu.enqueue_function[
-        map[LayoutType=Layout, step=sensitivity_step, gpu=True]
-    ](device_ws, device_slopes, grid_dim=4, block_dim=64)
-    gpu.enqueue_function[map[LayoutType=Layout, step=inversion_step, gpu=True]](
-        device_guesses, device_roots, grid_dim=4, block_dim=64
-    )
-    gpu.synchronize()
-
-    map[step=energy_step](host_ws, host_es)
-    map[step=sensitivity_step](host_ws, host_slopes)
-    map[step=inversion_step](host_guesses, host_roots)
-
-    var gpu_es = device_es.to_host()
-    var gpu_slopes = device_slopes.to_host()
+    var gpu_es = device_wells[0].to_host()
+    var gpu_slopes = device_wells[1].to_host()
     var gpu_roots = device_roots.to_host()
     print("  E0(w=2)          GPU", gpu_es[sweep - 1], " continuum 1.0")
     print("  dE0/dw at w=2    GPU", gpu_slopes[sweep - 1], " continuum 0.5")
@@ -171,8 +140,12 @@ def main() raises:
         gpu_roots[sweep - 1],
         "from w0 = 4.0",
     )
-    print("  widest GPU/CPU gap, E0    :", widest_gap(device_es, host_es))
     print(
-        "  widest GPU/CPU gap, dE0/dw:", widest_gap(device_slopes, host_slopes)
+        "  widest GPU/CPU gap, E0    :",
+        widest_gap(device_wells[0], host_wells[0]),
+    )
+    print(
+        "  widest GPU/CPU gap, dE0/dw:",
+        widest_gap(device_wells[1], host_wells[1]),
     )
     print("  widest GPU/CPU gap, root  :", widest_gap(device_roots, host_roots))

@@ -3,11 +3,11 @@
 A fixed-step integrator has no data-dependent control flow: every
 trajectory takes the same number of steps with the same number of stages,
 regardless of what the solution does. That makes the whole integration
-usable as a `map` kernel body, so an ensemble of initial conditions
+usable as a kernel for `map_kernel`, so an ensemble of initial conditions
 parallelizes the obvious way -- one thread, one trajectory, integrated to
 completion independently.
 
-The same `step` function runs on both paths here. Storage is a `Tensor` on
+The same `trajectory` function runs on both paths here. Storage is a `Tensor` on
 either device, and the tensors are what the walk takes: the CPU version walks
 them at native SIMD width, so each vector lane is a separate
 trajectory; the GPU version launches one thread per element. Neither needed
@@ -24,9 +24,8 @@ Run with: `pixi run example-ode` (needs a GPU; the CPU half runs anywhere).
 from max.gpu.host import DeviceContext
 from std.math import exp as exp_f64
 
-from numax import Dual, FloatLike, Static
+from numax import FloatLike, Static, map_deriv, map_kernel
 from numax.integrate import rk4
-from numax.core.functional import map
 
 comptime dtype = DType.float32
 comptime n = 1024
@@ -44,20 +43,12 @@ def cooling[U: FloatLike](t: U, y: U) -> U:
     return -(U.constant(1.5) * (y - t.sin()))
 
 
-def trajectory_step[w: Int](y0: SIMD[dtype, w]) -> SIMD[dtype, w]:
-    """One trajectory, integrated to completion, as a `map` kernel body."""
-    comptime P = SIMD[dtype, w]
-    return rk4[f=cooling, num_steps=num_steps](P(0.0), P(y0), P(t_final))
-
-
-def sensitivity_step[w: Int](y0: SIMD[dtype, w]) -> SIMD[dtype, w]:
-    """`dy(t_final)/dy0` for the same trajectory, from the same
-    integrator -- only the type it's called with changed."""
-    comptime P = SIMD[dtype, w]
-    comptime D = Dual[P]
+def trajectory[U: FloatLike](y0: U) -> U:
+    """One trajectory, integrated to completion. Its derivative in `y0` is
+    the same integrator at `Dual`, which `map_deriv` supplies."""
     return rk4[f=cooling, num_steps=num_steps](
-        D.constant(0.0), D(P(y0), P(1.0)), D.constant(t_final)
-    ).deriv
+        U.constant(0.0), y0, U.constant(t_final)
+    )
 
 
 def main() raises:
@@ -74,36 +65,16 @@ def main() raises:
         host_y0.append(Scalar[dtype](i) * (4.0 / Scalar[dtype](n)) - 2.0)
 
     var y0 = Ensemble(host_y0.copy(), ctx)
-    var yt = Ensemble(ctx)
-    var dydy0 = Ensemble(ctx)
-
-    comptime block_size = 256
-    comptime num_blocks = (n + block_size - 1) // block_size
-
-    ctx.enqueue_function[
-        map[
-            LayoutType=Ensemble.LayoutType,
-            step=trajectory_step,
-            gpu=True,
-        ]
-    ](y0, yt, grid_dim=num_blocks, block_dim=block_size)
-    ctx.enqueue_function[
-        map[
-            LayoutType=Ensemble.LayoutType,
-            step=sensitivity_step,
-            gpu=True,
-        ]
-    ](y0, dydy0, grid_dim=num_blocks, block_dim=block_size)
-    ctx.synchronize()
+    # One launch, both answers: `y(t_final)` and `dy(t_final)/dy0`.
+    var fused = map_deriv[trajectory, gpu=True](y0)
 
     # The same kernel on CPU, at native SIMD width.
     var cpu = DeviceContext.cpu()
     var cpu_in = Ensemble(host_y0.copy(), cpu)
-    var cpu_out = Ensemble(cpu)
-    map[step=trajectory_step](cpu_in, cpu_out)
+    var cpu_out = map_kernel[trajectory](cpu_in)
 
-    var gpu_yt = yt.to_host()
-    var gpu_s = dydy0.to_host()
+    var gpu_yt = fused[0].to_host()
+    var gpu_s = fused[1].to_host()
     var host_yt = cpu_out.to_host()
 
     var worst = Float64(0.0)
