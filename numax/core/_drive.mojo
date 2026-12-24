@@ -52,17 +52,19 @@ No driver calls `ctx.synchronize()`. The launches are stream-ordered and
 `Tensor.to_host` maps, which orders against them.
 """
 
+from std.math import sqrt
 from std.os import getenv, setenv
 from std.sys.defines import is_defined
 from layout import Coord, TileTensor, coord_to_index_list
 from layout.layout import row_major, TensorLayout
 from layout.tile_tensor import DefaultEngine
 from max.algorithm.functional import elementwise as _max_elementwise
+from max.algorithm.functional import parallelize
 from linalg.matmul import matmul as _raw_max_matmul
 from linalg.utils import ElementwiseEpilogueFn
 from max.gpu.host import DeviceContext
 from std.sys import has_accelerator, stderr
-from std.sys.info import simd_width_of
+from std.sys.info import num_physical_cores, simd_width_of
 from std.utils import IndexList
 
 from .tensorlike import TensorLike, is_row_major
@@ -347,6 +349,54 @@ def _launch[
                 i += lanes
             for j in range(vec_n, n):
                 body[1](Coord(j))
+
+
+comptime _SERIAL_WORK = 65536
+"""Multiply-adds below which waking even two workers costs more than it saves:
+about 25 us, against 30 us of scalar work."""
+
+comptime _TASK_WORK = 2400
+"""Multiply-adds one core does in the time one more worker adds to a launch,
+about 1.2 us."""
+
+
+def _tasks(n: Int, work: Int) -> Int:
+    """How many CPU tasks `work` multiply-adds over `n` items are worth.
+
+    `k` workers take `work / k` of arithmetic and `_TASK_WORK * k` of
+    starting, which is least at the square root of the ratio.
+    """
+    if work < _SERIAL_WORK:
+        return 1
+    var best = Int(sqrt(Float64(work // _TASK_WORK)))
+    return max(1, min(num_physical_cores(), n, best))
+
+
+def _parallel[
+    Body: ImplicitlyCopyable & def(Int) -> None, //
+](body: Body, n: Int, work: Int):
+    """`body(i)` for every `i` in `[0, n)`, across cores when `work`, the
+    total multiply-adds, is worth it and in order when it is not.
+
+    `parallelize(body, n)` wakes a worker per hardware thread whatever `n`
+    is, which measured 770 us a call on a 96-core Xeon in a container capped
+    at 100 CPUs, against 25 us for four workers. This names the number of
+    workers instead, and gives each one a contiguous range.
+
+    This is for a body whose work per item is large or uneven. `elementwise`
+    decides from the element count alone, so it keeps such a loop serial.
+    """
+    var tasks = _tasks(n, work)
+    if tasks == 1:
+        for i in range(n):
+            body(i)
+        return
+
+    def run(task: Int) {imm body, var n, var tasks}:
+        for i in range(n * task // tasks, n * (task + 1) // tasks):
+            body(i)
+
+    parallelize(run, tasks, tasks)
 
 
 def _check_device[T: TensorLike, gpu: Bool](a: T) -> Bool:

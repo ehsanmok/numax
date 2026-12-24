@@ -383,7 +383,7 @@ def sytrd[
     **No `O(n * block)` term runs on one thread.** `latrd_w`'s `2j + 1`
     reductions and its `w` build are both `O(n j)`, and both are
     independent across the axis they are launched over, so each is one
-    `parallelize` on the host and one `elementwise` on the accelerator
+    `_parallel` on the host and one `elementwise` on the accelerator
     with only the scalar between them on a single thread. Before that
     split they sat inside a single-block kernel and `sytrd` got *slower*
     as `block` grew -- 53, 66, 80, 109 ms at block 8, 16, 32, 64 and

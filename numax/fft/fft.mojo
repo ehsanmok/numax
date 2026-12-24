@@ -130,9 +130,14 @@ from std.sys.info import simd_width_of, size_of
 
 from layout import Coord, TileTensor, coord_to_index_list
 from layout.layout import TensorLayout, row_major
-from max.algorithm.functional import parallelize
 from max.gpu import AddressSpace, barrier, block_dim, block_idx, thread_idx
-from numax.core._drive import _MutOf, _can_auto_gpu, _dense, elementwise
+from numax.core._drive import (
+    _MutOf,
+    _can_auto_gpu,
+    _dense,
+    _parallel,
+    elementwise,
+)
 from max.gpu.host import DeviceContext
 from std.collections import Array
 
@@ -713,11 +718,11 @@ def _radix2[
                     dst_re.store[1](Coord(b, i), tmp_re[i])
                     dst_im.store[1](Coord(b, i), tmp_im[i])
 
-        comptime if batch > 1 and (batch * n) >= 16384:
-            parallelize(run_lane, batch)
+        comptime if batch > 1:
+            # About `5 n log2(n)` flops a transform.
+            _parallel(run_lane, batch, batch * n * 5 * bits)
         else:
-            for b in range(batch):
-                run_lane(b)
+            run_lane(0)
         _ = tw^
         return
 

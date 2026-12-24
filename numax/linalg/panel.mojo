@@ -63,8 +63,7 @@ from layout.layout import TensorLayout, row_major
 from numax.core._drive import _max_matmul
 from layout.tile_tensor import DefaultEngine
 
-from max.algorithm.functional import parallelize
-from numax.core._drive import elementwise
+from numax.core._drive import _parallel, elementwise
 from max.gpu import AddressSpace, barrier
 from max.gpu.host import DeviceContext
 from max.gpu import block_dim, thread_idx
@@ -81,42 +80,6 @@ One block, so this is the whole parallelism those two kernels get. 256 is
 eight warps on CUDA and eight SIMD groups on Metal, enough to cover the
 memory latency of a `block x block` tile without needing more shared state
 than a strided loop.
-"""
-
-
-comptime _PARALLEL_MIN_WORK = 1 << 15
-"""Flops below which a row- or column-parallel panel routine stays serial.
-
-`parallelize` pays a thread-dispatch cost per launch, and these routines
-are called once per block step, so a factorization of a small matrix issues
-many tiny launches. Measured: handing `parallelize` the 4x4 and 5x5 cases
-in `tests/linalg/` took the tensor-linalg suite from 2.7 s to 17.0 s, all
-of it dispatch. Above the threshold the same call is worth 3.2x on the
-Cholesky panel solve at `n = 1024`.
-
-The estimate each caller passes is its own work in flops, not its element
-count -- which is the mistake `elementwise`'s own heuristic makes and the
-reason these routines cannot use it.
-"""
-
-
-comptime _LATRD_MIN_WORK = 1 << 17
-"""Work below which `latrd_w`'s two parallel phases stay serial.
-
-Four times `_PARALLEL_MIN_WORK`, and it is a different number because the
-comparison is different. `gemv_sub` and `latrd_column` are called once per
-block *step*; `latrd_w` runs once per *column*, so a dispatch that does not
-pay is paid `n` times over a factorization.
-
-Measured on the M3 Pro at `n = 1024`, `float32`, `sytrd` end to end, the
-machine not otherwise quiet. One `parallelize` costs tens of microseconds,
-and the `w` build is about `n * (4j + 6)` scalar operations, so the
-crossover is in `j`: handing the build to the threads from `j = 15` on
-(`1 << 16`) took `block = 32` from 153 ms to 168 while `block = 64` went
-from 199 to 188 -- the same dispatch, paying at one width and not at the
-other. `1 << 17` puts the line between them. It is an absolute work count
-rather than a width, so a larger `n` crosses it at a narrower panel, which
-is the behavior wanted.
 """
 
 
@@ -764,7 +727,7 @@ def latrd_column[
     `sytd2_column` alone, which is the unblocked step.
 
     Independent per row, so it is one `max.algorithm.elementwise` on the
-    accelerator and `parallelize` above `_PARALLEL_MIN_WORK` on the host
+    accelerator and `_parallel` on the host
     -- the shape `gemv_sub` uses, and for the same reason: one element per
     row is below `elementwise`'s count threshold however much work each
     row carries.
@@ -789,11 +752,7 @@ def latrd_column[
         a.store[1](Coord(row, i), total)
 
     comptime if target == "cpu":
-        if rows * j * 4 >= _PARALLEL_MIN_WORK:
-            parallelize(update_row, rows)
-        else:
-            for index in range(rows):
-                update_row(index)
+        _parallel(update_row, rows, rows * j * 4)
     else:
 
         @always_inline
@@ -851,7 +810,7 @@ def latrd_w[
     independent of each other, so they are one task each; the scalar
     `alpha` needs all of them and is one thread; the `w` build and the two
     operand stores are independent per row. Phases one and three take
-    `gemv_sub`'s shape -- `parallelize` above `_PARALLEL_MIN_WORK` on the
+    `gemv_sub`'s shape -- `_parallel` on the
     host, one `elementwise` on the accelerator -- and that is what keeps
     the `O(n j)` arithmetic off a single thread. As one single-block
     kernel it ran serially on the host and `sytrd` got monotonically
@@ -903,11 +862,7 @@ def latrd_w[
         red.store[1](Coord(r), total)
 
     comptime if target == "cpu":
-        if (n - first) * cols * 3 >= _LATRD_MIN_WORK:
-            parallelize(reduce_one, cols)
-        else:
-            for r in range(cols):
-                reduce_one(r)
+        _parallel(reduce_one, cols, (n - first) * cols * 3)
     else:
 
         @always_inline
@@ -974,11 +929,7 @@ def latrd_w[
         right.store[1](Coord(row, half + j), v)
 
     comptime if target == "cpu":
-        if n * (4 * j + 6) >= _LATRD_MIN_WORK:
-            parallelize(build_row, n)
-        else:
-            for row in range(n):
-                build_row(row)
+        _parallel(build_row, n, n * (4 * j + 6))
     else:
 
         @always_inline
@@ -1040,8 +991,8 @@ def labrd_column[
     (`labrd_column`, `gebd2_col`) degenerates to `gebd2_col` alone, which
     is the unblocked step.
 
-    Independent per row, so it is `gemv_sub`'s shape: `parallelize` above
-    `_PARALLEL_MIN_WORK` on the host, one `elementwise` on the
+    Independent per row, so it is `gemv_sub`'s shape: `_parallel` on
+    the host, one `elementwise` on the
     accelerator.
     """
     if j <= 0:
@@ -1061,11 +1012,7 @@ def labrd_column[
         a.store[1](Coord(row, i), total)
 
     comptime if target == "cpu":
-        if rows * j * 4 >= _PARALLEL_MIN_WORK:
-            parallelize(update_row, rows)
-        else:
-            for index in range(rows):
-                update_row(index)
+        _parallel(update_row, rows, rows * j * 4)
     else:
 
         @always_inline
@@ -1135,11 +1082,7 @@ def labrd_row[
         a.store[1](Coord(i, col), total)
 
     comptime if target == "cpu":
-        if cols * (j + 1) * 4 >= _PARALLEL_MIN_WORK:
-            parallelize(update_col, cols)
-        else:
-            for index in range(cols):
-                update_col(index)
+        _parallel(update_col, cols, cols * (j + 1) * 4)
     else:
 
         @always_inline
@@ -1223,11 +1166,7 @@ def labrd_y[
 
     if j > 0:
         comptime if target == "cpu":
-            if (m - i) * 2 * j * 3 >= _LATRD_MIN_WORK:
-                parallelize(reduce_one, 2 * j)
-            else:
-                for r in range(2 * j):
-                    reduce_one(r)
+            _parallel(reduce_one, 2 * j, (m - i) * 2 * j * 3)
         else:
 
             @always_inline
@@ -1261,11 +1200,7 @@ def labrd_y[
         y.store[1](Coord(col, j), value)
 
     comptime if target == "cpu":
-        if n * (4 * j + 4) >= _LATRD_MIN_WORK:
-            parallelize(build_col, n)
-        else:
-            for col in range(n):
-                build_col(col)
+        _parallel(build_col, n, n * (4 * j + 4))
     else:
 
         @always_inline
@@ -1345,11 +1280,7 @@ def labrd_x[
         red.store[1](Coord(r), total)
 
     comptime if target == "cpu":
-        if (n - i) * (2 * j + 1) * 3 >= _LATRD_MIN_WORK:
-            parallelize(reduce_one, 2 * j + 1)
-        else:
-            for r in range(2 * j + 1):
-                reduce_one(r)
+        _parallel(reduce_one, 2 * j + 1, (n - i) * (2 * j + 1) * 3)
     else:
 
         @always_inline
@@ -1384,11 +1315,7 @@ def labrd_x[
         x.store[1](Coord(row, j), value)
 
     comptime if target == "cpu":
-        if m * (4 * j + 6) >= _LATRD_MIN_WORK:
-            parallelize(build_row, m)
-        else:
-            for row in range(m):
-                build_row(row)
+        _parallel(build_row, m, m * (4 * j + 6))
     else:
 
         @always_inline
@@ -1452,8 +1379,8 @@ def lahr2_column[
     Four launches, because the left factor is three dependent phases: the
     `j` dot products `V^T b`, the `j x j` triangular multiply by `T^T`,
     and the axpy back. Each is independent across the axis it is launched
-    over, so each takes `gemv_sub`'s shape -- `parallelize` above
-    `_LATRD_MIN_WORK` on the host, one `elementwise` on the accelerator --
+    over, so each takes `gemv_sub`'s shape -- `_parallel` on
+    the host, one `elementwise` on the accelerator --
     and none of the `O(n j)` arithmetic sits on a single thread.
 
     `red` is the `2 * half + 2` scratch the panel shares: `V^T b` in
@@ -1480,11 +1407,7 @@ def lahr2_column[
         a.store[1](Coord(row, i), total)
 
     comptime if target == "cpu":
-        if n * j * 3 >= _LATRD_MIN_WORK:
-            parallelize(defer_row, n)
-        else:
-            for row in range(n):
-                defer_row(row)
+        _parallel(defer_row, n, n * j * 3)
     else:
 
         @always_inline
@@ -1506,11 +1429,7 @@ def lahr2_column[
         red.store[1](Coord(c), total)
 
     comptime if target == "cpu":
-        if (n - k0) * j * 3 >= _LATRD_MIN_WORK:
-            parallelize(reduce_one, j)
-        else:
-            for c in range(j):
-                reduce_one(c)
+        _parallel(reduce_one, j, (n - k0) * j * 3)
     else:
 
         @always_inline
@@ -1559,11 +1478,7 @@ def lahr2_column[
         a.store[1](Coord(row, i), total)
 
     comptime if target == "cpu":
-        if rows * j * 3 >= _LATRD_MIN_WORK:
-            parallelize(apply_row, rows)
-        else:
-            for index in range(rows):
-                apply_row(index)
+        _parallel(apply_row, rows, rows * j * 3)
     else:
 
         @always_inline
@@ -1640,11 +1555,7 @@ def lahr2_y[
 
     if j > 0:
         comptime if target == "cpu":
-            if (n - i) * j * 3 >= _LATRD_MIN_WORK:
-                parallelize(reduce_one, j)
-            else:
-                for c in range(j):
-                    reduce_one(c)
+            _parallel(reduce_one, j, (n - i) * j * 3)
         else:
 
             @always_inline
@@ -1665,11 +1576,7 @@ def lahr2_y[
         y.store[1](Coord(row, j), tau[Coord(i)] * acc)
 
     comptime if target == "cpu":
-        if n * (2 * j + 3) >= _LATRD_MIN_WORK:
-            parallelize(build_row, n)
-        else:
-            for row in range(n):
-                build_row(row)
+        _parallel(build_row, n, n * (2 * j + 3))
     else:
 
         @always_inline
@@ -1993,16 +1900,12 @@ def gemv_sub[
             total = total - _at[trans](a, row, col0 + j) * x[Coord(col0 + j)]
         x.store[1](Coord(row), total)
 
-    # `parallelize` on the host, for the reason `trsm_right_lower_t` gives:
+    # `_parallel` on the host, for the reason `trsm_right_lower_t` gives:
     # one element per row is below `elementwise`'s count threshold however
     # much work each row does, and this is the `O(n^2)` of every vector
     # triangular solve.
     comptime if target == "cpu":
-        if rows * cols >= _PARALLEL_MIN_WORK:
-            parallelize(update_row, rows)
-        else:
-            for index in range(rows):
-                update_row(index)
+        _parallel(update_row, rows, rows * cols)
     else:
 
         @always_inline
@@ -2499,11 +2402,7 @@ def trsm_right_lower_t[
     # 1.99 GFLOP/s against `parallelize`'s 10.59. The device keeps
     # `elementwise`, which wants one thread per row and has no threshold.
     comptime if target == "cpu":
-        if height * nb * nb >= _PARALLEL_MIN_WORK:
-            parallelize(solve_row, height)
-        else:
-            for index in range(height):
-                solve_row(index)
+        _parallel(solve_row, height, height * nb * nb)
     else:
 
         @always_inline
@@ -2549,16 +2448,12 @@ def trsm_left_lower_unit[
                 total = total - a[Coord(k + i, k + p)] * a[Coord(k + p, col)]
             a.store[1](Coord(k + i, col), total)
 
-    # `parallelize` rather than `elementwise` on the host, as
+    # `_parallel` rather than `elementwise` on the host, as
     # `trsm_right_lower_t` above. The inner `p` loop is not vectorized:
     # `a[k + p, col]` walks down a column, so consecutive `p` are a row
     # apart.
     comptime if target == "cpu":
-        if width * nb * nb >= _PARALLEL_MIN_WORK:
-            parallelize(solve_col, width)
-        else:
-            for index in range(width):
-                solve_col(index)
+        _parallel(solve_col, width, width * nb * nb)
     else:
 
         @always_inline

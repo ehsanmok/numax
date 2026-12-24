@@ -33,7 +33,7 @@ from max.algorithm.functional import parallelize as _parallelize
 from numax.core.rowwise import RowCoord
 from layout import Coord, coord_to_index_list
 from layout.layout import row_major
-from numax.core._drive import elementwise
+from numax.core._drive import _tasks, elementwise
 from max.gpu.host import DeviceContext
 from std.atomic import Atomic
 from std.utils import IndexList
@@ -415,7 +415,9 @@ def _histogram_host_uniform[
     if n == 0:
         raise Error("histogram: no samples")
     var src = xs.tile().unsafe_ptr()
-    var workers = 1 if n < 32768 else min(16, max(1, n // 32768))
+    # Each worker carries `bins` partial counts to merge, so sixteen is where
+    # more of them stops helping.
+    var workers = min(16, _tasks(n, n))
     var chunk = (n + workers - 1) // workers
 
     # Pass 1: parallel range + NaN check directly over the host buffer.
@@ -448,10 +450,7 @@ def _histogram_host_uniform[
         phi[unsafe_offset=w] = h
         pnan[unsafe_offset=w] = bad
 
-    if workers == 1:
-        scan_range(0)
-    else:
-        _parallelize(scan_range, workers)
+    _parallelize(scan_range, workers, workers)
 
     var data_lo = part_lo[0]
     var data_hi = part_hi[0]
@@ -508,10 +507,7 @@ def _histogram_host_uniform[
                     idx += 1
             pp[unsafe_offset=base + idx] += 1
 
-    if workers == 1:
-        bin_chunk(0)
-    else:
-        _parallelize(bin_chunk, workers)
+    _parallelize(bin_chunk, workers, workers)
 
     var counts_f = List[Float64](length=bins, fill=0.0)
     var total = 0.0
