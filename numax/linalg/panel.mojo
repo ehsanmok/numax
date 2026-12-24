@@ -238,6 +238,117 @@ def _store_batch[
 
 
 @always_inline
+def _strided_dot[
+    dtype: DType, ALay: TensorLayout, BLay: TensorLayout
+](
+    a: _View[dtype, ALay, _],
+    ai: Int,
+    aj: Int,
+    b: _View[dtype, BLay, _],
+    bi: Int,
+    bj: Int,
+    count: Int,
+    a_down: Bool = True,
+    b_down: Bool = True,
+) -> Scalar[dtype]:
+    """The dot product of `count` entries of `a` from `(ai, aj)` and of `b`
+    from `(bi, bj)`, each walked down a column or along a row, by one device
+    thread."""
+    var adi = 1 if a_down else 0
+    var bdi = 1 if b_down else 0
+    var total = Scalar[dtype](0)
+    var r = 0
+    while r + _UNROLL <= count:
+        var x = _load_batch(a, ai + r * adi, aj + r * (1 - adi), adi, 1 - adi)
+        var y = _load_batch(b, bi + r * bdi, bj + r * (1 - bdi), bdi, 1 - bdi)
+        total += (x * y).reduce_add()
+        r += _UNROLL
+    while r < count:
+        total += (
+            a[Coord(ai + r * adi, aj + r * (1 - adi))]
+            * b[Coord(bi + r * bdi, bj + r * (1 - bdi))]
+        )
+        r += 1
+    return total
+
+
+def _host_dots[
+    dtype: DType,
+    ALay: TensorLayout,
+    RLay: TensorLayout,
+    //,
+    *,
+    rows: Bool = False,
+](
+    a: _View[dtype, ALay, _],
+    i: Int,
+    j: Int,
+    count: Int,
+    v: List[Scalar[dtype]],
+    red: _View[dtype, RLay, _],
+    at: Int,
+):
+    """`red[at + c] = a[i:, j + c] . v` for `count` columns `c`, or
+    `a[i + c, j:] . v` at `rows=True`, on the host. Columns go a vector of
+    them at a time, so a row-major `a` is read along its rows."""
+    comptime lanes = simd_width_of[dtype]()
+    comptime scalar = align_of[Scalar[dtype]]()
+    var length = len(v)
+
+    @always_inline
+    def columns[w: Int](c: Int) {imm}:
+        var total = SIMD[dtype, w](0)
+        for r in range(length):
+            total += a.load[w, alignment=scalar](Coord(i + r, j + c)) * v[r]
+        red.store[w, alignment=scalar](Coord(at + c), total)
+
+    def task(t: Int) {imm}:
+        comptime if rows:
+            var total = SIMD[dtype, lanes](0)
+            var r = 0
+            while r + lanes <= length:
+                total += a.load[lanes, alignment=scalar](
+                    Coord(i + t, j + r)
+                ) * v.unsafe_ptr().unsafe_load[width=lanes](r)
+                r += lanes
+            var tail = total.reduce_add()
+            while r < length:
+                tail += a[Coord(i + t, j + r)] * v[r]
+                r += 1
+            red.store[1](Coord(at + t), tail)
+        else:
+            var c = t * lanes
+            if c + lanes <= count:
+                columns[lanes](c)
+                return
+            while c + 4 <= count:
+                columns[4](c)
+                c += 4
+            while c < count:
+                columns[1](c)
+                c += 1
+
+    # A vectorized multiply-add is about a quarter of the scalar one
+    # `_parallel` counts in.
+    _parallel(
+        task, count if rows else ceildiv(count, lanes), count * length // 4
+    )
+
+
+def _host_vector[
+    dtype: DType, Lay: TensorLayout
+](a: _View[dtype, Lay, _], i: Int, j: Int, count: Int, down: Bool) -> List[
+    Scalar[dtype]
+]:
+    """A dense copy of `count` entries of `a` from `(i, j)`, down a column
+    or along a row, for `_host_dots`."""
+    var out = List[Scalar[dtype]](capacity=count)
+    for r in range(count):
+        out.append(a[Coord(i + r, j) if down else Coord(i, j + r)])
+    return out^
+
+
+@always_inline
 def _at[
     trans: Bool, dtype: DType, Lay: TensorLayout
 ](a: _View[dtype, Lay, _], i: Int, j: Int) -> Scalar[dtype]:
@@ -986,39 +1097,33 @@ def latrd_w[
     var cols = 2 * j + 1
     var slot = 2 * half + 1
 
-    # Phase one: the `2j + 1` reductions, one task each.
+    # Phase one: the `2j + 1` reductions, one task each. The two vectors are
+    # read as `n x 1` matrices.
+    var pm = TileTensor(p.ptr_at_offset(Coord(0)), row_major(Coord(n, 1)))
+    var vm = TileTensor(vpad.ptr_at_offset(Coord(0)), row_major(Coord(n, 1)))
+    var rows = n - first
+
     @always_inline
     def reduce_one(r: Int) {var}:
-        var total = Scalar[dtype](0)
-        for row in range(first, n):
-            var value: Scalar[dtype]
-            if r == 0:
-                value = p[Coord(row)]
-            elif r <= j:
-                value = left[Coord(row, r - 1)]
-            else:
-                value = left[Coord(row, half + r - 1 - j)]
-            total += value * vpad[Coord(row)]
+        var total: Scalar[dtype]
+        if r == 0:
+            total = _strided_dot(pm, first, 0, vm, first, 0, rows)
+        else:
+            var c = r - 1 if r <= j else half + r - 1 - j
+            total = _strided_dot(left, first, c, vm, first, 0, rows)
         red.store[1](Coord(r), total)
 
     comptime if target == "cpu":
-        _parallel(reduce_one, cols, (n - first) * cols * 3)
+        var v = _host_vector(vm, first, 0, rows, down=True)
+        _host_dots(pm, first, 0, 1, v, red, 0)
+        _host_dots(left, first, 0, j, v, red, 1)
+        _host_dots(left, first, half, j, v, red, j + 1)
     else:
 
         @always_inline
         def reduce_all[
             w: Int, alignment: Int = 1
-        ](coord: Coord) {
-            var p,
-            var vpad,
-            var left,
-            var red,
-            var first,
-            var j,
-            var half,
-            var n,
-            var reduce_one,
-        }:
+        ](coord: Coord) {var p, var vpad, var left, var red, var reduce_one}:
             reduce_one(coord_to_index_list(coord)[0])
 
         elementwise[simd_width=1, target=target](reduce_all, Coord(cols), ctx)
@@ -1295,18 +1400,17 @@ def labrd_y[
 
     @always_inline
     def reduce_one(r: Int) {var}:
-        var total = Scalar[dtype](0)
-        if r < j:
-            for row in range(i, m):
-                total += left[Coord(row, k0 + r)] * left[Coord(row, i)]
-        else:
-            for row in range(i, m):
-                total += x[Coord(row, r - j)] * left[Coord(row, i)]
-        red.store[1](Coord(r), total)
+        red.store[1](
+            Coord(r),
+            _strided_dot(left, i, k0 + r, _second_view(left), i, i, m - i) if r
+            < j else _strided_dot(x, i, r - j, left, i, i, m - i),
+        )
 
     if j > 0:
         comptime if target == "cpu":
-            _parallel(reduce_one, 2 * j, (m - i) * 2 * j * 3)
+            var v = _host_vector(left, i, i, m - i, down=True)
+            _host_dots(left, i, k0, j, v, red, 0)
+            _host_dots(x, i, 0, j, v, red, j)
         else:
 
             @always_inline
@@ -1408,19 +1512,30 @@ def labrd_x[
 
     @always_inline
     def reduce_one(r: Int) {var}:
-        var total = Scalar[dtype](0)
-        if r <= j:
-            for col in range(i + 1, n):
-                total += y[Coord(col, r)] * right[Coord(i, col)]
-        else:
-            for col in range(i + 1, n):
-                total += (
-                    right[Coord(k0 + r - j - 1, col)] * right[Coord(i, col)]
-                )
-        red.store[1](Coord(r), total)
+        var first = i + 1
+        var length = n - first
+        red.store[1](
+            Coord(r),
+            _strided_dot(
+                y, first, r, right, i, first, length, b_down=False
+            ) if r
+            <= j else _strided_dot(
+                right,
+                k0 + r - j - 1,
+                first,
+                _second_view(right),
+                i,
+                first,
+                length,
+                a_down=False,
+                b_down=False,
+            ),
+        )
 
     comptime if target == "cpu":
-        _parallel(reduce_one, 2 * j + 1, (n - i) * (2 * j + 1) * 3)
+        var u = _host_vector(right, i, i + 1, n - i - 1, down=False)
+        _host_dots(y, i + 1, 0, j + 1, u, red, 0)
+        _host_dots[rows=True](right, k0, i + 1, j, u, red, j + 1)
     else:
 
         @always_inline
@@ -1563,13 +1678,14 @@ def lahr2_column[
     # Phase two: `w = V^T b`, one dot product per panel column.
     @always_inline
     def reduce_one(c: Int) {var}:
-        var total = Scalar[dtype](0)
-        for row in range(k0 + 1, n):
-            total += v[Coord(row, k0 + c)] * a[Coord(row, i)]
-        red.store[1](Coord(c), total)
+        red.store[1](
+            Coord(c),
+            _strided_dot(v, k0 + 1, k0 + c, a, k0 + 1, i, n - k0 - 1),
+        )
 
     comptime if target == "cpu":
-        _parallel(reduce_one, j, (n - k0) * j * 3)
+        var b = _host_vector(a, k0 + 1, i, n - k0 - 1, down=True)
+        _host_dots(v, k0 + 1, k0, j, b, red, 0)
     else:
 
         @always_inline
@@ -1688,14 +1804,17 @@ def lahr2_y[
 
     @always_inline
     def reduce_one(c: Int) {var}:
-        var total = Scalar[dtype](0)
-        for row in range(i + 1, n):
-            total += v[Coord(row, k0 + c)] * v[Coord(row, i)]
-        red.store[1](Coord(c), total)
+        red.store[1](
+            Coord(c),
+            _strided_dot(
+                v, i + 1, k0 + c, _second_view(v), i + 1, i, n - i - 1
+            ),
+        )
 
     if j > 0:
         comptime if target == "cpu":
-            _parallel(reduce_one, j, (n - i) * j * 3)
+            var dense = _host_vector(v, i + 1, i, n - i - 1, down=True)
+            _host_dots(v, i + 1, k0, j, dense, red, 0)
         else:
 
             @always_inline

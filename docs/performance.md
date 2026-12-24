@@ -1484,6 +1484,36 @@ is a whole solve, two waits an iteration. Before the products were batched by
 nonzeros and the solvers updated their vectors in place, the last row read
 19.7 us, 563.5 us and 32.10 ms.
 
+### Spectral routines (`float32`, `n = 1024`, best of five, ms)
+
+CPU is the Xeon 8559C, against SciPy 1.18 on the same machine:
+
+| Routine | before | after | SciPy |
+|---|---:|---:|---:|
+| `eigh` | 516 | 263 | 176 |
+| `svd` | 1,043 | 522 | 207 |
+| `eigvals` | 494 | 427 | 352 |
+| `eigvalsh` | 140 | 144 | 44 |
+| `svdvals` | 202 | 182 | 106 |
+
+GPU is the B200, before and after:
+
+| Routine | before | after |
+|---|---:|---:|
+| `eigh` | 288 | 126 |
+| `svd` | 402 | 286 |
+| `eigvals` | 438 | 295 |
+| `eigvalsh` | 66 | 66 |
+| `svdvals` | 97 | 97 |
+
+On the host, the plane rotations are applied straight to the vectors, each
+worker carrying a batch over 32 columns in a dense copy. The dense copy
+matters: at `n = 1024` a row is 4,096 bytes, so rows share cache sets, and
+without it a rotation of four vectors took 190 ns. On the device, the panel's
+dot products issue eight loads before waiting on one, and the reductions no
+longer wait for the device once per column. `eigvalsh` and `svdvals` take the
+two-stage reduction, which none of this touches.
+
 ### CPU — Intel Xeon Platinum 8559C (`float32`, host-only)
 
 - **Elementwise Gaussian (67,108,864 elements)**: **numax `map_threaded`

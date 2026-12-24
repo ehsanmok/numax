@@ -38,9 +38,11 @@ from numax.core._repr import write_struct
 from layout import Coord, TileTensor, coord_to_index_list
 from layout.layout import TensorLayout, row_major
 from numax.core._drive import _precise_matmul
-from numax.core._drive import elementwise
+from numax.core._drive import _parallel, elementwise
 from max.gpu.host import DeviceContext
 from std.builtin.sort import sort as _std_sort
+from std.math import ceildiv
+from std.memory import unsafe_memcpy
 from std.math import copysign as _copysign, hypot as _hypot, sqrt as _sqrt
 from std.sys.info import align_of, simd_width_of
 
@@ -262,7 +264,6 @@ def _sytrd_run[
                     grid_dim=1,
                     block_dim=_PANEL_THREADS,
                 )
-                ctx.synchronize()
             else:
                 sytd2_column(wv, vv, tv, sv, Int32(k0 + j), Int32(n))
 
@@ -511,7 +512,6 @@ def _subtract_panel[
         elementwise[simd_width=1, target=_target[gpu]()](
             narrow, Coord(rows, cols), ctx
         )
-        ctx.synchronize()
         return
 
     @always_inline
@@ -571,6 +571,12 @@ nothing well-formed approaches, since a Wilkinson-shifted QL step converges
 cubically once the off-diagonal is small. Reaching it means `e` carries a
 NaN or an infinity, and the raise says so rather than looping forever.
 """
+
+
+comptime _ROTATION_STRIP = 32
+"""Columns of `Z^T` a host worker carries a batch of rotations over at once:
+two to four vectors wide, so that at order 4096 a strip is about 1 MB and
+stays in a core's own cache."""
 
 
 struct _RotationBatch[
@@ -634,6 +640,9 @@ struct _RotationBatch[
     acts on `U^T`'s rows as `U^T <- G^T U^T`. That is `O(w)` per entry
     against `O(N)`, so the host term falls from `O(N^3)` to
     `O(block * N^2)` and the `O(N^3)` lands in `linalg.matmul`.
+
+    All of that is for a device. The host applies the batch in stream order
+    straight to `Z^T`'s rows instead (`_apply_on_host`).
 
     At `vectors=False` nothing is ever pushed, so every buffer here is a
     one-element allocation and `eigvalsh`, `svdvals` and `eigvals` share
@@ -807,6 +816,10 @@ struct _RotationBatch[
         var count = len(self.rot_index)
         if count == 0:
             return
+        comptime if not Self.gpu:
+            self._apply_on_host()
+            self._clear()
+            return
         var cols = self.order
 
         # Bucket the batch by group, stably, so each group's entries keep
@@ -878,7 +891,10 @@ struct _RotationBatch[
             )
             _precise_matmul[target=_target[Self.gpu]()](out, ut, staged, ctx)
             ctx.synchronize()
+        self._clear()
 
+    def _clear(mut self):
+        """Empty the log."""
         self.rot_index.clear()
         self.rot_sweep.clear()
         self.rot_kind.clear()
@@ -903,66 +919,131 @@ struct _RotationBatch[
         the unblocked body's lines run on rows `a ..` of `U^T` instead of
         on columns `i ..` of `Z`, with `a = i - c_lo`.
         """
-        comptime lanes = simd_width_of[Self.dtype]()
         for k in range(w * w):
             self.ut_host[k] = Scalar[Self.dtype](0)
         for k in range(w):
             self.ut_host[k * w + k] = Scalar[Self.dtype](1)
-
-        var p = self.ut_host.unsafe_ptr()
+        var p = self.ut_host.unsafe_ptr().unsafe_origin_cast[
+            MutUntrackedOrigin
+        ]()
         for entry in range(first, last):
             var k = ordered[entry]
-            var ra = (self.rot_index[k] - c_lo) * w
-            var rb = ra + w
-            comptime if Self.reach > 1:
-                if self.rot_kind[k] != 0:
-                    var order3 = self.rot_kind[k] == 2
-                    var x = self.rot_cos[k]
-                    var y = self.rot_sin[k]
-                    var zz = self.rot_z[k]
-                    var q = self.rot_q[k]
-                    var r = self.rot_r[k]
-                    var rc = rb + w
-                    var col = 0
-                    while col + lanes <= w:
-                        var ua = p.unsafe_load[width=lanes](ra + col)
-                        var ub = p.unsafe_load[width=lanes](rb + col)
-                        var pr = ua + q * ub
-                        if order3:
-                            var uc = p.unsafe_load[width=lanes](rc + col)
-                            pr = ua + q * ub + r * uc
-                            p.unsafe_store(rc + col, uc - pr * zz)
-                        p.unsafe_store(rb + col, ub - pr * y)
-                        p.unsafe_store(ra + col, ua - pr * x)
-                        col += lanes
-                    while col < w:
-                        var ua = p[unsafe_offset=ra + col]
-                        var ub = p[unsafe_offset=rb + col]
-                        var pr = ua + q * ub
-                        if order3:
-                            var uc = p[unsafe_offset=rc + col]
-                            pr = ua + q * ub + r * uc
-                            p[unsafe_offset=rc + col] = uc - pr * zz
-                        p[unsafe_offset=rb + col] = ub - pr * y
-                        p[unsafe_offset=ra + col] = ua - pr * x
-                        col += 1
-                    continue
+            self._transform(k, p, self.rot_index[k] - c_lo, w)
 
-            var c = self.rot_cos[k]
-            var s = self.rot_sin[k]
-            var col = 0
-            while col + lanes <= w:
-                var ua = p.unsafe_load[width=lanes](ra + col)
-                var ub = p.unsafe_load[width=lanes](rb + col)
-                p.unsafe_store(rb + col, s * ua + c * ub)
-                p.unsafe_store(ra + col, c * ua - s * ub)
-                col += lanes
-            while col < w:
-                var ua = p[unsafe_offset=ra + col]
-                var ub = p[unsafe_offset=rb + col]
-                p[unsafe_offset=rb + col] = s * ua + c * ub
-                p[unsafe_offset=ra + col] = c * ua - s * ub
-                col += 1
+    @always_inline
+    def _transform(
+        self,
+        k: Int,
+        p: Pointer[Scalar[Self.dtype], MutUntrackedOrigin],
+        row: Int,
+        stride: Int,
+    ):
+        """Apply logged entry `k` to rows `row ..` of the dense row-major
+        matrix of `stride` columns at `p`. `p` is untracked because `self`
+        owns what it points into and lends it here twice."""
+        comptime lanes = simd_width_of[Self.dtype]()
+        var ra = row * stride
+        var rb = ra + stride
+        var x = self.rot_cos[k]
+        var y = self.rot_sin[k]
+        comptime if Self.reach > 1:
+            if self.rot_kind[k] != 0:
+                var order3 = self.rot_kind[k] == 2
+                var zz = self.rot_z[k]
+                var q = self.rot_q[k]
+                var r = self.rot_r[k]
+                var rc = rb + stride
+
+                @always_inline
+                def reflect[
+                    w: Int
+                ](col: Int) {
+                    var p,
+                    var order3,
+                    var x,
+                    var y,
+                    var zz,
+                    var q,
+                    var r,
+                    var ra,
+                    var rb,
+                    var rc,
+                }:
+                    var ua = p.unsafe_load[width=w](ra + col)
+                    var ub = p.unsafe_load[width=w](rb + col)
+                    var pr = ua + q * ub
+                    if order3:
+                        var uc = p.unsafe_load[width=w](rc + col)
+                        pr = ua + q * ub + r * uc
+                        p.unsafe_store(rc + col, uc - pr * zz)
+                    p.unsafe_store(rb + col, ub - pr * y)
+                    p.unsafe_store(ra + col, ua - pr * x)
+
+                var col = 0
+                while col + lanes <= stride:
+                    reflect[lanes](col)
+                    col += lanes
+                while col < stride:
+                    reflect[1](col)
+                    col += 1
+                return
+
+        @always_inline
+        def rotate[w: Int](col: Int) {var p, var x, var y, var ra, var rb}:
+            var ua = p.unsafe_load[width=w](ra + col)
+            var ub = p.unsafe_load[width=w](rb + col)
+            p.unsafe_store(rb + col, y * ua + x * ub)
+            p.unsafe_store(ra + col, x * ua - y * ub)
+
+        var col = 0
+        while col + lanes <= stride:
+            rotate[lanes](col)
+            col += lanes
+        while col < stride:
+            rotate[1](col)
+            col += 1
+
+    def _apply_on_host(mut self):
+        """The batch applied in stream order straight to `Z^T`'s rows.
+
+        A core has no use for the GEMMs: the rows are contiguous, and the
+        columns are independent, so each worker carries every entry over a
+        strip of columns narrow enough that the strip stays in its cache.
+        """
+        var count = len(self.rot_index)
+        var cols = self.order
+        var strips = ceildiv(cols, _ROTATION_STRIP)
+        ref batch = self
+        var p = (
+            self.zt.tile().unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
+        )
+
+        def strip(at: Int) {imm batch, var p, var count, var cols}:
+            var first = at * _ROTATION_STRIP
+            var wide = min(_ROTATION_STRIP, cols - first)
+            # Worked on in a dense copy: rows a power of two apart in `Z^T`
+            # fall in the same few cache sets and evict one another.
+            var dense = List[Scalar[Self.dtype]](
+                unsafe_uninit_length=cols * wide
+            )
+            var d = dense.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
+            for row in range(cols):
+                unsafe_memcpy(
+                    dest=d.unsafe_offset(row * wide),
+                    src=p.unsafe_offset(row * cols + first),
+                    count=wide,
+                )
+            for k in range(count):
+                batch._transform(k, d, batch.rot_index[k], wide)
+            for row in range(cols):
+                unsafe_memcpy(
+                    dest=p.unsafe_offset(row * cols + first),
+                    src=d.unsafe_offset(row * wide),
+                    count=wide,
+                )
+            _ = dense^
+
+        _parallel(strip, strips, 4 * count * cols)
 
 
 def _tql[
@@ -2085,7 +2166,6 @@ def _gehrd_run[
                     grid_dim=1,
                     block_dim=_PANEL_THREADS,
                 )
-                ctx.synchronize()
             else:
                 sytd2_column(wv, vv, tv, sv, Int32(i), Int32(n))
 
@@ -2953,7 +3033,6 @@ def _left_products[
         result.tile().ptr_at_offset(Coord(0)), row_major(Coord(1, n))
     )
     _precise_matmul[target=_target[gpu]()](out, row, _mut_view(a), ctx)
-    ctx.synchronize()
     return result^
 
 
@@ -2995,7 +3074,6 @@ def _row_of[
         out.tile().ptr_at_offset(Coord(0)), row_major(Coord(1, n))
     )
     pack_block[target=_target[gpu]()](_mut_view(dense), dst, k, 0, 1, n, ctx)
-    ctx.synchronize()
     return out^
 
 
@@ -3349,7 +3427,6 @@ def _gebrd_run[
                     grid_dim=1,
                     block_dim=_PANEL_THREADS,
                 )
-                ctx.synchronize()
             else:
                 gebd2_col(wv, lv, tlv, sv, Int32(i), Int32(m))
 
@@ -3391,7 +3468,6 @@ def _gebrd_run[
                         grid_dim=1,
                         block_dim=_PANEL_THREADS,
                     )
-                    ctx.synchronize()
                 else:
                     gebd2_row(wv, rv, trv, sv, Int32(i), Int32(n))
 

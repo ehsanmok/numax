@@ -95,7 +95,7 @@ def _wide(a: List[Float32]) -> List[Float64]:
 
 def test_internal_product_is_float32_precise() raises:
     var gpu = DeviceContext()
-    for shape in [(200, 32, 200), (64, 300, 5), (33, 17, 1)]:
+    for shape in [(200, 32, 200), (64, 300, 5), (33, 17, 1), (1, 300, 200)]:
         var m = shape[0]
         var k = shape[1]
         var n = shape[2]

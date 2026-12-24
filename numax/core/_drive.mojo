@@ -337,8 +337,13 @@ def _precise_matmul[
     b: TileTensor[address_space=.generic, ...],
     ctx: DeviceContext,
 ) raises:
-    """`_precise_matmul` without an epilogue; see that overload."""
+    """`_precise_matmul` without an epilogue; see that overload. A product
+    of one row or one column is not split: MAX sends it to a GEMV that keeps
+    `float32`'s precision already."""
     comptime if target == "gpu" and a.dtype == DType.float32:
+        if not transpose_b and (c.dim[0]() == 1 or c.dim[1]() == 1):
+            _max_matmul[target=target](c, a, b, ctx)
+            return
         var split = _Split[transpose_b](a, b, ctx)
         _max_matmul[transpose_b=transpose_b, target=target](
             c, split.left(), split.right(), ctx

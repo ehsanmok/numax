@@ -247,7 +247,9 @@ has each algorithm and its ceiling.
   the eigenvectors of `A` come back as `inner(q, zt)` under
   `transpose_b=True`, never transposing it. The host keeps
   `O(block * n^2)` of contiguous-row work building the products, and
-  `block == 1` recovers the unblocked algorithm exactly. Forming the
+  `block == 1` recovers the unblocked algorithm exactly. On the host the
+  batch is applied directly to `Z^T`'s rows, 32 columns a worker, since a
+  core gains nothing from forming the products. Forming the
   reduction's own `Q` -- LAPACK's `orgtr` and `orghr` -- is blocked too,
   and by reuse rather than by a second implementation: `sytrd` and
   `hessenberg` take the same `block` -- on `sytrd` it is the reduction
