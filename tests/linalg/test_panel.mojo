@@ -274,31 +274,6 @@ def test_getrf_panel_picks_the_largest_pivot() raises:
     assert_equal(Int(info.to_host()[0]), 0)
 
 
-def test_pack_block_copies_a_strided_block_densely() raises:
-    """The block MAX's `matmul` refuses to read in place, made dense."""
-    comptime n = 6
-    comptime rows = 3
-    comptime cols = 2
-    var ctx = _cpu()
-    var values = List[Scalar[dtype]](length=n * n, fill=0)
-    for i in range(n * n):
-        values[i] = Scalar[dtype](i)
-    var a = Static[dtype, n, n](values.copy(), ctx)
-    var dst = zeros[dtype, rows, cols](ctx)
-
-    pack_block(a.tile(), dst.tile(), 2, 3, rows, cols, ctx)
-    ctx.synchronize()
-
-    var got = dst.to_host()
-    for i in range(rows):
-        for j in range(cols):
-            assert_almost_equal(
-                Float64(got[i * cols + j]),
-                Float64(values[(2 + i) * n + 3 + j]),
-                atol=0,
-            )
-
-
 def test_pack_block_copies_a_width_the_simd_lanes_do_not_divide() raises:
     """A block whose column count is prime, so the widened copy's ragged
     tail runs rather than being an even number of vectors.

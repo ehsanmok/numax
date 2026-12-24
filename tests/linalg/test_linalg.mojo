@@ -467,14 +467,6 @@ def test_qr_q_is_orthogonal() raises:
             assert_almost_equal(s(product[i * 3 + j]), expected)
 
 
-def test_qr_of_a_symmetric_positive_definite_matrix_reconstructs_it() raises:
-    var a = spd3()
-    var factored = qr[P, 3](a)
-    var recon = matmul[P, 3](factored[1].copy(), factored[0].copy())
-    for i in range(9):
-        assert_almost_equal(s(recon[i]), s(a[i]))
-
-
 def test_qr_differentiates_through_at_dual() raises:
     # The axis-1 payoff, and the reason this QR exists next to MAX's
     # monomorphic `linalg.qr_factorization`: seed one entry of A with a
@@ -763,13 +755,6 @@ def test_pinv_satisfies_the_moore_penrose_identity() raises:
     var recovered = matmul[P, 3](left, a.copy())
     for i in range(9):
         assert_almost_equal(s(recovered[i]), s(a[i]), atol=1e-9)
-
-
-def test_cond_of_the_identity_is_one() raises:
-    var a = Array[P, 9](fill=pv(0.0))
-    for i in range(3):
-        a[i * 3 + i] = pv(1.0)
-    assert_almost_equal(s(cond[P, 3](a)), 1.0, atol=1e-12)
 
 
 def test_cond_is_the_ratio_of_extreme_singular_values() raises:

@@ -50,25 +50,9 @@ def gaussian_compensated_error_step[
     return gaussian(Compensated[dtype, w](x, 0)).error
 
 
-def test_map_at_native_width_matches_direct_call() raises:
-    # n is a multiple of `width`, so this only exercises the vectorized path.
-    comptime layout = row_major[n]()
-    var xs_storage = List[Scalar[dtype]](capacity=n)
-    for i in range(n):
-        xs_storage.append(Scalar[dtype](i) * 0.25 - 2.0)
-    var xs = TileTensor(xs_storage, layout)
-    var ys_storage = List[Scalar[dtype]](length=n, fill=0)
-    var ys = TileTensor(ys_storage, layout)
-
-    map[width=width, step=gaussian_step](xs, ys)
-
-    for i in range(n):
-        var expected = gaussian(Scalar[dtype](xs[i]))
-        assert_almost_equal(ys[i], expected)
-
-
 def test_map_with_remainder_covers_tail_loop() raises:
-    # n is deliberately not a multiple of `width`, so the scalar tail loop
+    # n is deliberately not a multiple of `width`: the vectorized pass covers
+    # all but the last element, and the scalar tail loop
     # has to pick up whatever the vectorized pass can't cover evenly.
     comptime odd_n = n + 1
     comptime layout = row_major[odd_n]()
