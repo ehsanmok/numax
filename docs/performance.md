@@ -1430,6 +1430,41 @@ B200, `float32`, microseconds per call over ten queued calls, best of 30:
 `pixi run tests-gpu-lanes` runs the device suite at 8. The define has been
 measured on this card only.
 
+### Derivatives traced at compile time
+
+`grad`, `hvp`, `hessian` and `jacobian` against the same calls before they
+were traced, when they ran at `Gradient`. The objective is the
+`n`-dimensional Rosenbrock function; the Jacobian is of `2n` residuals
+`exp(c x_i) x_j`. `float64`, nanoseconds per call, one core of the Xeon,
+best of 30:
+
+| `n` | `grad` | `hvp` | `hessian` | `jacobian` |
+|---:|---:|---:|---:|---:|
+| 2 | 14.9 → 1.2 | 64 → 1.6 | 130 → 2.6 | 69 → 10.5 |
+| 4 | 271 → 3.3 | 372 → 4.1 | 1,557 → 8.8 | 235 → 19.0 |
+| 8 | 634 → 7.9 | 1,888 → 8.6 | 13,933 → 7.5 | 553 → 39.4 |
+| 16 | 3,438 → 22.7 | falls back | falls back | 3,007 → 94.1 |
+| 24 | 6,487 → 24.3 | falls back | falls back | 3,760 → 175 |
+
+"Falls back" is a derivative of more than 512 operations, which still runs
+at `Gradient` and costs what it did. The limit is there for the compiler:
+a traced gradient adds about 1 second to a build at 220 operations and 2
+seconds at 460.
+
+The same `grad` inside a device kernel, over 16,777,216 points on the B200
+at `float32`, microseconds per launch:
+
+| `n` | at `Gradient` | traced |
+|---:|---:|---:|
+| 2 | 154 | 86 |
+| 4 | 5,004 | 192 |
+| 8 | 22,032 | 2,775 |
+| 16 | 95,896 | 7,387 |
+
+With one input there is nothing to gain: over 23 special functions, tracing
+ran at 0.55x to 1.3x the speed of `Dual`, mostly below 1x, so `deriv` and `map_deriv`
+stay on `Dual`.
+
 ## NVIDIA B200 (SM100) and Intel Xeon Platinum 8559C full baseline (v0.4)
 
 Measured on the same machine: **Intel Xeon Platinum 8559C** (host) and

@@ -176,10 +176,11 @@ and NumPy's and SciPy's names on top, in a language with no JIT.
   the set whose components are each themselves a tensor. The two tiers are
   a real choice, not a staging area; [`architecture.md`](architecture.md)
   has the seam.
-- **Reverse-mode autodiff or large parameter vectors.** `Gradient[T, n]` is
-  forward-mode and its cost grows with `n`. A tape was prototyped, ran
-  inside a Metal kernel, and lost to `Gradient` below about sixteen
-  variables; [`parity.md`](parity.md) records the numbers.
+- **Training-scale autodiff.** `grad` differentiates in reverse, but it
+  unrolls the derivative at compile time, which suits tens of parameters
+  and a few hundred operations. Past that it runs at `Gradient`, whose cost
+  grows with the number of inputs. Nothing here differentiates a function of
+  whole `Tensor`s; [`parity.md`](parity.md) has the reasoning.
 - **Sound interval arithmetic, or an enclosure through every special
   function.** Bounds are computed in round-to-nearest; `inflate` is the
   opt-in widening. Monotone kernels enclose exactly and polynomial branches

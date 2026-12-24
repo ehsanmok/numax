@@ -15,6 +15,9 @@ against `FloatLike` run unchanged at native `SIMD`/`Float32`/`Float64`
 (via Mojo 1.3's retroactive `__extension SIMD(FloatLike)`), `Dual` (exact
 forward-mode derivatives), `Gradient` (full gradients), `Compensated`
 (extended precision), `Complex`, `Interval`, or `Decimal`, and they nest.
+`grad`, `jacobian`, `hvp`, and `hessian` go further: the compiler traces the
+kernel, differentiates it in reverse, and unrolls the result, so a gradient is
+plain arithmetic a GPU thread can run.
 
 Subpackages cover dense and sparse linear algebra, FFTs with `ComplexTensor`,
 signal processing, special functions, statistics and distributions,

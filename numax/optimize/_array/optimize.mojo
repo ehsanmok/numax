@@ -21,8 +21,8 @@ method (`brentq[f, dtype=float32](...)`).
 
 The objective function is a different matter, and this is the whole point of
 the module. `f` is still an ordinary `FloatLike` kernel -- written once,
-generic over its own conformer -- so the *optimizer* evaluates it at `Dual`
-or `Gradient` and gets exact derivatives out, to machine precision, with no
+generic over its own conformer -- so the *optimizer* differentiates it,
+at `Dual` or through `value_and_grad`, and gets exact derivatives out, to machine precision, with no
 adjoint rule and no finite-difference step size to tune:
 
 ```mojo
@@ -31,8 +31,7 @@ def rosenbrock[U: FloatLike](v: Array[U, 2]) -> U:
     var b = v[1] - (v[0] * v[0])
     return a * a + U.constant(100.0) * b * b
 
-# BFGS gets the exact gradient by calling that same function at
-# `Gradient[Float64, 2]` -- one call, both partials.
+# BFGS gets the exact gradient of that same function, both partials.
 var result = bfgs[2, rosenbrock](start)
 ```
 
@@ -72,8 +71,8 @@ eventually be wrong about something quiet.
 from numax.core._repr import write_struct
 from std.collections import Array
 
+from ...core.autodiff import grad, jacobian, value_and_grad
 from ...core.dual import Dual
-from ...core.gradient import Gradient
 from ...core.numeric import FloatLike
 from ...linalg._array.cholesky import cholesky, cholesky_solve
 
@@ -1020,18 +1019,17 @@ def bfgs[
 ) -> ArrayMinimizeResult[n_vars, dtype] where dtype.is_floating_point():
     """Minimize `f` by BFGS with a backtracking line search.
 
-    **The gradient is exact.** `f` is evaluated once per iteration at
-    `Gradient[_P, n_vars]`, which returns `f(x)` and all
-    `n_vars` partial derivatives from that single call, by the chain rule.
+    **The gradient is exact.** `value_and_grad[f]` returns `f(x)` and all
+    `n_vars` partial derivatives in one call, by the chain rule.
     No finite differences, so no step size to choose and none of the
     accuracy loss that choice costs: a central difference is limited to
     about `sqrt(eps)` relative accuracy no matter how carefully the step is
-    picked, while forward-mode AD is as accurate as the function value.
+    picked, while automatic differentiation is as accurate as the function value.
 
     That is what makes this different from a SciPy port. `f` is an ordinary
     `FloatLike` kernel -- the same one a caller might evaluate at `SIMD`
-    for speed, at `Compensated` for precision, or here at `Gradient` for
-    derivatives -- and the optimizer picks the conformer it needs.
+    for speed, at `Compensated` for precision, or have
+    differentiated, as here.
 
     The inverse-Hessian approximation `H` starts at the identity and is
     updated by the standard BFGS formula. The line search backtracks by
@@ -1164,8 +1162,8 @@ def cg[
     """Minimize `f` by nonlinear conjugate gradients (Polak-Ribiere).
     `scipy.optimize.minimize(method="CG")`.
 
-    The same exact gradient `bfgs` uses, from one `Gradient[_P, n_vars]`
-    evaluation per iteration. What differs is the memory: `bfgs` carries an
+    The same exact gradient `bfgs` uses, from one
+    `value_and_grad` per iteration. What differs is the memory: `bfgs` carries an
     `n_vars x n_vars` inverse Hessian and this carries one direction vector,
     so the per-iteration cost is `O(n_vars)` against `O(n_vars^2)`. It is
     the method to reach for when `n_vars` is large enough that the matrix is
@@ -1326,8 +1324,8 @@ def nelder_mead[
     derivative to look at, and it is why `tol` here is not comparable to
     `bfgs`'s gradient tolerance.
 
-    `ArrayMinimizeResult.grad_norm` is still filled in, by one extra evaluation
-    at `Gradient` after the loop. Nelder-Mead does not use it, but a
+    `ArrayMinimizeResult.grad_norm` is still filled in, by one gradient
+    after the loop. Nelder-Mead does not use it, but a
     caller deserves to know how flat the point it stopped at actually is --
     a large gradient norm at a converged simplex means the simplex
     collapsed rather than found anything.
@@ -1434,15 +1432,10 @@ def nelder_mead[
     for j in range(n_vars):
         best[j] = points[j]
 
-    var seeded = Array[Gradient[_P, n_vars], n_vars](
-        fill=Gradient[_P, n_vars].constant(0.0)
-    )
-    for i in range(n_vars):
-        seeded[i] = Gradient[_P, n_vars].variable(best[i], i)
-    var evaluated = f[Gradient[_P, n_vars]](seeded)
+    var slope = grad[f](best)
     var grad_norm: Scalar[dtype] = 0
     for i in range(n_vars):
-        grad_norm = max(grad_norm, abs(evaluated.grad[i]))
+        grad_norm = max(grad_norm, abs(slope[i]))
 
     return ArrayMinimizeResult[n_vars, dtype](
         best^, values[0], grad_norm, iteration, converged
@@ -1536,7 +1529,7 @@ def _slope_along[
     """`phi'(alpha)` for `phi(alpha) = f(x + alpha * direction)`, with
     `phi(alpha)` left in `value`.
 
-    One `Gradient` evaluation gives both, so a line search that needs the
+    `value_and_grad` gives both, so a line search that needs the
     slope costs no more than one that needs only the value -- which is what
     makes a Wolfe search affordable here and is the reason `_wolfe_step`
     exists rather than a cheaper backtracking loop.
@@ -1675,8 +1668,8 @@ def root[
     square system's root is exactly a zero of `sum(f(x)**2)`, and
     Levenberg-Marquardt is the method that gets there from a poor start
     where a plain Newton step diverges. This is a genuine reuse rather than
-    a second implementation -- the Jacobian is `f` evaluated once at
-    `Gradient[_P, n]`, exactly as it is there, so there is no `jac`
+    a second implementation -- the Jacobian is `jacobian[f]`,
+    exactly as it is there, so there is no `jac`
     argument here either.
 
     **Check `f_x`, not `converged`.** The convergence test is
@@ -1724,30 +1717,19 @@ def _value_and_grad[
     n_vars: Int,
     f: def[U: FloatLike](Array[U, n_vars]) thin -> U,
 ](
-    x: Array[Scalar[dtype], n_vars], mut grad: Array[Scalar[dtype], n_vars]
+    x: Array[Scalar[dtype], n_vars], mut slope: Array[Scalar[dtype], n_vars]
 ) -> Scalar[dtype] where dtype.is_floating_point():
-    """`f(x)` and every partial derivative at `x`, from one evaluation.
+    """`f(x)` and every partial derivative at `x`, exactly, from
+    `value_and_grad`. A forward difference would cost `n_vars + 1` calls and
+    cap accuracy near `sqrt(eps)`.
 
-    The whole point of the conformer tier in one function: seeding each
-    coordinate as a `Gradient[_P, n_vars]` variable and calling `f` once
-    returns the value and all `n_vars` partials by the chain rule, exactly.
-    A forward difference would cost `n_vars + 1` calls and cap accuracy near
-    `sqrt(eps)`.
-
-    `grad` is filled in place rather than returned beside the value because
+    `slope` is filled in place rather than returned beside the value because
     a caller that already owns the destination -- which every driver here
     does, across iterations -- should not allocate a second one per step.
     """
-    comptime _P = Scalar[dtype]
-    var seeded = Array[Gradient[_P, n_vars], n_vars](
-        fill=Gradient[_P, n_vars].constant(0.0)
-    )
-    for i in range(n_vars):
-        seeded[i] = Gradient[_P, n_vars].variable(x[i], i)
-    var evaluated = f[Gradient[_P, n_vars]](seeded)
-    for i in range(n_vars):
-        grad[i] = evaluated.grad[i]
-    return evaluated.value
+    var at = value_and_grad[f](x)
+    slope = at[1].copy()
+    return at[0]
 
 
 def _evaluate_at[
@@ -1850,10 +1832,8 @@ def least_squares[
     """Minimize `sum(residuals(x)**2) / 2` by Levenberg-Marquardt.
     `scipy.optimize.least_squares`.
 
-    **The Jacobian is exact, and it costs one evaluation.** `residuals` is
-    called at `Gradient[_P, n_params]`, so every residual comes back
-    carrying all `n_params` of its partial derivatives -- the entire
-    `n_resid x n_params` Jacobian from a single call, by the chain rule.
+    **The Jacobian is exact.** `jacobian[residuals]` gives the entire
+    `n_resid x n_params` matrix from a single call, by the chain rule.
     SciPy's default is a forward difference costing `n_params + 1` calls
     and capping accuracy near `sqrt(eps)`; there is no step size here to
     choose and nothing to trade off.
@@ -1882,28 +1862,18 @@ def least_squares[
     var damping: Scalar[dtype] = 1e-3
 
     for iteration in range(max_iter):
-        var seeded = Array[Gradient[_P, n_params], n_params](
-            fill=Gradient[_P, n_params].constant(0.0)
-        )
-        for i in range(n_params):
-            seeded[i] = Gradient[_P, n_params].variable(x[i], i)
-        var evaluated = residuals[Gradient[_P, n_params]](seeded)
-
-        var residual = Array[Scalar[dtype], n_resid](fill=0)
-        var jacobian = Array[Scalar[dtype], n_resid * n_params](fill=0)
+        var residual = residuals[Scalar[dtype]](x)
+        var J = jacobian[residuals](x)
         cost = 0
         for k in range(n_resid):
-            residual[k] = evaluated[k].value
             cost += residual[k] * residual[k]
-            for j in range(n_params):
-                jacobian[k * n_params + j] = evaluated[k].grad[j]
         cost = cost / 2
 
         grad_norm = 0
         for j in range(n_params):
             var slope: Scalar[dtype] = 0
             for k in range(n_resid):
-                slope += jacobian[k * n_params + j] * residual[k]
+                slope += J[k * n_params + j] * residual[k]
             grad_norm = max(grad_norm, abs(slope))
         if grad_norm < tol:
             return ArrayMinimizeResult[n_params, dtype](
@@ -1913,7 +1883,7 @@ def least_squares[
         var accepted = False
         var candidate = Array[Scalar[dtype], n_params](fill=0)
         for _ in range(30):
-            var step = _lm_step[n_params, n_resid](jacobian, residual, damping)
+            var step = _lm_step[n_params, n_resid](J, residual, damping)
             for i in range(n_params):
                 candidate[i] = x[i] + step[i]
 
@@ -1944,6 +1914,18 @@ def least_squares[
     )
 
 
+def _of_one_array[
+    n_params: Int,
+    model: def[U: FloatLike](U, Array[U, n_params]) thin -> U,
+    T: FloatLike,
+](xp: Array[T, 1 + n_params]) -> T:
+    """`model(xp[0], xp[1:])`, the shape `value_and_grad` differentiates."""
+    var p = Array[T, n_params](fill=T.constant(0.0))
+    for i in range(n_params):
+        p[i] = xp[1 + i].copy()
+    return model[T](xp[0].copy(), p)
+
+
 def curve_fit[
     n_params: Int,
     n_points: Int,
@@ -1968,9 +1950,8 @@ def curve_fit[
 
     `model` is an ordinary `FloatLike` kernel -- the same one that
     evaluates the fitted curve afterward at `SIMD` -- and this evaluates
-    it at `Gradient` to get the exact Jacobian in one call per point. The
-    `x` argument is passed as a constant, so only the parameters carry
-    derivatives.
+    it through `value_and_grad` to get the exact Jacobian in one call per
+    point.
 
     The parameter covariance SciPy returns second is not computed. It is
     `(J.T J)^-1` scaled by the residual variance, which needs an
@@ -1984,30 +1965,29 @@ def curve_fit[
     var damping: Scalar[dtype] = 1e-3
 
     for iteration in range(max_iter):
-        var seeded = Array[Gradient[_P, n_params], n_params](
-            fill=Gradient[_P, n_params].constant(0.0)
-        )
+        var xp = Array[Scalar[dtype], 1 + n_params](fill=0)
         for i in range(n_params):
-            seeded[i] = Gradient[_P, n_params].variable(p[i], i)
+            xp[1 + i] = p[i]
 
         var residual = Array[Scalar[dtype], n_points](fill=0)
-        var jacobian = Array[Scalar[dtype], n_points * n_params](fill=0)
+        var J = Array[Scalar[dtype], n_points * n_params](fill=0)
         cost = 0
         for k in range(n_points):
-            var at = Gradient[_P, n_params].constant(0.0)
-            at.value = xdata[k]
-            var predicted = model[Gradient[_P, n_params]](at, seeded.copy())
-            residual[k] = predicted.value - ydata[k]
+            xp[0] = xdata[k]
+            var predicted = value_and_grad[_of_one_array[n_params, model, ...]](
+                xp
+            )
+            residual[k] = predicted[0] - ydata[k]
             cost += residual[k] * residual[k]
             for j in range(n_params):
-                jacobian[k * n_params + j] = predicted.grad[j]
+                J[k * n_params + j] = predicted[1][1 + j]
         cost = cost / 2
 
         grad_norm = 0
         for j in range(n_params):
             var slope: Scalar[dtype] = 0
             for k in range(n_points):
-                slope += jacobian[k * n_params + j] * residual[k]
+                slope += J[k * n_params + j] * residual[k]
             grad_norm = max(grad_norm, abs(slope))
         if grad_norm < tol:
             return ArrayMinimizeResult[n_params, dtype](
@@ -2017,7 +1997,7 @@ def curve_fit[
         var accepted = False
         var candidate = Array[Scalar[dtype], n_params](fill=0)
         for _ in range(30):
-            var step = _lm_step[n_params, n_points](jacobian, residual, damping)
+            var step = _lm_step[n_params, n_points](J, residual, damping)
             for i in range(n_params):
                 candidate[i] = p[i] + step[i]
 

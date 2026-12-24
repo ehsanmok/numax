@@ -26,7 +26,7 @@
 
 `Tensor` owns a MAX `DeviceBuffer` and exposes MAX's `TileTensor`. Operations auto-dispatch to the operand's device when `gpu` is omitted, calling MAX kernels where MAX ships them and extending the rest in MAX's idiom with zero per-vendor code.
 
-Kernels, decompositions, quadrature rules, ODE steps, and root finders written against `FloatLike` run unchanged at `SIMD` (hardware SIMD), `Dual` (exact forward-mode derivatives), `Gradient` (full gradients), `Compensated` (extended precision), `Complex`, `Interval`, or `Decimal`, and they nest.
+Kernels, decompositions, quadrature rules, ODE steps, and root finders written against `FloatLike` run unchanged at `SIMD` (hardware SIMD), `Dual` (exact forward-mode derivatives), `Gradient` (full gradients), `Compensated` (extended precision), `Complex`, `Interval`, or `Decimal`, and they nest. `grad`, `jacobian`, `hvp`, and `hessian` go further: the compiler traces the kernel, differentiates it in reverse, and unrolls the result, so a gradient is plain arithmetic a GPU thread can run.
 
 Subpackages cover dense and sparse linear algebra, FFTs with `ComplexTensor`, signal processing, special functions, statistics and distributions, optimization, ODEs and quadrature, interpolation, spatial geometry, clustering, n-d image processing, arbitrary-precision integers, and `.npy`/`.npz`/text I/O.
 

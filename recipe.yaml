@@ -63,7 +63,10 @@ about:
     written against the FloatLike trait run unchanged at SIMD (hardware
     SIMD), Dual (exact forward-mode derivatives), Gradient (full gradients),
     Compensated (extended precision), Complex, Interval, or Decimal, and they
-    nest for Hessians and holomorphic derivatives.
+    nest for Hessians and holomorphic derivatives. grad, jacobian, hvp, and
+    hessian go further: the compiler traces the kernel, differentiates it in
+    reverse, and unrolls the result, so a gradient is plain arithmetic a GPU
+    thread can run.
 
     Subpackages cover dense and sparse linear algebra, arbitrary-length FFTs
     with ComplexTensor, signal processing, special functions verified against

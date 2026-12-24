@@ -8,9 +8,8 @@ registers.
 
 ## Why the gradient is an argument here and not there
 
-`numax.optimize.minimize` takes no Jacobian and no `jac`: it evaluates
-the objective at `Gradient[_P, n_vars]`, and one call returns the value
-together with every partial derivative, exactly, by the chain rule.
+`numax.optimize.minimize` takes no Jacobian and no `jac`: it calls
+`value_and_grad` on the objective, which returns the value together with every partial derivative, exactly, by the chain rule.
 
 That is structurally unavailable at this tier. A `Tensor` owns a
 `DeviceBuffer[dtype]` and `DType` is MAX's closed enum of machine scalars,

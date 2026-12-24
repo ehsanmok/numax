@@ -7,10 +7,8 @@ exists for fits whose residual vector is too large to sit in registers.
 
 ## Why the Jacobian is an argument here and not there
 
-`numax.optimize.least_squares` takes no Jacobian: it evaluates the
-residuals at `Gradient[_P, n_params]`, and every residual comes back
-carrying all `n_params` partial derivatives, so one call produces the exact
-Jacobian by the chain rule.
+`numax.optimize.least_squares` takes no Jacobian: it calls
+`jacobian` on the residuals, which is exact by the chain rule.
 
 That is structurally unavailable at this tier. A `Tensor` owns a
 `DeviceBuffer[dtype]` and `DType` is MAX's closed enum of machine scalars,

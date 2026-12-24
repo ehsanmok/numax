@@ -73,11 +73,18 @@ decides what a call returns.
 |---|---|---|
 | `SIMD[dtype, width]` | Ordinary `SIMD`, at hardware speed — the baseline every kernel runs at unless you ask for something else. `map` over a `SIMD` kernel measures 0.998x a hand-written raw-SIMD loop | [`core/numeric.mojo`](../numax/core/numeric.mojo) |
 | `Dual[Inner]` | Forward-mode autodiff: `f(x)` and `f'(x)` from one call, by the chain rule built into the arithmetic. Nests for second derivatives | [`core/dual.mojo`](../numax/core/dual.mojo), [`gaussian.mojo`](../examples/basic/gaussian.mojo) |
-| `Gradient[Inner, n_vars]` | Every `∂f/∂xᵢ` from one call, forward-mode: cost grows with `n_vars` (sublinearly — 32 variables cost about 12x one), which is the right trade below a few dozen inputs and the wrong one for a large parameter vector; there is no reverse mode, by measurement ([`parity.md`](parity.md)). Over `Dual` it is a full Hessian and Hessian-vector products | [`core/gradient.mojo`](../numax/core/gradient.mojo), [`hessian.mojo`](../examples/basic/hessian.mojo) |
+| `Gradient[Inner, n_vars]` | Every `∂f/∂xᵢ` from one call, forward-mode, at a cost that grows with `n_vars`. Over `Dual` it is a full Hessian and Hessian-vector products. It is the conformer to hold a value and its partials together; for a gradient alone, `grad` is faster | [`core/gradient.mojo`](../numax/core/gradient.mojo), [`hessian.mojo`](../examples/basic/hessian.mojo) |
 | `Compensated[dtype, width]` | A value carried as `a + b`, with `b` holding the rounding error `a` lost — roughly double `dtype`'s precision, same algorithm | [`core/compensated.mojo`](../numax/core/compensated.mojo), [`statistics.mojo`](../examples/intermediate/statistics.mojo) |
 | `Decimal[width, scale]` | Exact base-10 fixed point (`0.1 + 0.2 == 0.3`), scoped to modest magnitudes and single-digit `scale`; the transcendentals are fixed-iteration series rounded to that grid, so `gamma` lands within a few parts in ten thousand at `scale = 6` | [`core/decimal.mojo`](../numax/core/decimal.mojo), [`enclosures.mojo`](../examples/intermediate/enclosures.mojo) |
 | `Complex[Inner]` | Complex over any other conformer; `Complex[Dual[...]]` differentiates holomorphically | [`core/complex.mojo`](../numax/core/complex.mojo), [`complex.mojo`](../examples/basic/complex.mojo) |
 | `Interval[Inner]` | An enclosure of every `f(x)` for `x` in `[lo, hi]`, including tight `sin`/`cos` over an interval. Exact for monotone kernels (`erf`, `erfc`, `exp`), valid but loose through polynomials (`j0`), and not an enclosure at all through an alternating rational approximation: `gamma` over `[1.5, 2.5]` is `[nan, nan]`, because Lanczos' sum crosses zero as an interval | [`core/interval.mojo`](../numax/core/interval.mojo), [`enclosures.mojo`](../examples/intermediate/enclosures.mojo) |
+
+`deriv`, `value_and_deriv`, `second_deriv`, `grad`, `value_and_grad`,
+`jacobian`, `hvp` and `hessian` differentiate a kernel without naming a
+conformer. Those with several inputs are traced and differentiated in
+reverse by the compiler, so a kernel body can call them and nothing of the
+trace is left at run time
+([`core/autodiff.mojo`](../numax/core/autodiff.mojo)).
 
 Every conformer is `Writable`, so `print(d)` shows a `Dual` as its value and
 derivative, an `Interval` as `[lo, hi]`, a `Complex` as `a + bi`.

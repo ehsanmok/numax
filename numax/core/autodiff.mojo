@@ -1,16 +1,11 @@
-"""Higher-order forward-mode automatic differentiation combinators.
+"""Derivatives of a `FloatLike` kernel, one call each.
 
-**This module is tier 1** for every scalar/array combinator (`deriv`,
-`value_and_deriv`, `second_deriv`, `grad`, `value_and_grad`, `jacobian`,
-`hvp`, `hessian`), and host/reflection-driven for `grad_struct` /
+**This module is tier 1**: every function here may be called inside a device
+kernel, except the reflection-driven `grad_struct` and
 `value_and_grad_struct`.
 
-Because `SIMD` conforms directly to `FloatLike` and `Dual`/`Gradient` nest
-over any `FloatLike`, exact derivatives of any `FloatLike`-generic function
-take one call with no manual seeding or unwrapping:
-
 ```mojo
-from numax import FloatLike, deriv, grad, hessian
+from numax import FloatLike, deriv
 
 def f[T: FloatLike](x: T) -> T:
     return (-(x * x)).exp()
@@ -18,10 +13,22 @@ def f[T: FloatLike](x: T) -> T:
 var df = deriv[f](0.5)            # -0.7788007830714049
 ```
 
-`grad_struct` and `value_and_grad_struct` use Mojo 1.3's `reflect[S]` to
-differentiate with respect to every `Scalar[dtype]` field of an arbitrary user
-struct and return the partial derivatives packed back into the same struct
-type (preserving any non-scalar metadata fields untouched).
+Two mechanisms sit behind the names, and which one runs does not change
+what a call returns beyond rounding:
+
+- **One input** (`deriv`, `value_and_deriv`, `second_deriv`): the kernel runs
+  at `Dual`. Tracing was measured here too and was no faster.
+- **Several inputs** (`grad`, `value_and_grad`, `jacobian`, `hvp`,
+  `hessian`): the compiler records the kernel once, differentiates the
+  recorded expression in reverse and unrolls the result, so all the partials
+  cost a small multiple of one evaluation however many there are.
+  `numax.core._trace` is that engine and `docs/performance.md` has the
+  numbers. A derivative of more than 512 operations, or a kernel that takes
+  `sin`, `cos` or `erfc` of a literal, runs at `Gradient` instead.
+
+`grad_struct` and `value_and_grad_struct` differentiate with respect to every
+`Scalar[dtype]` field of a struct, found by reflection, and return the
+partials in a struct of the same type.
 """
 
 from std.collections import Array
@@ -30,6 +37,13 @@ from std.reflection import reflect
 from .dual import Dual
 from .gradient import Gradient
 from .numeric import FloatLike
+from ._trace import (
+    _emit,
+    _hessian_graph,
+    _hvp_graph,
+    _jacobian_graph,
+    _value_and_grad_graph,
+)
 
 
 def value_and_deriv[
@@ -105,7 +119,7 @@ def value_and_grad[
 ](x: Array[Scalar[dtype], n]) -> Tuple[
     Scalar[dtype], Array[Scalar[dtype], n]
 ] where dtype.is_floating_point():
-    """Evaluate `(f(x), grad f(x))` in one pass via `Gradient[Scalar[dtype], n]`.
+    """`(f(x), grad f(x))`, exactly.
 
     Parameters:
         n: Number of input variables, inferred from `x`.
@@ -118,6 +132,15 @@ def value_and_grad[
     Returns:
         `(f(x), grad)` where `grad[i] = df/dx_i`.
     """
+    comptime graph = _value_and_grad_graph[f]()
+    comptime traced = len(graph.outputs) > 0
+    comptime if traced:
+        var all = _emit[graph, n + 1](x)
+        var g = Array[Scalar[dtype], n](fill=0)
+        for i in range(n):
+            g[i] = all[i + 1]
+        return (all[0], g^)
+
     comptime G = Gradient[Scalar[dtype], n]
     var seeded = Array[G, n](fill=G.constant(0.0))
     for i in range(n):
@@ -134,7 +157,7 @@ def grad[
 ](x: Array[Scalar[dtype], n]) -> Array[
     Scalar[dtype], n
 ] where dtype.is_floating_point():
-    """Gradient vector `grad f(x)` in one forward-mode pass.
+    """The gradient `grad f(x)`, exactly.
 
     Parameters:
         n: Number of input variables, inferred from `x`.
@@ -160,7 +183,7 @@ def jacobian[
 ](x: Array[Scalar[dtype], n]) -> Array[
     Scalar[dtype], m * n
 ] where dtype.is_floating_point():
-    """Exact `m x n` Jacobian matrix `J[i * n + j] = df_i / dx_j` in one pass.
+    """Exact `m x n` Jacobian matrix `J[i * n + j] = df_i / dx_j`.
 
     Parameters:
         n: Number of inputs, inferred from `x`.
@@ -175,6 +198,11 @@ def jacobian[
         Row-major flat `Array[Scalar[dtype], m * n]` where entry `i * n + j`
         is `df_i / dx_j`.
     """
+    comptime graph = _jacobian_graph[f]()
+    comptime traced = len(graph.outputs) > 0
+    comptime if traced:
+        return _emit[graph, m * n](x)
+
     comptime G = Gradient[Scalar[dtype], n]
     var seeded = Array[G, n](fill=G.constant(0.0))
     for i in range(n):
@@ -195,11 +223,7 @@ def hvp[
 ](x: Array[Scalar[dtype], n], v: Array[Scalar[dtype], n]) -> Array[
     Scalar[dtype], n
 ] where dtype.is_floating_point():
-    """Exact Hessian-vector product `H(x) @ v` in a single pass.
-
-    Uses `Gradient[Dual[Scalar[dtype]], n]`, seeding variable `i` with
-    `Dual(x[i], v[i])` so `res.grad[i].deriv == sum_j H[i, j] * v[j]` without
-    ever forming the full `n x n` Hessian.
+    """Exact Hessian-vector product `H(x) @ v`, without forming `H`.
 
     Parameters:
         n: Number of input variables, inferred from `x`.
@@ -213,6 +237,15 @@ def hvp[
     Returns:
         `H(x) @ v` as an `Array[Scalar[dtype], n]`.
     """
+    comptime graph = _hvp_graph[f]()
+    comptime traced = len(graph.outputs) > 0
+    comptime if traced:
+        var xv = Array[Scalar[dtype], 2 * n](fill=0)
+        for i in range(n):
+            xv[i] = x[i]
+            xv[n + i] = v[i]
+        return _emit[graph, n](xv)
+
     comptime D = Dual[Scalar[dtype]]
     comptime GD = Gradient[D, n]
     var seeded = Array[GD, n](fill=GD.constant(0.0))
@@ -235,9 +268,6 @@ def hessian[
 ] where dtype.is_floating_point():
     """Exact `n x n` Hessian matrix `H[i * n + j] = d^2 f / (dx_i dx_j)`.
 
-    Evaluates `n` Hessian-vector products along the standard basis vectors,
-    yielding every column of `H` to machine precision.
-
     Parameters:
         n: Number of input variables, inferred from `x`.
         dtype: Floating-point element type, inferred from `x`.
@@ -249,6 +279,11 @@ def hessian[
     Returns:
         Row-major flat `Array[Scalar[dtype], n * n]` holding `H(x)`.
     """
+    comptime graph = _hessian_graph[f]()
+    comptime traced = len(graph.outputs) > 0
+    comptime if traced:
+        return _emit[graph, n * n](x)
+
     var H = Array[Scalar[dtype], n * n](fill=Scalar[dtype](0.0))
     for col in range(n):
         var e = Array[Scalar[dtype], n](fill=Scalar[dtype](0.0))

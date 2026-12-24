@@ -218,6 +218,6 @@ Tier 1 never calls Tier 2. Where both styles are useful, νMAX provides siblings
 
 ## Honest limits of `Interval`, `Gradient`, and `Array`
 
-- **`Gradient` is forward-mode AD.** Cost scales with the number of input variables $n$ (sublinearly due to SIMD: 32 variables cost roughly $12\times$ one variable). It shines for tens of parameters; νMAX does not ship reverse-mode tape autodiff.
+- **`Gradient` is forward-mode AD.** Its cost grows with the number of input variables. `grad`, `value_and_grad`, `jacobian`, `hvp` and `hessian` avoid that: the compiler records the kernel, differentiates it in reverse and unrolls the result. They run at `Gradient` only when the derivative takes more than 512 operations, or when the kernel takes `sin`, `cos` or `erfc` of a literal.
 - **`Interval` enclosures depend on expression structure.** Monotone kernels (`erf`, `exp`) enclose tightly; polynomials (`j0`) suffer from the dependency problem and tighten quadratically under subdivision; alternating rational sums like Lanczos `gamma` can wrap zero and return `[nan, nan]`. See [Interval enclosures and exact Decimal arithmetic](../guides/special-functions-and-precision.md#interval-enclosures-and-exact-decimal-arithmetic).
 - **Compile-time unrolling caps `Array` size.** Register-tier `Array[T, n]` routines unroll in $n$. Past $n = 64$, compile time dominates and routines stop with a compile-time error pointing to the `Tensor` tier.
