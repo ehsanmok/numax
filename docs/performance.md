@@ -1491,6 +1491,7 @@ nothing.
 | `lu_factor` | 4,096 | 415 | 297 | 1.4x | **260** |
 | `solve` | 256 | 8.52 | 0.88 | 9.7x | **0.48** |
 | `solve` | 1,024 | 55.4 | 30.4 | 1.8x | **19.3** |
+| `qr_factor` | 512 | 9.85 | **10.4** | 0.95x | 13.1 |
 | `qr_factor` | 1,024 | 96.5 | **39.3** | 2.5x | 62.5 |
 | `qr_factor` | 4,096 | 1,821 | **451** | 4.0x | 1,166 |
 | `eigh` | 1,024 | 942 | 209 | 4.5x | **111** |
@@ -1520,10 +1521,22 @@ nothing.
 | SpMM, `k = 16` | 1,000,000 | 0.560 | 0.140 | 4.0x |
 | `cg`, 47 iterations | 1,000,000 | 38.3 | 5.85 | 6.5x |
 
-The 0.4 factorizations were also less accurate here, because their inner
-products ran in TF32. The 0.5 times include the extra work that restores
-`float32` precision. In the sparse rows 0.4 waited for the device inside each
-product and 0.5 queues it, so part of that gain is the wait.
+`solve` and `qr_factor` were also wrong in 0.4 here, because their inner
+products ran in TF32. The 0.5 times include the extra work that fixes it. On
+matrices uniform on [-1, 1), with the check done on the host in `float64`:
+
+| Check | `n` | 0.4 | 0.5 |
+|---|---:|---:|---:|
+| `solve`, largest entry of `Ax - b`, `b` in [-8, 8] | 1,024 | 9.0 | 0.0088 |
+| `solve`, largest entry of `Ax - b`, `b` in [-8, 8] | 2,048 | 74 | 0.091 |
+| `qr_factor`, largest entry of `Q^T Q - I` | 1,024 | 1.0e-3 | 2.0e-5 |
+
+`cholesky` on the bench's diagonally dominant matrix is accurate to 1.4e-7 in
+both. The residual column `bench-linalg-gpu` prints cannot show any of this,
+because it multiplies the factors back together in TF32.
+
+In the sparse rows 0.4 waited for the device inside each product and 0.5
+queues it, so part of that gain is the wait.
 
 ## NVIDIA B200 (SM100) and Intel Xeon Platinum 8559C full baseline
 
@@ -1637,7 +1650,7 @@ two-stage reduction, which none of this touches.
 ### CPU — Intel Xeon Platinum 8559C (`float32`, host-only)
 
 - **Elementwise Gaussian (67,108,864 elements)**: **numax `map_threaded`
-  24,000 to 30,000 M elem/s (2.2 to 2.8 ms) over five runs** vs. PyTorch `torch.compile` 2,536 M elem/s
+  23,600 to 30,100 M elem/s (2.2 to 2.8 ms) over five runs** vs. PyTorch `torch.compile` 2,536 M elem/s
   (26.5 ms), PyTorch eager 802 M elem/s (83.7 ms), NumPy 492 M elem/s
   (136.3 ms) — **48 to 61x NumPy, 9 to 12x `torch.compile`**.
 - **SIMD radix-4/radix-2 CPU FFT (net of input construction)**:

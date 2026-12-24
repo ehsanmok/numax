@@ -830,7 +830,7 @@ highlights:
   **844,877 M elem/s (6,759 GB/s, 84.5% of HBM3e peak)** amortized and
   **762,380 M elem/s** per-call against `torch.compile` (778,794 / 578,009)
   and CuPy's raw CUDA kernel (230,986 / 222,588). On the Xeon host,
-  `map_threaded` hits **24,000 to 30,000 M elem/s** against `torch.compile` (2,536) and
+  `map_threaded` hits **23,600 to 30,100 M elem/s** against `torch.compile` (2,536) and
   NumPy (492).
 - **BLAS-1 (`n = 67M`, per-call)**: `axpy` **6,356 GB/s** (vs. PyTorch 6,253,
   CuPy 1,341), `asum` **2,211 GB/s** (vs. PyTorch 1,789, CuPy 756), `dot`
