@@ -159,6 +159,7 @@ def main() raises:
 
 ## Next steps
 
+- Want to learn the library in order? Start the [tutorial](tutorial/01-tensors-and-devices.md).
 - Coming from Python? Read [Coming from NumPy and SciPy](coming-from-numpy-scipy.md).
 - Want to understand memory layouts, views, and `map_blocks`? Read [Tensors and devices](concepts/tensors-and-devices.md).
 - Ready to solve domain problems? Jump to [Linear algebra](guides/linear-algebra.md), [Optimization](guides/optimization.md), or [FFTs and signal processing](guides/fft-and-signal-processing.md).

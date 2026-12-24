@@ -16,11 +16,23 @@ summary: Numerical computing for Mojo on MAX, with unified CPU/GPU tensors, comp
 | If you want to... | Start here |
 |---|---|
 | Install νMAX and run your first CPU, autodiff, and GPU programs | [Quickstart](quickstart.md) |
+| Learn the library in order, from tensors to signals and files | [Tutorial](tutorial/01-tensors-and-devices.md) |
 | Translate NumPy and SciPy idioms into Mojo | [Coming from NumPy and SciPy](coming-from-numpy-scipy.md) |
 | Understand `Static`, `Dynamic`, `TensorView`, and device dispatch | [Tensors and devices](concepts/tensors-and-devices.md) |
 | Differentiate through algorithms or swap numeric precision | [Composable numeric types](concepts/composable-types.md) |
 | Run and study all 30 end-to-end examples | [Examples gallery](examples/index.md) |
 | Browse every function, struct, and trait signature | [API reference](numax/index.html) |
+
+## Tutorial
+
+Six chapters of short complete programs, each with the output it prints.
+
+1. [Tensors and devices](tutorial/01-tensors-and-devices.md)
+2. [One function, many answers](tutorial/02-floatlike-and-autodiff.md): derivatives, enclosures and extra precision
+3. [Your own kernels](tutorial/03-gpu-kernels-and-fusion.md) on the CPU and the GPU
+4. [Linear algebra, dense and sparse](tutorial/04-linear-algebra-and-sparse.md)
+5. [Optimization, integrals and ODEs](tutorial/05-optimization-ode-and-quadrature.md)
+6. [Signals, statistics and files](tutorial/06-fft-signal-stats-and-io.md)
 
 ## Use-case guides
 
@@ -37,7 +49,7 @@ Each guide walks through complete workflows, runnable examples from `examples/`,
 | Special functions, error bounds, enclosures, arbitrary precision | [Special functions and precision](guides/special-functions-and-precision.md) | `numax.special`, `numax.mp` | `special_functions`, `activations`, `enclosures` |
 | N-D image filters, B-spline transforms, morphology, `.npy`/`.npz` I/O | [Image processing and I/O](guides/image-processing-and-io.md) | `numax.ndimage`, `numax.io` | `image_processing`, `npy_interop`, `npy_to_cholesky` |
 
-## Featured end-to-end tutorials
+## Featured worked examples
 
 - [Examples gallery](examples/index.md): complete index of all 30 runnable programs across `basic/`, `intermediate/`, and `advanced/` with one-line `pixi run` commands.
 - [Quantum harmonic oscillator on CPU and GPU](examples/quantum-well.md): one `FloatLike` Hamiltonian yielding $E_0$, Hellmann-Feynman $dE_0/d\omega$, Newton frequency inversion, and a 256-well GPU sweep running $24 \times 24$ `eigh` per thread.
