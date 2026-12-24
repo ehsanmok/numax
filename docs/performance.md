@@ -547,7 +547,7 @@ What this machine says:
   by its trailing GEMM at ~68% of a much shorter run, and with the flops
   already halved the rest of that distance is GEMM shape rather than waste.
   LU is still bounded by its panel even after the recursion. QR's launch
-  count has been cut and turned out not to be the cost: `larft_panel`
+  count has been cut and turned out not to be the cost: `larft`
   builds `T^T` directly instead of a pack transposing it, one
   `pack_reflectors` writes `V` and `V^T` together (the second
   materialized orientation is structural -- `matmul` transposes `b` and
@@ -1443,11 +1443,11 @@ Measured on the same machine: **Intel Xeon Platinum 8559C** (host) and
 | `einsum("bij,bjk->bik", 16x256^2)` | 0.106 ms (5.09 TFLOP/s) | 0.084 ms | **0.024 ms** |
 | `einsum("ij,kj->ik", 1024^2)` | 0.088 ms | n/a | n/a |
 | `einsum("ij->ji", 1024^2)` | 0.078 ms | n/a | n/a |
-| `cholesky` (`1024x1024`) | 2.85 ms (125.4 GFLOP/s) | 0.87 ms | **0.40 ms** |
-| `cholesky` (`2048x2048`) | 5.80 ms (493.6 GFLOP/s) | n/a | **0.75 ms** |
-| `lu_factor` (`1024x1024`) | 9.69 ms (73.8 GFLOP/s) | 2.45 ms | **2.33 ms** |
-| `lu_factor` (`2048x2048`) | 34.11 ms (167.9 GFLOP/s) | n/a | **5.70 ms** |
-| `qr_factor` (`1024x1024`) | 13.51 ms (106.0 GFLOP/s) | 4.89 ms | **4.84 ms** |
+| `cholesky` (`1024x1024`) | 1.98 ms (180.9 GFLOP/s) | 0.87 ms | **0.40 ms** |
+| `cholesky` (`2048x2048`) | 4.20 ms (681.3 GFLOP/s) | n/a | **0.75 ms** |
+| `lu_factor` (`1024x1024`) | 4.86 ms (147.2 GFLOP/s) | 2.45 ms | **2.33 ms** |
+| `lu_factor` (`2048x2048`) | 14.97 ms (382.5 GFLOP/s) | n/a | **5.70 ms** |
+| `qr_factor` (`1024x1024`) | 7.47 ms (191.6 GFLOP/s) | 4.89 ms | **4.84 ms** |
 
 \* MAX's `linalg.matmul` defaults to `use_tf32=True` on NVIDIA tensor cores;
 `bench/torch/linalg.py` sets `allow_tf32=False` (strict IEEE FP32). Both
@@ -1455,8 +1455,21 @@ modes are flagged so TF32 and strict FP32 numbers are never conflated.
 TF32 costs digits: about 2.5e-4 relative error per product, against 1e-7.
 numax's own factorizations and matrix functions do not inherit it, because
 they multiply through a split that keeps `float32`'s precision.
-In v0.4, warp-coalesced 2-D panel kernels sped up B200 `qr_factor` (`n = 1024`)
-by **4.33x** (from 58.5 ms to 13.51 ms).
+
+The factorizations trail cuSOLVER by 1.5x (`qr_factor`) to 5.6x (`cholesky`
+at 2048), and the gap is the panel kernels, which run on one thread block. A
+per-kernel profile at `n = 1024` put 84% of an LU and 49% of a QR in the
+panel, and another 46% of the QR in `larft`'s dot products. Four changes
+followed. `V^T V` became a GEMM; the LU update gives neighboring threads
+neighboring columns, so they share cache lines; the row swaps and the QR
+updates issue several loads before waiting on any; and Cholesky's diagonal
+block and triangle are read from threadgroup memory. Batching loads behind a
+bounds check was slower than not batching, so the batches run only where they
+are full.
+
+On the host, `qr_factor` factors a dense copy of each panel and its default
+`block` rose from 16 to 48: on the Xeon 8559C, best of ten, 114 ms to 54 ms at
+`n = 1024` and 439 ms to 176 ms at 2048.
 
 ### GPU — Sparse Matrices & Krylov (`numax.sparse`, 2-D 5-point Laplacian, `float32`, per-call)
 

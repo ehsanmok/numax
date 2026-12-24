@@ -1716,7 +1716,7 @@ def _accumulate_reflectors[
     first. LAPACK's `orgtr` and `orghr` are both this.
 
     The panel walk is `QR.q()`'s and so are the kernels:
-    `larft_panel` builds the panel's `T`, `pack_reflectors` materializes
+    `larft_from_gram` builds the panel's `T`, `pack_reflectors` materializes
     `V` and `V^T`, and `_apply_block_reflector` applies `I - V T V^T` as
     `W = V^T C`, `Y = T W`, `C -= V Y`. Three GEMMs and two small launches
     per panel, against the `3 * count` launches and `2 * count` device
@@ -1780,7 +1780,6 @@ def _accumulate_reflectors_run[
             out,
             k,
             nb,
-            n - 1,
             n - 1 - k,
             n - 1 - k,
             k + 1,
@@ -2126,7 +2125,6 @@ def _gehrd_run[
             wv,
             k0,
             nb,
-            n - 1,
             n - 1 - k0,
             n - base,
             k0 + 1,
@@ -3135,7 +3133,7 @@ def _orgbr_q_run[
         var k = (steps - 1 - step) * block
         var nb = min(block, n - k)
         _apply_block_reflector[transposed=False, gpu=gpu](
-            lv, tv, out, k, nb, m, m - k, n - k, k, k, work, ctx
+            lv, tv, out, k, nb, m - k, n - k, k, k, work, ctx
         )
 
     ctx.synchronize()

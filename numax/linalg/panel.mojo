@@ -66,8 +66,8 @@ from layout.tile_tensor import DefaultEngine
 from numax.core._drive import _parallel, elementwise
 from max.gpu import AddressSpace, barrier
 from max.gpu.host import DeviceContext
-from max.gpu import block_dim, thread_idx
-from std.math import sqrt
+from max.gpu import block_dim, block_idx, thread_idx
+from std.math import ceildiv, sqrt
 from std.sys.info import align_of, simd_width_of
 
 from .common import _Dense, _vector_aligned
@@ -80,6 +80,31 @@ One block, so this is the whole parallelism those two kernels get. 256 is
 eight warps on CUDA and eight SIMD groups on Metal, enough to cover the
 memory latency of a `block x block` tile without needing more shared state
 than a strided loop.
+"""
+
+
+comptime _UNROLL = 8
+"""How many elements a device loop loads before it uses any.
+
+A thread issues loads without waiting for them and stalls at the first use,
+so a loop that loads one element and folds it pays the full memory latency
+every iteration. These kernels are chains of such loops, and the compiler
+does not unroll them because the trip counts are run-time values.
+"""
+
+
+comptime _STAGE = 64
+"""The widest block a device kernel copies out of the matrix to work on: 16
+KB of threadgroup memory at `float32`, for the diagonal block that
+`potrf_diag` factors and `trsm_right_lower_t` solves against."""
+
+
+comptime _SPAN = 16
+"""Threads side by side on consecutive columns in `getrf_panel`'s update.
+
+Neighboring threads run in lockstep and share the cache lines they load
+together. One thread per row, the obvious split, makes a group of
+thirty-two threads load thirty-two lines.
 """
 
 
@@ -184,6 +209,35 @@ def _block_sum[
 
 
 @always_inline
+def _load_batch[
+    dtype: DType, Lay: TensorLayout, //, count: SIMDLength = _UNROLL
+](a: _View[dtype, Lay, _], i: Int, j: Int, di: Int, dj: Int) -> SIMD[
+    dtype, count
+]:
+    """`a[i + u di, j + u dj]` for every lane `u`; see `_UNROLL`."""
+    var x = SIMD[dtype, count](0)
+    comptime for u in range(count):
+        x[u] = a[Coord(i + u * di, j + u * dj)]
+    return x
+
+
+@always_inline
+def _store_batch[
+    dtype: DType, Lay: TensorLayout, count: SIMDLength, //
+](
+    a: _View[dtype, Lay, _],
+    x: SIMD[dtype, count],
+    i: Int,
+    j: Int,
+    di: Int,
+    dj: Int,
+):
+    """`_load_batch`'s inverse."""
+    comptime for u in range(count):
+        a.store[1](Coord(i + u * di, j + u * dj), x[u])
+
+
+@always_inline
 def _at[
     trans: Bool, dtype: DType, Lay: TensorLayout
 ](a: _View[dtype, Lay, _], i: Int, j: Int) -> Scalar[dtype]:
@@ -196,6 +250,64 @@ def _at[
         return a[Coord(j, i)]
     else:
         return a[Coord(i, j)]
+
+
+def _potrf_staged[
+    dtype: DType, ALayout: TensorLayout, ILayout: TensorLayout
+](
+    a: _KernelView[dtype, ALayout],
+    info: _KernelView[DType.int32, ILayout],
+    k: Int,
+    nb: Int,
+    t: Int,
+    nt: Int,
+) where dtype.is_floating_point():
+    """`potrf_diag`'s body on a copy of the block in threadgroup memory."""
+    var l = stack_allocation[
+        _STAGE * _STAGE, Scalar[dtype], address_space=AddressSpace.shared
+    ]()
+    var e = t
+    while e < nb * nb:
+        l[unsafe_offset=e] = a[Coord(k + e // nb, k + e % nb)]
+        e += nt
+    _sync[True]()
+
+    # The update's threads: `nb`-wide rows of them, one per column.
+    var wide = nt // 8
+    for j in range(nb):
+        if t == 0:
+            var d = l[unsafe_offset=j * nb + j]
+            if d <= 0:
+                if info[Coord(0)] == 0:
+                    info.store[1](Coord(0), Int32(k + j + 1))
+                d = Scalar[dtype](1e-30)
+            l[unsafe_offset=j * nb + j] = sqrt(d)
+        _sync[True]()
+
+        var root = l[unsafe_offset=j * nb + j]
+        var i = j + 1 + t
+        while i < nb:
+            l[unsafe_offset=i * nb + j] = l[unsafe_offset=i * nb + j] / root
+            i += nt
+        _sync[True]()
+
+        i = j + 1 + t // wide
+        while i < nb:
+            var c = j + 1 + t % wide
+            while c <= i:
+                l[unsafe_offset=i * nb + c] = (
+                    l[unsafe_offset=i * nb + c]
+                    - l[unsafe_offset=i * nb + j] * l[unsafe_offset=c * nb + j]
+                )
+                c += wide
+            i += 8
+        _sync[True]()
+
+    e = t
+    while e < nb * nb:
+        if e % nb <= e // nb:
+            a.store[1](Coord(k + e // nb, k + e % nb), l[unsafe_offset=e])
+        e += nt
 
 
 def potrf_diag[
@@ -223,12 +335,9 @@ def potrf_diag[
     block finite. Already-set values of `info` are not overwritten, so it
     reports the *first* failure across every block step of a factorization.
 
-    Reads and writes `a` directly instead of staging the block into shared
-    memory. At `nb = 64` the block is 16 KB and stays in L1 for the whole
-    kernel, and the routine's `nb^3 / 3` flops are negligible beside the
-    factorization's `n^3 / 3`, so the staging would buy a fraction of
-    something that does not matter. It also lets one body serve both
-    targets.
+    A device block of at most `_STAGE` columns is factored in threadgroup
+    memory. The flops are few either way, but each column waits on the one
+    before, so the block costs `nb` round trips to wherever it lives.
 
     Launch on the accelerator with `grid_dim=1`,
     `block_dim=_PANEL_THREADS`; the host path runs it single-threaded.
@@ -237,6 +346,11 @@ def potrf_diag[
     var nt = _lanes[gpu]()
     var k0 = Int(k)
     var n_b = Int(nb)
+
+    comptime if gpu:
+        if n_b <= _STAGE:
+            _potrf_staged(a, info, k0, n_b, t, nt)
+            return
 
     for j in range(n_b):
         # One thread takes the square root, because every other thread's
@@ -304,13 +418,11 @@ def getrf_panel[
     single-block kernel has nowhere else to put `_PANEL_THREADS` values
     that the first thread then reduces.
 
-    Four phases per column, separated by barriers: find the pivot by a
-    strided scan reduced through the first thread, swap the two rows,
-    scale the column below the diagonal, then rank-1 update the rest of the
-    panel. The scan is reduced serially by thread 0 over `_PANEL_THREADS`
-    candidates rather than by a shared-memory tree, because the candidates
-    are already in registers and a tree would cost more barriers than the
-    serial pass costs cycles at this width.
+    Four phases per column, separated by barriers: reduce the threads'
+    pivot candidates, swap the two rows, scale the column below the
+    diagonal, then rank-1 update the rest of the panel. On a device the
+    update tracks the largest entry of the next column as it writes it, so
+    only the first column needs a scan of its own.
 
     Launch on the accelerator with `grid_dim=1`,
     `block_dim=_PANEL_THREADS`; the host path runs it single-threaded. See
@@ -327,18 +439,25 @@ def getrf_panel[
     # row `0` of `pivots` past the `n` entries it needs for the permutation.
     var scratch = cols
 
+    # This thread's pivot candidate.
+    var best = k0
+    var best_magnitude = Scalar[dtype](0)
+
     for j in range(n_b):
         var col = k0 + j
 
-        var best = col
-        var best_magnitude = Scalar[dtype](0)
+        # The first column is scanned for its pivot. On a device the update
+        # that writes a later column has already scanned it.
         var i = col + t
-        while i < rows:
-            var magnitude = abs(a[Coord(i, col)])
-            if magnitude > best_magnitude:
-                best_magnitude = magnitude
-                best = i
-            i += nt
+        if j == 0 or not gpu:
+            best = col
+            best_magnitude = Scalar[dtype](0)
+            while i < rows:
+                var magnitude = abs(a[Coord(i, col)])
+                if magnitude > best_magnitude:
+                    best_magnitude = magnitude
+                    best = i
+                i += nt
         comptime if gpu:
             # A halving tree over the block in threadgroup memory, each
             # magnitude beside its row so the verdict needs no global
@@ -350,20 +469,25 @@ def getrf_panel[
             var rows_of = stack_allocation[
                 _PANEL_THREADS, Int32, address_space=AddressSpace.shared
             ]()
-            mags[unsafe_offset=t] = best_magnitude
-            rows_of[unsafe_offset=t] = Int32(best)
+            # Every thread scanned the first column; the threads at the head
+            # of each `_SPAN` updated every later one.
+            var every = 1 if j == 0 else _SPAN
+            var id = t // every if t % every == 0 else nt
+            if id < nt:
+                mags[unsafe_offset=id] = best_magnitude
+                rows_of[unsafe_offset=id] = Int32(best)
             _sync[gpu]()
-            var stride = nt // 2
+            var stride = nt // every // 2
             while stride > 0:
-                if t < stride:
-                    var other = mags[unsafe_offset=t + stride]
-                    var mine = mags[unsafe_offset=t]
-                    var other_row = rows_of[unsafe_offset=t + stride]
+                if id < stride:
+                    var other = mags[unsafe_offset=id + stride]
+                    var mine = mags[unsafe_offset=id]
+                    var other_row = rows_of[unsafe_offset=id + stride]
                     if other > mine or (
-                        other == mine and other_row < rows_of[unsafe_offset=t]
+                        other == mine and other_row < rows_of[unsafe_offset=id]
                     ):
-                        mags[unsafe_offset=t] = other
-                        rows_of[unsafe_offset=t] = other_row
+                        mags[unsafe_offset=id] = other
+                        rows_of[unsafe_offset=id] = other_row
                 _sync[gpu]()
                 stride = stride // 2
             if t == 0:
@@ -389,6 +513,13 @@ def getrf_panel[
         var pivot_row = Int(pivots[Coord(col)])
         if pivot_row != col:
             var c = t
+            comptime if gpu:
+                while c + 3 * nt < cols:
+                    var x = _load_batch[4](a, col, c, 0, nt)
+                    var y = _load_batch[4](a, pivot_row, c, 0, nt)
+                    _store_batch(a, y, col, c, 0, nt)
+                    _store_batch(a, x, pivot_row, c, 0, nt)
+                    c += 4 * nt
             while c < cols:
                 var keep = a[Coord(col, c)]
                 a.store[1](Coord(col, c), a[Coord(pivot_row, c)])
@@ -402,28 +533,37 @@ def getrf_panel[
 
         # Scale and rank-1 update over the remaining panel columns.
         comptime if gpu:
-            # Stage pivot row across the remaining panel columns in shared memory
-            # so every thread reads U[col, k0+c] at shared-memory latency while
-            # keeping `multiplier` in a register across all 256 threads.
-            var piv_u = stack_allocation[
-                _PANEL_THREADS, Scalar[dtype], address_space=AddressSpace.shared
-            ]()
-            var c_load = j + 1 + t
-            while c_load < n_b:
-                piv_u[unsafe_offset=c_load] = a[Coord(col, k0 + c_load)]
-                c_load += nt
-            _sync[gpu]()
             i = col + 1 + t
             while i < rows:
-                var multiplier = a[Coord(i, col)] / pivot
-                a.store[1](Coord(i, col), multiplier)
-                for c in range(j + 1, n_b):
-                    a.store[1](
-                        Coord(i, k0 + c),
-                        a[Coord(i, k0 + c)]
-                        - multiplier * piv_u[unsafe_offset=c],
-                    )
+                a.store[1](Coord(i, col), a[Coord(i, col)] / pivot)
                 i += nt
+            _sync[gpu]()
+            var step = nt // _SPAN
+            best = col + 1
+            best_magnitude = Scalar[dtype](0)
+            var c = j + 1 + t % _SPAN
+            while c < n_b:
+                var other = k0 + c
+                var u = a[Coord(col, other)]
+                var r = col + 1 + t // _SPAN
+                while r + step * (_UNROLL - 1) < rows:
+                    var x = _load_batch(a, r, col, step, 0)
+                    var y = _load_batch(a, r, other, step, 0) - u * x
+                    _store_batch(a, y, r, other, step, 0)
+                    if c == j + 1:
+                        comptime for l in range(_UNROLL):
+                            if abs(y[l]) > best_magnitude:
+                                best_magnitude = abs(y[l])
+                                best = r + l * step
+                    r += step * _UNROLL
+                while r < rows:
+                    var y = a[Coord(r, other)] - u * a[Coord(r, col)]
+                    a.store[1](Coord(r, other), y)
+                    if c == j + 1 and abs(y) > best_magnitude:
+                        best_magnitude = abs(y)
+                        best = r
+                    r += step
+                c += _SPAN
             _sync[gpu]()
         else:
             i = col + 1 + t
@@ -1529,7 +1669,7 @@ def lahr2_y[
 
     which is `larft`'s own recurrence for `T` sharing `z` with `Y`, so the
     panel pays for those `j` dot products once. Building `T` here rather
-    than calling `larft_panel` at the end of the panel is forced:
+    than calling `larft_from_gram` at the end of the panel is forced:
     `lahr2_column` needs `T[:j, :j]` at column `j`, and rebuilding it per
     column would be `O(n j^2)` of reductions against this `O(n j)`.
 
@@ -1919,16 +2059,44 @@ def gemv_sub[
         elementwise[simd_width=1, target=target](update, Coord(rows), ctx)
 
 
+@always_inline
+def _reflect[
+    dtype: DType, Lay: TensorLayout, //, w: Int
+](
+    a: _View[dtype, Lay, _],
+    tau: Scalar[dtype],
+    col: Int,
+    other: Int,
+    rows: Int,
+):
+    """Apply the reflector stored below `a[col, col]` to the `w` columns from
+    `other`: a vector of columns at a time, since in a row-major matrix one
+    column at a time loads a cache line per element."""
+    comptime scalar = align_of[Scalar[dtype]]()
+    var dot = a.load[w, alignment=scalar](Coord(col, other))
+    for r in range(col + 1, rows):
+        dot += a[Coord(r, col)] * a.load[w, alignment=scalar](Coord(r, other))
+    var factor = tau * dot
+    a.store[w, alignment=scalar](
+        Coord(col, other),
+        a.load[w, alignment=scalar](Coord(col, other)) - factor,
+    )
+    for r in range(col + 1, rows):
+        a.store[w, alignment=scalar](
+            Coord(r, other),
+            a.load[w, alignment=scalar](Coord(r, other))
+            - factor * a[Coord(r, col)],
+        )
+
+
 def geqr2_panel[
     dtype: DType,
     ALayout: TensorLayout,
     TauLayout: TensorLayout,
-    SLayout: TensorLayout,
     gpu: Bool = False,
 ](
     a: _KernelView[dtype, ALayout],
     tau: _KernelView[dtype, TauLayout],
-    scratch: _KernelView[dtype, SLayout],
     k: Int32,
     nb: Int32,
     m: Int32,
@@ -1946,11 +2114,6 @@ def geqr2_panel[
     trailing block's, and `qr`'s block reflector does those with three
     matrix products instead of `nb` rank-one updates. That split is the
     whole reason for blocking a QR.
-
-    `scratch` is `_PANEL_THREADS` entries of workspace for the norm
-    reduction, for the same reason `getrf_panel` parks its pivot
-    candidates past the end of `pivots`: a single-block kernel has nowhere
-    else to put one value per thread.
 
     Launch on the accelerator with `grid_dim=1`,
     `block_dim=_PANEL_THREADS`; the host path runs it single-threaded.
@@ -2015,6 +2178,11 @@ def geqr2_panel[
                 var partial_dot = Scalar[dtype](0)
                 if c < n_b:
                     var r = col + 1 + ty
+                    while r + 8 * (_UNROLL - 1) < rows:
+                        var x = _load_batch(a, r, col, 8, 0)
+                        var y = _load_batch(a, r, other, 8, 0)
+                        partial_dot += (x * y).reduce_add()
+                        r += 8 * _UNROLL
                     while r < rows:
                         partial_dot += a[Coord(r, col)] * a[Coord(r, other)]
                         r += 8
@@ -2031,6 +2199,11 @@ def geqr2_panel[
                 if c < n_b:
                     var factor = smem[unsafe_offset=tx]
                     var r = col + 1 + ty
+                    while r + 8 * (_UNROLL - 1) < rows:
+                        var x = _load_batch(a, r, col, 8, 0)
+                        var y = _load_batch(a, r, other, 8, 0)
+                        _store_batch(a, y - factor * x, r, other, 8, 0)
+                        r += 8 * _UNROLL
                     while r < rows:
                         a.store[1](
                             Coord(r, other),
@@ -2040,143 +2213,92 @@ def geqr2_panel[
                 _sync[gpu]()
                 c_base += 32
         else:
-            var c = j + 1 + t
+            comptime lanes = simd_width_of[dtype]()
+            var c = j + 1
+            while c + lanes <= n_b:
+                _reflect[lanes](a, this_tau, col, k0 + c, rows)
+                c += lanes
             while c < n_b:
-                var other = k0 + c
-                var dot = a[Coord(col, other)]
-                for r in range(col + 1, rows):
-                    dot += a[Coord(r, col)] * a[Coord(r, other)]
-                var factor = this_tau * dot
-                a.store[1](Coord(col, other), a[Coord(col, other)] - factor)
-                for r in range(col + 1, rows):
-                    a.store[1](
-                        Coord(r, other),
-                        a[Coord(r, other)] - factor * a[Coord(r, col)],
-                    )
-                c += nt
-            _sync[gpu]()
+                _reflect[1](a, this_tau, col, k0 + c, rows)
+                c += 1
 
 
-def larft_panel[
+def larft_from_gram[
     dtype: DType,
-    ALayout: TensorLayout,
+    GLayout: TensorLayout,
     TauLayout: TensorLayout,
     TLayout: TensorLayout,
-    gpu: Bool = False,
+    target: StaticString = "cpu",
     transposed: Bool = False,
 ](
-    a: _KernelView[dtype, ALayout],
-    tau: _KernelView[dtype, TauLayout],
-    t_block: _KernelView[dtype, TLayout],
-    k: Int32,
-    nb: Int32,
-    m: Int32,
-) where dtype.is_floating_point():
+    gram: _View[dtype, GLayout, _],
+    tau: _View[dtype, TauLayout, _],
+    t_block: _View[dtype, TLayout, _],
+    k: Int,
+    nb: Int,
+    ctx: DeviceContext,
+) raises where dtype.is_floating_point():
     """Build the `nb x nb` triangular factor `T` of the panel's block
-    reflector, so that `I - V T V^T` is the product of its `nb`
-    Householder reflections. LAPACK's `larft`, forward and columnwise.
+    reflector from `gram = V^T V`, so that `I - V T V^T` is the product of
+    its `nb` Householder reflections. LAPACK's `larft`, forward and
+    columnwise.
 
     This is what turns `nb` rank-one updates into three matrix products:
     with `T` in hand the trailing block's update is
-    `C -= V (T^T (V^T C))`, and every factor of that is a GEMM.
+    `C -= V (T^T (V^T C))`, and every factor of that is a GEMM. `V^T V` is
+    one too, which is why it arrives computed: as dot products inside this
+    routine it was half of a device QR.
 
-    `t_block` is a dense `nb x nb` scratch, cleared here and then built in
-    its upper triangle -- or, with `transposed`, its lower one: `T^T`
-    directly, so the caller that applies `I - V T^T V^T` reads it as it
-    is rather than packing a transposed copy in a launch of its own. The
-    clearing is what lets one scratch serve panels of different widths.
-    `V` is read where `geqr2` left it -- the strict lower trapezoid of the
-    panel, unit diagonal implicit.
+    `T`'s column `i` is `-tau_i T[:i, :i] gram[:i, i]`. Read along a row,
+    each entry needs only the entries to its left, so the rows are
+    independent: one thread each and no barrier. Both triangles are
+    written, since `t_block` is a view at this step's `nb` over a scratch
+    sized for the widest one and holds the last step's entries.
 
-    Column `i` costs `i` dot products of length `m - k - i`, one per
-    thread, and then one `i x i` triangular multiply that thread 0 does
-    alone: `nb^3 / 3` in total, which is nothing beside the panel it
-    describes.
-
-    Launch on the accelerator with `grid_dim=1`,
-    `block_dim=_PANEL_THREADS`.
+    With `transposed` it writes `T^T`, so the caller that applies
+    `I - V T^T V^T` reads it as it is.
     """
-    var lane = _lane[gpu]()
-    var nt = _lanes[gpu]()
-    var k0 = Int(k)
-    var n_b = Int(nb)
-    var rows = Int(m)
 
-    # Clear the whole block first. Only one triangle is written below, and
-    # `t_block` is a view at this step's `nb` over a scratch sized for the
-    # widest one: a ragged last panel, or the full panels that follow it
-    # when `Q` is formed in reverse, would otherwise read the previous
-    # step's entries through a different row stride as the other triangle.
-    var e = lane
-    while e < n_b * n_b:
-        t_block.store[1](Coord(e // n_b, e % n_b), Scalar[dtype](0))
-        e += nt
-    _sync[gpu]()
-
-    # `T[row, col]` lives at `(row, col)`, or at `(col, row)` when the
-    # transpose is what is being built; every access below goes through
-    # this one swap.
     @always_inline
-    def at(row: Int, col: Int) -> Coord[Int, Int]:
-        comptime if transposed:
-            return Coord(col, row)
-        else:
-            return Coord(row, col)
+    def build_row(q: Int) {var gram, var tau, var t_block, var k, var nb}:
+        # `T[row, col]` lives at `(row, col)`, or at `(col, row)` when the
+        # transpose is what is being built.
+        @always_inline
+        def at(col: Int) {var q} -> Coord[Int, Int]:
+            comptime if transposed:
+                return Coord(col, q)
+            else:
+                return Coord(q, col)
 
-    if lane == 0:
-        t_block.store[1](at(0, 0), tau[Coord(k0)])
-    _sync[gpu]()
+        for i in range(q):
+            t_block.store[1](at(i), Scalar[dtype](0))
+        t_block.store[1](at(q), tau[Coord(k + q)])
+        for i in range(q + 1, nb):
+            var total = Scalar[dtype](0)
+            var r = q
+            while r + _UNROLL <= i:
+                var x = SIMD[dtype, _UNROLL](0)
+                var y = SIMD[dtype, _UNROLL](0)
+                comptime for u in range(_UNROLL):
+                    x[u] = t_block[at(r + u)]
+                    y[u] = gram[Coord(r + u, i)]
+                total += (x * y).reduce_add()
+                r += _UNROLL
+            while r < i:
+                total += t_block[at(r)] * gram[Coord(r, i)]
+                r += 1
+            t_block.store[1](at(i), -tau[Coord(k + i)] * total)
 
-    for i in range(1, n_b):
-        var this_tau = tau[Coord(k0 + i)]
+    comptime if target == "cpu":
+        for q in range(nb):
+            build_row(q)
+    else:
 
-        # `w[p] = -tau_i * (V[:, p] . V[:, i])`, parked in `T`'s own column
-        # `i` because the triangular multiply below consumes it in place.
-        comptime if gpu:
-            # 2D warp-coalesced dot products: 8 warps x 32 columns.
-            var smem = stack_allocation[
-                _PANEL_THREADS, Scalar[dtype], address_space=AddressSpace.shared
-            ]()
-            var tx = lane & 31
-            var ty = lane >> 5
-            var p_base = 0
-            while p_base < i:
-                var p = p_base + tx
-                var partial = Scalar[dtype](0)
-                if p < i:
-                    var r = k0 + i + 1 + ty
-                    while r < rows:
-                        partial += a[Coord(r, k0 + p)] * a[Coord(r, k0 + i)]
-                        r += 8
-                smem[unsafe_offset=ty * 32 + tx] = partial
-                _sync[gpu]()
-                if ty == 0 and p < i:
-                    var total = a[Coord(k0 + i, k0 + p)]
-                    for wy in range(8):
-                        total += smem[unsafe_offset=wy * 32 + tx]
-                    t_block.store[1](at(p, i), -this_tau * total)
-                _sync[gpu]()
-                p_base += 32
-        else:
-            var p = lane
-            while p < i:
-                var total = a[Coord(k0 + i, k0 + p)]
-                for r in range(k0 + i + 1, rows):
-                    total += a[Coord(r, k0 + p)] * a[Coord(r, k0 + i)]
-                t_block.store[1](at(p, i), -this_tau * total)
-                p += nt
-            _sync[gpu]()
+        @always_inline
+        def row[w: Int, alignment: Int = 1](coord: Coord) {var build_row}:
+            build_row(coord_to_index_list(coord)[0])
 
-        if lane == 0:
-            # `T[0:i, i] = T[0:i, 0:i] @ w`, ascending in `p` so the only
-            # entry of `w` overwritten before it is read is `w[p]` itself.
-            for q in range(i):
-                var total = Scalar[dtype](0)
-                for r in range(q, i):
-                    total += t_block[at(q, r)] * t_block[at(r, i)]
-                t_block.store[1](at(q, i), total)
-            t_block.store[1](at(i, i), this_tau)
-        _sync[gpu]()
+        elementwise[simd_width=1, target=target](row, Coord(nb), ctx)
 
 
 def pack_reflectors[
@@ -2323,6 +2445,41 @@ def laswp_matrix[
     elementwise[simd_width=1, target=target](column, Coord(rhs), ctx)
 
 
+def _trsm_right_staged[
+    dtype: DType, ALayout: TensorLayout
+](
+    a: _KernelView[dtype, ALayout], k: Int32, nb: Int32, rows: Int32
+) where dtype.is_floating_point():
+    """`trsm_right_lower_t` with `L` in threadgroup memory and each thread's
+    row in its own: one row a thread, `_PANEL_THREADS` rows a block."""
+    var t = Int(thread_idx.x)
+    var nt = Int(block_dim.x)
+    var k0 = Int(k)
+    var n_b = Int(nb)
+    var l = stack_allocation[
+        _STAGE * _STAGE, Scalar[dtype], address_space=AddressSpace.shared
+    ]()
+    var e = t
+    while e < n_b * n_b:
+        l[unsafe_offset=e] = a[Coord(k0 + e // n_b, k0 + e % n_b)]
+        e += nt
+    barrier()
+
+    var row = k0 + n_b + Int(block_idx.x) * nt + t
+    if row >= Int(rows):
+        return
+    var x = stack_allocation[_STAGE, Scalar[dtype]]()
+    for j in range(n_b):
+        x[unsafe_offset=j] = a[Coord(row, k0 + j)]
+    for j in range(n_b):
+        var total = x[unsafe_offset=j]
+        for p in range(j):
+            total -= x[unsafe_offset=p] * l[unsafe_offset=j * n_b + p]
+        x[unsafe_offset=j] = total / l[unsafe_offset=j * n_b + j]
+    for j in range(n_b):
+        a.store[1](Coord(row, k0 + j), x[unsafe_offset=j])
+
+
 def trsm_right_lower_t[
     dtype: DType, ALayout: TensorLayout, target: StaticString = "cpu"
 ](
@@ -2411,7 +2568,19 @@ def trsm_right_lower_t[
         ](coord: Coord) {var a, var k, var nb, var solve_row}:
             solve_row(coord_to_index_list(coord)[0])
 
-        elementwise[simd_width=1, target=target](solve, Coord(height), ctx)
+        if nb <= _STAGE:
+            rebind_var[DeviceContext[]](ctx).enqueue_function[
+                _trsm_right_staged[dtype, ALayout]
+            ](
+                a,
+                Int32(k),
+                Int32(nb),
+                Int32(rows),
+                grid_dim=ceildiv(height, _PANEL_THREADS),
+                block_dim=_PANEL_THREADS,
+            )
+        else:
+            elementwise[simd_width=1, target=target](solve, Coord(height), ctx)
 
 
 def trsm_left_lower_unit[

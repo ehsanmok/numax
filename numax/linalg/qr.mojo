@@ -56,7 +56,7 @@ from .panel import (
     _View,
     _second_view,
     geqr2_panel,
-    larft_panel,
+    larft_from_gram,
     pack_block,
     pack_reflectors,
 )
@@ -97,7 +97,7 @@ struct _ReflectorWork[dtype: DType](Movable):
     be multiplied -- that is `staged`, and it is also why `V` is
     materialized into `v`/`v_t` rather than read where `geqr2_panel` left
     it (both orientations from one launch; `T` or `T^T` is built directly
-    by `larft_panel`, so there is no transposed copy of it here). `matmul`
+    by `larft_from_gram`, so there is no transposed copy of it here). `matmul`
     will not read and write one buffer, so `w` and `y` are separate. And it
     stores to `c` whether an epilogue is supplied or not, so `product`
     exists to be thrown away.
@@ -108,6 +108,7 @@ struct _ReflectorWork[dtype: DType](Movable):
 
     var v: Dynamic[Self.dtype, 2]
     var v_t: Dynamic[Self.dtype, 2]
+    var gram: Dynamic[Self.dtype, 2]
     var t_block: Dynamic[Self.dtype, 2]
     var w: Dynamic[Self.dtype, 2]
     var y: Dynamic[Self.dtype, 2]
@@ -120,6 +121,7 @@ struct _ReflectorWork[dtype: DType](Movable):
         var wide = max(cols, _MIN_GEMM_COLS)
         self.v = zeros_dyn[Self.dtype, 2](rows, block, ctx=ctx)
         self.v_t = zeros_dyn[Self.dtype, 2](block, rows, ctx=ctx)
+        self.gram = zeros_dyn[Self.dtype, 2](block, block, ctx=ctx)
         self.t_block = zeros_dyn[Self.dtype, 2](block, block, ctx=ctx)
         self.w = zeros_dyn[Self.dtype, 2](block, wide, ctx=ctx)
         self.y = zeros_dyn[Self.dtype, 2](block, wide, ctx=ctx)
@@ -140,7 +142,6 @@ def _apply_block_reflector[
     c: _View[dtype, CLayout, _],
     k: Int,
     nb: Int,
-    m: Int,
     rows: Int,
     width: Int,
     row0: Int,
@@ -157,20 +158,19 @@ def _apply_block_reflector[
     spans `c`'s whole width from column `0`, which makes it contiguous in
     memory and lets it be read in place rather than staged.
 
-    Three matrix products and nothing else: `W = V^T C`, `Y = T W`,
-    `C -= V Y`. Every one is `linalg.matmul`, and that is what makes a
+    Four matrix products and a small recurrence: `V^T V` for `T`, then
+    `W = V^T C`, `Y = T W`, `C -= V Y`. Every one is `linalg.matmul`, and
+    that is what makes a
     blocked QR's `O(n^3)` -- the factorization's trailing update and the
     formation of `Q` alike -- MAX's GEMM rather than numax's loop. The
     `nb` rank-one updates this replaces are the difference between a QR
     that reaches GEMM throughput and one that does not.
 
-    Launches per step, after the fusions `docs/performance.md` filed as
-    the QR backlog: `larft_panel` builds `T` or `T^T` directly (no
-    transposing pack), one `pack_reflectors` writes `V` and `V^T` together
-    (not two), `C` is staged only when it is a strided sub-block (a block
-    spanning full rows is read in place), and the last product subtracts
-    into `c` through `matmul`'s epilogue. Six launches on the solve path
-    and seven in the factorization, from nine.
+    `larft_from_gram` builds `T` or `T^T` directly (no transposing pack),
+    one `pack_reflectors` writes `V` and `V^T` together, `C` is staged only
+    when it is a strided sub-block (a block spanning full rows is read in
+    place), and the last product subtracts into `c` through `matmul`'s
+    epilogue.
 
     `C` is staged dense on the way in because `matmul` reads a strided
     operand as if it were contiguous, and comes back through `matmul`'s
@@ -183,7 +183,7 @@ def _apply_block_reflector[
     on. The factorization applies `Q_block^T` to the trailing columns; the
     walk that forms `Q` applies `Q_block`, panels in reverse.
 
-    `T` is rebuilt per call rather than cached. It costs `nb^3 / 3`
+    `T` is rebuilt per call rather than cached. It costs `O(rows * nb^2)`
     against the `O(rows * nb * width)` of the products it enables, and
     caching it would mean carrying an `n x nb` band on the factorization
     for a term no measurement shows.
@@ -202,31 +202,6 @@ def _apply_block_reflector[
         work.t_block.tile().ptr_at_offset(Coord(0, 0)),
         row_major(Coord(nb, nb)),
     )
-    comptime if gpu:
-        rebind_var[DeviceContext[]](ctx).enqueue_function[
-            larft_panel[
-                dtype,
-                ALayout=ALayout,
-                TauLayout=TauLayout,
-                TLayout=type_of(t_block).LayoutType,
-                gpu=True,
-                transposed=transposed,
-            ]
-        ](
-            a,
-            taus,
-            t_block,
-            Int32(k),
-            Int32(nb),
-            Int32(m),
-            grid_dim=1,
-            block_dim=_PANEL_THREADS,
-        )
-    else:
-        larft_panel[transposed=transposed](
-            a, taus, t_block, Int32(k), Int32(nb), Int32(m)
-        )
-
     var v: _Dense[dtype, _] = TileTensor(
         work.v.tile().ptr_at_offset(Coord(0, 0)), row_major(Coord(rows, nb))
     )
@@ -234,6 +209,16 @@ def _apply_block_reflector[
         work.v_t.tile().ptr_at_offset(Coord(0, 0)), row_major(Coord(nb, rows))
     )
     pack_reflectors[target=_target[gpu]()](a, v, v_t, k, nb, rows, ctx)
+
+    # `T` from `V^T V`: a product like the other three, then a small
+    # triangular recurrence.
+    var gram: _Dense[dtype, _] = TileTensor(
+        work.gram.tile().ptr_at_offset(Coord(0, 0)), row_major(Coord(nb, nb))
+    )
+    _precise_matmul[target=_target[gpu]()](gram, v_t, v, ctx)
+    larft_from_gram[target=_target[gpu](), transposed=transposed](
+        gram, taus, t_block, k, nb, ctx
+    )
 
     var staged: _Dense[dtype, _] = TileTensor(
         work.staged.tile().ptr_at_offset(Coord(0, 0)),
@@ -277,7 +262,7 @@ def _apply_block_reflector[
     else:
         _precise_matmul[target=_target[gpu]()](w, v_t, staged, ctx)
 
-    # `Y = T W`, or `T^T W`: `larft_panel` built whichever was asked for,
+    # `Y = T W`, or `T^T W`: `larft_from_gram` built whichever was asked for,
     # since `matmul` transposes `b` and never `a`.
     var y: _Dense[dtype, _] = TileTensor(
         work.y.tile().ptr_at_offset(Coord(0, 0)), row_major(Coord(nb, padded))
@@ -335,6 +320,80 @@ def _apply_block_reflector[
         elementwise[simd_width=1, target=_target[gpu]()](
             apply, Coord(rows, width), ctx
         )
+
+
+def _factor[
+    dtype: DType, ALayout: TensorLayout, TauLayout: TensorLayout, gpu: Bool
+](
+    a: _View[dtype, ALayout, _],
+    taus: _View[dtype, TauLayout, _],
+    m: Int,
+    n: Int,
+    block: Int,
+    ctx: DeviceContext,
+) raises where (
+    dtype.is_floating_point() and _KernelView[dtype, ALayout].flat_rank == 2
+):
+    """The blocked factorization in place on the `m x n` matrix `a`: each
+    panel by `geqr2_panel`, then its block reflector on the columns to the
+    right. Both `qr_factor` overloads run this."""
+    var work = _ReflectorWork[dtype](m, n, block, ctx)
+    # The host factors a dense copy of the panel. In place, a column's
+    # entries are a row of `a` apart, and where that is a power of two they
+    # all fall in one cache set: order 1024 took seven times order 512.
+    var dense = zeros_dyn[dtype, 2](0 if gpu else m, block, ctx=ctx)
+    var k = 0
+    while k < n:
+        var nb = min(block, n - k)
+
+        comptime if gpu:
+            rebind_var[DeviceContext[]](ctx).enqueue_function[
+                geqr2_panel[
+                    dtype, ALayout=ALayout, TauLayout=TauLayout, gpu=True
+                ]
+            ](
+                a,
+                taus,
+                Int32(k),
+                Int32(nb),
+                Int32(m),
+                grid_dim=1,
+                block_dim=_PANEL_THREADS,
+            )
+        else:
+            var rows = m - k
+            var panel: _Dense[dtype, _] = TileTensor(
+                dense.tile().ptr_at_offset(Coord(0, 0)),
+                row_major(Coord(rows, nb)),
+            )
+            for i in range(rows):
+                for j in range(nb):
+                    panel.store[1](Coord(i, j), a[Coord(k + i, k + j)])
+            geqr2_panel(
+                panel,
+                TileTensor(taus.ptr_at_offset(Coord(k)), row_major(Coord(nb))),
+                0,
+                Int32(nb),
+                Int32(rows),
+            )
+            for i in range(rows):
+                for j in range(nb):
+                    a.store[1](Coord(k + i, k + j), panel[Coord(i, j)])
+
+        _apply_block_reflector[transposed=True, gpu=gpu](
+            a,
+            taus,
+            _second_view(a),
+            k,
+            nb,
+            m - k,
+            n - k - nb,
+            k,
+            k + nb,
+            work,
+            ctx,
+        )
+        k += nb
 
 
 struct QR[dtype: DType, m: Int, n: Int, gpu: Bool = False](
@@ -477,7 +536,6 @@ struct QR[dtype: DType, m: Int, n: Int, gpu: Bool = False](
                 ov,
                 k,
                 nb,
-                Self.m,
                 Self.m - k,
                 Self.n - k,
                 k,
@@ -542,7 +600,6 @@ struct QR[dtype: DType, m: Int, n: Int, gpu: Bool = False](
                 ov,
                 k,
                 nb,
-                Self.m,
                 Self.m - k,
                 rhs,
                 k,
@@ -638,7 +695,7 @@ struct QR[dtype: DType, m: Int, n: Int, gpu: Bool = False](
 def qr_factor[
     T: TensorLike,
     gpu: Bool = False,
-    block: Int = 32 if gpu else 16,
+    block: Int = 32 if gpu else 48,
 ](a: T) raises -> QR[T.dtype, dim[T, 0], dim[T, 1], gpu] where (
     (T.dtype.is_floating_point() and dim[T, 0] >= dim[T, 1])
     and T.LayoutType.rank == 2
@@ -705,63 +762,14 @@ def qr_factor[
     var ctx = a.context()
     var factored = Static[T.dtype, m, n](ctx)
     var taus = zeros[T.dtype, n](ctx)
-    var scratch = zeros[T.dtype, _PANEL_THREADS + 1](ctx)
 
     var fv = factored.tile()
     var tv = taus.tile()
-    var sv = scratch.tile()
 
     pack_block[target=_target[gpu]()](_mut_view(a), fv, 0, 0, m, n, ctx)
 
-    var work = _ReflectorWork[T.dtype](m, n, block, ctx)
-    var k = 0
-    while k < n:
-        var nb = min(block, n - k)
-
-        comptime if gpu:
-            rebind_var[DeviceContext[]](ctx).enqueue_function[
-                geqr2_panel[
-                    T.dtype,
-                    ALayout=type_of(fv).LayoutType,
-                    TauLayout=type_of(tv).LayoutType,
-                    SLayout=type_of(sv).LayoutType,
-                    gpu=True,
-                ]
-            ](
-                fv,
-                tv,
-                sv,
-                Int32(k),
-                Int32(nb),
-                Int32(m),
-                grid_dim=1,
-                block_dim=_PANEL_THREADS,
-            )
-        else:
-            geqr2_panel(fv, tv, sv, Int32(k), Int32(nb), Int32(m))
-
-        _apply_block_reflector[transposed=True, gpu=gpu](
-            fv,
-            tv,
-            _second_view(fv),
-            k,
-            nb,
-            m,
-            m - k,
-            n - k - nb,
-            k,
-            k + nb,
-            work,
-            ctx,
-        )
-
-        k += nb
-
+    _factor[gpu=gpu](fv, tv, m, n, block, ctx)
     ctx.synchronize()
-
-    # Pinned until the launches above, queued on a device, have read it.
-    _ = scratch^
-
     return QR[T.dtype, m, n, gpu](factored^, taus^, block)
 
 
@@ -769,7 +777,7 @@ def lstsq[
     A: TensorLike,
     B: TensorLike,
     gpu: Bool = False,
-    block: Int = 16,
+    block: Int = 32 if gpu else 48,
     method: StaticString = "qr",
 ](a: A, b: B) raises -> Static[A.dtype, dim[A, 1]] where (
     (A.dtype.is_floating_point() and dim[A, 0] >= dim[A, 1] and dim[A, 1] >= 1)
@@ -942,7 +950,7 @@ def _reverse_both[
 def rq[
     T: TensorLike,
     gpu: Bool = False,
-    block: Int = 16,
+    block: Int = 32 if gpu else 48,
 ](a: T) raises -> RQ[T.dtype, dim[T, 0]] where (
     (T.dtype.is_floating_point() and dim[T, 0] >= dim[T, 0] and dim[T, 0] >= 1)
     and T.LayoutType.rank == 2
@@ -1145,7 +1153,6 @@ struct DynamicQR[dtype: DType, gpu: Bool = False](
                 ov,
                 k,
                 nb,
-                self.m,
                 self.m - k,
                 self.n - k,
                 k,
@@ -1200,7 +1207,6 @@ struct DynamicQR[dtype: DType, gpu: Bool = False](
                 wv,
                 k,
                 nb,
-                self.m,
                 self.m - k,
                 1,
                 k,
@@ -1245,7 +1251,7 @@ struct DynamicQR[dtype: DType, gpu: Bool = False](
 def qr_factor[
     T: TensorLike,
     gpu: Bool = False,
-    block: Int = 32 if gpu else 16,
+    block: Int = 32 if gpu else 48,
 ](a: T) raises -> DynamicQR[T.dtype, gpu] where (
     T.dtype.is_floating_point()
     and T.LayoutType.rank == 2
@@ -1282,52 +1288,10 @@ def qr_factor[
         _same_order(a, row_major(_dyn_shape[2](m, n)))
     )
     var taus = zeros_dyn[T.dtype, 1](n, ctx=ctx)
-    var scratch = zeros[T.dtype, _PANEL_THREADS + 1](ctx)
     var fv = factored.tile()
     var tv = taus.tile()
-    var sv = scratch.tile()
-    var work = _ReflectorWork[T.dtype](m, n, block, ctx)
-    var k = 0
-    while k < n:
-        var nb = min(block, n - k)
-        comptime if gpu:
-            rebind_var[DeviceContext[]](ctx).enqueue_function[
-                geqr2_panel[
-                    T.dtype,
-                    ALayout=type_of(fv).LayoutType,
-                    TauLayout=type_of(tv).LayoutType,
-                    SLayout=type_of(sv).LayoutType,
-                    gpu=True,
-                ]
-            ](
-                fv,
-                tv,
-                sv,
-                Int32(k),
-                Int32(nb),
-                Int32(m),
-                grid_dim=1,
-                block_dim=_PANEL_THREADS,
-            )
-        else:
-            geqr2_panel(fv, tv, sv, Int32(k), Int32(nb), Int32(m))
-        _apply_block_reflector[transposed=True, gpu=gpu](
-            fv,
-            tv,
-            _second_view(fv),
-            k,
-            nb,
-            m,
-            m - k,
-            n - k - nb,
-            k,
-            k + nb,
-            work,
-            ctx,
-        )
-        k += nb
+    _factor[gpu=gpu](fv, tv, m, n, block, ctx)
     ctx.synchronize()
-    _ = scratch^
     return DynamicQR[T.dtype, gpu](factored^, taus^, m, n, block)
 
 
@@ -1335,7 +1299,7 @@ def lstsq[
     A: TensorLike,
     B: TensorLike,
     gpu: Bool = False,
-    block: Int = 16,
+    block: Int = 32 if gpu else 48,
 ](a: A, b: B) raises -> Dynamic[A.dtype, 1] where (
     A.dtype.is_floating_point()
     and A.LayoutType.rank == 2
@@ -1373,7 +1337,7 @@ def lstsq[
 def qr[
     T: TensorLike,
     gpu: Bool = False,
-    block: Int = 16 if gpu else 32,
+    block: Int = 32 if gpu else 48,
 ](a: T) raises -> Tuple[
     Static[T.dtype, dim[T, 0], dim[T, 1]],
     Static[T.dtype, dim[T, 1], dim[T, 1]],
@@ -1397,7 +1361,7 @@ def qr[
 def qr[
     T: TensorLike,
     gpu: Bool = False,
-    block: Int = 16 if gpu else 32,
+    block: Int = 32 if gpu else 48,
 ](a: T) raises -> Tuple[
     Dynamic[T.dtype, 2],
     Dynamic[T.dtype, 2],

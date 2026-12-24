@@ -111,7 +111,8 @@ def test_internal_product_is_float32_precise() raises:
 
 def test_lu_and_solve_are_backward_stable() raises:
     var gpu = DeviceContext()
-    var n = 400
+    # Past 768, so the panel swaps rows four batched columns a thread.
+    var n = 900
     var a = _random(n, n, 3)
     var b = _random(n, 1, 4)
     var x = solve[gpu=True](
@@ -136,6 +137,12 @@ def test_cholesky_reproduces_its_matrix() raises:
             spd[i] += 0.1
     var l = cholesky[gpu=True](_matrix[f32](spd, n, n, gpu)).to_host[f64]()
     var back = _product(l, _transposed(l, n, n), n, n, n)
+    assert_true(_distance(back, _wide(spd)) < 1e-6)
+    # A diagonal block too wide for threadgroup memory is factored in place.
+    l = cholesky[gpu=True, block=100](_matrix[f32](spd, n, n, gpu)).to_host[
+        f64
+    ]()
+    back = _product(l, _transposed(l, n, n), n, n, n)
     assert_true(_distance(back, _wide(spd)) < 1e-6)
 
 
