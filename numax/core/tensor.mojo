@@ -167,7 +167,7 @@ comptime _HAS_AUTO_GPU = has_accelerator() and not is_defined[
     "NUMAX_CPU_ONLY"
 ]()
 from std.builtin.device_passable import DevicePassable, DeviceTypeEncoder
-from std.memory import MutOpaquePointer
+from std.memory import MutOpaquePointer, unsafe_memcpy, unsafe_memset_zero
 from layout import Coord, TileTensor, coord_to_index_list
 from layout.coord import DynamicCoord
 from layout.layout import Layout, row_major, TensorLayout
@@ -431,13 +431,12 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
         constructor below, or get one from a `numax.core.logic` comparison,
         which is where masks come from in practice.
 
-        On the host the `synchronize` is not optional: `enqueue_memset`
-        only *queues* the fill, and `__getitem__`'s host-pointer fast path
-        does not order itself against queued work the way `to_host` does. Without it, a read immediately after construction can see
-        unwritten memory (caught by `tests/core/test_tensor.mojo`'s
-        zero-content check). A device tensor has no such path -- every
-        host read of it is queued behind the fill, and so is every launch on its
-        context -- so there the round trip is skipped: on Metal it was about 100 us of every allocation.
+        The host is filled directly. `enqueue_memset` there only *queues* the
+        fill, so it needs a `synchronize` before `__getitem__`'s
+        host-pointer path can read it, and the pair wakes a thread: 17 us an
+        allocation against 0.7. A device fill stays queued and is not waited
+        for, since every launch and every host read on its context is
+        ordered behind it.
 
         Args:
             layout: The layout giving the tensor's shape and strides.
@@ -451,9 +450,10 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
         self._ctx = device
         self._buffer = device.enqueue_create_buffer[Self.dtype](layout.size())
         self.host_addressable = device.api() == "cpu"
-        device.enqueue_memset(self._buffer, Scalar[Self.dtype](0))
         if self.host_addressable:
-            device.synchronize()
+            unsafe_memset_zero(self._buffer.unsafe_ptr(), count=layout.size())
+        else:
+            device.enqueue_memset(self._buffer, Scalar[Self.dtype](0))
 
     @staticmethod
     def _uninitialized(
@@ -474,11 +474,8 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
         so, and the precondition is one a call site inside `numax` can
         check and a caller of `empty` cannot.
 
-        What it saves is the two lines the constructor above ends with. The
-        `enqueue_memset` is a full pass over a buffer the kernel is about
-        to overwrite, and the `synchronize` is a device round trip per
-        allocation -- at `n = 16M` those were 4.7 ms of `axpy`'s 8.5 ms
-        against 4.3 ms for the kernel itself.
+        What it saves is the fill the constructor above ends with: a full
+        pass over a buffer the kernel is about to overwrite.
 
         Unlike the zeroing constructor this works at `DType.bool`, which
         `enqueue_memset` cannot compile for. Nothing relies on that yet.
@@ -864,8 +861,16 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
         if n == 0:
             return List[Scalar[dtype]]()
         var own = List[Scalar[Self.dtype]](unsafe_uninit_length=n)
-        self._ctx.enqueue_copy(own.unsafe_ptr(), self._buffer)
-        self._ctx.synchronize()
+        if self.host_addressable:
+            # Drain whatever is queued, then copy without the queue: on a
+            # CPU context an enqueued copy wakes a thread.
+            self._ctx.synchronize()
+            unsafe_memcpy(
+                dest=own.unsafe_ptr(), src=self._buffer.unsafe_ptr(), count=n
+            )
+        else:
+            self._ctx.enqueue_copy(own.unsafe_ptr(), self._buffer)
+            self._ctx.synchronize()
         comptime if dtype == Self.dtype:
             return rebind_var[List[Scalar[dtype]]](own^)
         else:
@@ -879,8 +884,16 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
         checked. Waits for the copy, since `values` is only borrowed."""
         if len(values) == 0:
             return
-        self._ctx.enqueue_copy(self._buffer, values.unsafe_ptr())
-        self._ctx.synchronize()
+        if self.host_addressable:
+            self._ctx.synchronize()
+            unsafe_memcpy(
+                dest=self._buffer.unsafe_ptr(),
+                src=values.unsafe_ptr(),
+                count=len(values),
+            )
+        else:
+            self._ctx.enqueue_copy(self._buffer, values.unsafe_ptr())
+            self._ctx.synchronize()
 
     def __getitem__(self, i: Int) raises -> Scalar[Self.dtype]:
         """Flat (row-major) element read.
