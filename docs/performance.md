@@ -1457,9 +1457,14 @@ by **4.33x** (from 58.5 ms to 13.51 ms).
 
 | Size (`n`, `nnz`) | numax SpMV | CuPy cuSPARSE SpMV | numax SpMM (`k=16`) | CuPy SpMM (`k=16`) | numax Device CG |
 |---|---:|---:|---:|---:|---:|
-| `n = 10,000`, `49,600 nnz` | **14.7 us** (35.2 GB/s) | 33.5 us | **19.1 us** | 49.0 us | 10.55 ms (51 it) |
-| `n = 99,856`, `498,016 nnz` | **14.6 us** (355.5 GB/s) | 33.3 us | 68.2 us | **53.4 us** | 12.67 ms (50 it) |
-| `n = 1,000,000`, `4,996,000 nnz` | **19.7 us** (2,636 GB/s) | 33.8 us | 563.5 us | **272.6 us** | 32.10 ms (47 it) |
+| `n = 10,000`, `49,600 nnz` | **5.6 us** (93 GB/s) | 33.5 us | **5.5 us** | 49.0 us | 2.94 ms (51 it) |
+| `n = 99,856`, `498,016 nnz` | **5.5 us** (950 GB/s) | 33.3 us | **12.1 us** | 53.4 us | 3.71 ms (50 it) |
+| `n = 1,000,000`, `4,996,000 nnz` | **7.6 us** (6,867 GB/s) | 33.8 us | **140.5 us** | 272.6 us | 5.38 ms (47 it) |
+
+The products are queued 200 at a time with one wait at the end; the CG time
+is a whole solve, two waits an iteration. Before the products were batched by
+nonzeros and the solvers updated their vectors in place, the last row read
+19.7 us, 563.5 us and 32.10 ms.
 
 ### CPU — Intel Xeon Platinum 8559C (`float32`, host-only)
 
@@ -1472,7 +1477,7 @@ by **4.33x** (from 58.5 ms to 13.51 ms).
   - `n = 262,144`: **numax `rfft` 1,269 us vs. SciPy `pocketfft` 1,323 us (1.04x faster)**; `irfft` **1,208 us vs. 1,203 us (parity)**; `fft2` (`512x512`) 1,686 us vs. 1,042 us.
   - `n = 1,048,576`: numax `rfft` 8,517 us vs. `pocketfft` 6,954 us; `irfft` 7,884 us vs. 5,853 us.
 - **CPU Sparse (2-D 5-point Laplacian)**:
-  - `n = 99,856`, `498,016 nnz`: numax SpMV 293 us vs. SciPy 250 us; **numax SpMM (`k=16`) 362.7 us vs. SciPy 1,511.3 us (4.17x faster)**.
+  - `n = 99,856`, `498,016 nnz`: **numax SpMV 108 us vs. SciPy 250 us (2.3x faster)**; **numax SpMM (`k=16`) 281 us vs. SciPy 1,511.3 us (5.4x faster)**.
 - **CPU `einsum`**: `einsum("ij,jk->ik", 1024^2)` **0.804 ms (2.67 TFLOP/s)**; `einsum("bij,bjk->bik", 16x256^2)` **0.731 ms (0.735 TFLOP/s)**.
 
 ## Bench tasks
