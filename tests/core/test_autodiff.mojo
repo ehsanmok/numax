@@ -119,35 +119,55 @@ def test_hessian_and_hvp_rosenbrock() raises:
 
 
 @fieldwise_init
-struct ModelParams(Copyable):
-    var w: Float64
+struct ModelParams[T: FloatLike](Copyable):
+    var w: Self.T
     var label: String
-    var b: Float64
+    var b: Self.T
     var steps: Int
+    var rate: Float64
 
 
-def _struct_loss[T: FloatLike](theta: Array[T, 2]) -> T:
+def _model_loss[T: FloatLike](p: ModelParams[T]) -> T:
     # (w * 2 + b - 5)^2 + 0.5 * w^2
-    var resid = theta[0] * T.constant(2.0) + theta[1] - T.constant(5.0)
-    return resid * resid + T.constant(0.5) * theta[0] * theta[0]
+    var resid = p.w * T.constant(2.0) + p.b - T.constant(5.0)
+    return resid * resid + T.constant(0.5) * p.w * p.w
 
 
-def test_grad_struct_reflection() raises:
-    var p = ModelParams(w=1.0, label="linear", b=2.0, steps=100)
+def test_grad_struct_copies_what_is_not_a_parameter() raises:
+    var p = ModelParams[Float64](
+        w=1.0, label="linear", b=2.0, steps=100, rate=0.25
+    )
     # resid = 2*1 + 2 - 5 = -1; loss = 1 + 0.5 = 1.5
     # dL/dw = 2*(-1)*2 + 1 = -3.0; dL/db = 2*(-1) = -2.0
-    var vg = value_and_grad_struct[_struct_loss](p)
+    var vg = value_and_grad_struct[ModelParams, _model_loss](p)
     assert_almost_equal(vg[0], 1.5, atol=1e-12)
     assert_almost_equal(vg[1].w, -3.0, atol=1e-12)
     assert_almost_equal(vg[1].b, -2.0, atol=1e-12)
     assert_equal(vg[1].label, "linear")
     assert_equal(vg[1].steps, 100)
+    # A `Float64` whatever `T` is, so a setting and not a parameter.
+    assert_equal(vg[1].rate, 0.25)
+    assert_equal(p.label, "linear")
 
-    var g = grad_struct[_struct_loss](p)
-    assert_almost_equal(g.w, -3.0, atol=1e-12)
-    assert_almost_equal(g.b, -2.0, atol=1e-12)
-    assert_equal(g.label, "linear")
-    assert_equal(g.steps, 100)
+
+@fieldwise_init
+struct Line[T: FloatLike](Copyable):
+    var slope: Self.T
+    var offset: Self.T
+
+
+def _line_loss[T: FloatLike](p: Line[T]) -> T:
+    return (p.slope * p.offset).sin() + p.offset.exp()
+
+
+def test_grad_struct_of_parameters_alone() raises:
+    var g = grad_struct[Line, _line_loss](Line[Float64](0.5, 1.5))
+    assert_almost_equal(g.slope, 1.5 * cos(Float64(0.75)), rtol=1e-14)
+    assert_almost_equal(
+        g.offset, 0.5 * cos(Float64(0.75)) + exp(Float64(1.5)), rtol=1e-14
+    )
+    var narrow = grad_struct[Line, _line_loss](Line[Float32](0.5, 1.5))
+    assert_almost_equal(narrow.slope, Float32(g.slope), rtol=1e-6)
 
 
 def test_map_kernel_and_map_deriv_cpu() raises:

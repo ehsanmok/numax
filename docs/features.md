@@ -83,8 +83,31 @@ decides what a call returns.
 `jacobian`, `hvp` and `hessian` differentiate a kernel without naming a
 conformer. Those with several inputs are traced and differentiated in
 reverse by the compiler, so a kernel body can call them and nothing of the
-trace is left at run time
-([`core/autodiff.mojo`](../numax/core/autodiff.mojo)).
+trace is left at run time. `grad_struct` and `value_and_grad_struct` do the
+same for a struct of named parameters
+([`core/autodiff.mojo`](../numax/core/autodiff.mojo)):
+
+```mojo
+from numax import FloatLike, value_and_grad_struct
+
+
+@fieldwise_init
+struct Line[T: FloatLike](Copyable):
+    var slope: Self.T
+    var offset: Self.T
+    var steps: Int  # not a parameter: copied through
+
+
+def loss[T: FloatLike](p: Line[T]) -> T:
+    var miss = p.slope * T.constant(2.0) + p.offset - T.constant(5.0)
+    return miss * miss
+
+
+def main():
+    var line = Line[Float64](slope=1.0, offset=2.0, steps=100)
+    var at = value_and_grad_struct[Line, loss](line)
+    print(at[0], at[1].slope, at[1].offset)  # 1.0 -4.0 -2.0
+```
 
 Every conformer is `Writable`, so `print(d)` shows a `Dual` as its value and
 derivative, an `Interval` as `[lo, hi]`, a `Complex` as `a + bi`.

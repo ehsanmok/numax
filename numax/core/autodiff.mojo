@@ -1,8 +1,8 @@
 """Derivatives of a `FloatLike` kernel, one call each.
 
 **This module is tier 1**: every function here may be called inside a device
-kernel, except the reflection-driven `grad_struct` and
-`value_and_grad_struct`.
+kernel, except `grad_struct` and `value_and_grad_struct` on a struct that
+carries something a device cannot hold.
 
 ```mojo
 from numax import FloatLike, deriv
@@ -26,12 +26,13 @@ what a call returns beyond rounding:
   numbers. A derivative of more than 512 operations, or a kernel that takes
   `sin`, `cos` or `erfc` of a literal, runs at `Gradient` instead.
 
-`grad_struct` and `value_and_grad_struct` differentiate with respect to every
-`Scalar[dtype]` field of a struct, found by reflection, and return the
-partials in a struct of the same type.
+`grad_struct` and `value_and_grad_struct` take a struct generic over its
+number type and return the partials in the fields they belong to, found by
+reflection.
 """
 
 from std.collections import Array
+from std.memory import MaybeUninit
 from std.reflection import reflect
 
 from .dual import Dual
@@ -294,96 +295,172 @@ def hessian[
     return H^
 
 
-def _count_scalar_fields[S: AnyType, dtype: DType]() -> Int:
-    """Count `Scalar[dtype]` fields on struct `S` at compile time."""
-    comptime n_total = reflect[S].field_count()
-    comptime types = reflect[S].field_types()
+comptime ParamsOf = __generator_type[T: FloatLike] Copyable & Deinitable
+"""A struct generic over its number type, named without an argument:
+`Params` for `struct Params[T: FloatLike](Copyable)`."""
+
+
+def _is_param[P: ParamsOf, dtype: DType, k: Int]() -> Bool:
+    """Whether field `k` of `P[T]` is a `T`. Compared at two number types,
+    so a field that is a `Float64` whatever `T` is does not count."""
+    comptime S = Scalar[dtype]
+    comptime at_value = reflect[P[S]].field_types()
+    comptime at_dual = reflect[P[Dual[S]]].field_types()
+    return at_value[k] == S and at_dual[k] == Dual[S]
+
+
+def _param_count[P: ParamsOf, dtype: DType]() -> Int:
     var count = 0
-    comptime for i in range(n_total):
-        comptime if types[i] == Scalar[dtype]:
+    comptime for k in range(reflect[P[Scalar[dtype]]].field_count()):
+        comptime if _is_param[P, dtype, k]():
             count += 1
     return count
 
 
-def value_and_grad_struct[
-    S: Copyable,
+@always_inline
+def _build[
+    T: FloatLike, n: Int, //, P: ParamsOf, dtype: DType
+](x: Array[T, n], like: Optional[Pointer[P[Scalar[dtype]], _]]) -> P[T]:
+    """A `P[T]` holding `x` in its parameter fields, in declaration order,
+    and copies of `like`'s everywhere else. `like` may be `None` when there
+    is nowhere else."""
+    comptime Here = reflect[P[Scalar[dtype]]]
+    comptime Out = reflect[P[T]]
+    var out = MaybeUninit[P[T]]()
+    var base = out.unsafe_ptr()
+    var at = 0
+    comptime for k in range(Out.field_count()):
+        comptime Field = Out.field_types()[k]
+        var dst = Pointer(to=Out.field_ref[k](base[]))
+        comptime if _is_param[P, dtype, k]():
+            dst.unsafe_bitcast[T]().unsafe_write(x[at].copy())
+            at += 1
+        else:
+            comptime assert Here.field_types()[k] == Field, (
+                "grad_struct: a field is either a `T` or independent of `T`;"
+                " spell an array of parameters as separate fields"
+            )
+            comptime assert conforms_to(
+                Field, Copyable
+            ), "grad_struct: every field must be Copyable"
+            var src = Pointer(to=Here.field_ref[k](like.value()[]))
+            dst.unsafe_bitcast[Field]().unsafe_write(
+                src.unsafe_bitcast[Field]()[].copy()
+            )
+    return out^.unsafe_assume_init()
+
+
+def _packed[
+    P: ParamsOf,
+    dtype: DType,
     n: Int,
-    //,
-    f: def[T: FloatLike](Array[T, n]) thin -> T,
-    dtype: DType = DType.float64,
-](params: S) -> Tuple[Scalar[dtype], S] where dtype.is_floating_point():
-    """Differentiate `f` with respect to every `Scalar[dtype]` field of `params`.
-
-    Uses Mojo 1.3 compile-time reflection (`reflect[S]`) to pack all
-    `Scalar[dtype]` fields of `params` in declaration order into an
-    `Array[Scalar[dtype], n]`, evaluate `(f, grad f)` via `value_and_grad`,
-    and unpack the partial derivatives back into a copy of `params`. Any
-    non-scalar fields on `S` (such as labels or integer hyperparameters) are
-    copied through untouched.
-
-    Parameters:
-        S: User parameter struct type (`Copyable`), inferred from `params`.
-        n: Number of `Scalar[dtype]` fields on `S`, inferred from `f`.
-        f: `FloatLike`-generic objective receiving the packed scalar fields.
-        dtype: Scalar field dtype to differentiate (default `DType.float64`).
-
-    Args:
-        params: Struct instance holding the parameter values.
-
-    Returns:
-        `(value, grad_params)` where each `Scalar[dtype]` field of `grad_params`
-        holds the partial derivative of `f` with respect to that field.
-    """
-    comptime n_vars = _count_scalar_fields[S, dtype]()
-    comptime assert n == n_vars, (
-        "grad_struct: objective input length must match number of Scalar[dtype]"
-        " fields on S"
+    f: def[T: FloatLike](P[T]) thin -> T,
+    T: FloatLike,
+](x: Array[T, n]) -> T:
+    """`f` over an array of its parameter fields, for a `P` that has no
+    other fields."""
+    return f[T](
+        _build[P, dtype](
+            x, Optional[Pointer[P[Scalar[dtype]], ImmUntrackedOrigin]](None)
+        )
     )
 
-    comptime n_total = reflect[S].field_count()
-    comptime types = reflect[S].field_types()
 
-    var x = Array[Scalar[dtype], n](fill=Scalar[dtype](0.0))
-    var k = 0
-    comptime for i in range(n_total):
-        comptime if types[i] == Scalar[dtype]:
-            ref fld = reflect[S].field_ref[i](params)
-            x[k] = rebind[Scalar[dtype]](fld)
-            k += 1
+def value_and_grad_struct[
+    dtype: DType,
+    //,
+    P: ParamsOf,
+    f: def[T: FloatLike](P[T]) thin -> T,
+](params: P[Scalar[dtype]]) -> Tuple[
+    Scalar[dtype], P[Scalar[dtype]]
+] where dtype.is_floating_point():
+    """Differentiate `f` with respect to every parameter field of `params`.
 
-    var vg = value_and_grad[f](x)
-    var out = params.copy()
-    k = 0
-    comptime for i in range(n_total):
-        comptime if types[i] == Scalar[dtype]:
-            ref dst = reflect[S].field_ref[i](out)
-            Pointer(to=dst).unsafe_bitcast[Scalar[dtype]]()[] = vg[1][k]
-            k += 1
+    A model is one struct generic over its number type, and `f` reads its
+    fields by name:
 
-    return (vg[0], out^)
+    ```mojo
+    from numax import FloatLike, value_and_grad_struct
+
+    @fieldwise_init
+    struct Line[T: FloatLike](Copyable):
+        var slope: Self.T
+        var offset: Self.T
+        var steps: Int
+
+    def loss[T: FloatLike](p: Line[T]) -> T:
+        var miss = p.slope * T.constant(2.0) + p.offset - T.constant(5.0)
+        return miss * miss
+
+    var line = Line[Float64](slope=1.0, offset=2.0, steps=100)
+    var value, g = value_and_grad_struct[Line, loss](line)
+    # g.slope == -4.0, g.offset == -2.0, g.steps == 100
+    ```
+
+    Reflection finds the fields of type `T`; the rest are copied through.
+    `P` has to be named, because Mojo does not infer a generic struct from
+    one of its instances.
+
+    A struct whose fields are all parameters is differentiated by
+    `value_and_grad`, traced at compile time where that applies. One that
+    carries anything else uses `Gradient`, since those values are known
+    only at run time.
+
+    Parameters:
+        dtype: Floating-point element type, inferred from `params`.
+        P: The struct, named without its argument.
+        f: The objective, `def[T: FloatLike](P[T]) -> T`.
+
+    Args:
+        params: The point to differentiate at.
+
+    Returns:
+        `(value, partials)`, each partial in the field it belongs to.
+    """
+    comptime S = Scalar[dtype]
+    comptime n = _param_count[P, dtype]()
+    comptime total = reflect[P[S]].field_count()
+    comptime assert n > 0, "grad_struct: `P[T]` has no field of type `T`"
+
+    var x = Array[S, n](fill=0)
+    var at = 0
+    comptime for k in range(total):
+        comptime if _is_param[P, dtype, k]():
+            x[at] = rebind[S](reflect[P[S]].field_ref[k](params))
+            at += 1
+
+    var like = Optional(Pointer(to=params))
+    comptime if n == total:
+        var vg = value_and_grad[_packed[P, dtype, n, f, ...]](x)
+        return (vg[0], _build[P, dtype](vg[1], like))
+    else:
+        comptime G = Gradient[S, n]
+        var seeded = Array[G, n](fill=G.constant(0.0))
+        for i in range(n):
+            seeded[i] = G.variable(x[i], i)
+        var res = f[G](_build[P, dtype](seeded, like))
+        return (res.value, _build[P, dtype](res.grad, like))
 
 
 def grad_struct[
-    S: Copyable,
-    n: Int,
+    dtype: DType,
     //,
-    f: def[T: FloatLike](Array[T, n]) thin -> T,
-    dtype: DType = DType.float64,
-](params: S) -> S where dtype.is_floating_point():
-    """Return a struct of the same type `S` holding `df / d(field)` for every
-    `Scalar[dtype]` field of `params`.
+    P: ParamsOf,
+    f: def[T: FloatLike](P[T]) thin -> T,
+](params: P[Scalar[dtype]]) -> P[Scalar[dtype]] where dtype.is_floating_point():
+    """The partials alone; see `value_and_grad_struct`.
 
     Parameters:
-        S: User parameter struct type (`Copyable`), inferred from `params`.
-        n: Number of `Scalar[dtype]` fields on `S`, inferred from `f`.
-        f: `FloatLike`-generic objective receiving the packed scalar fields.
-        dtype: Scalar field dtype to differentiate (default `DType.float64`).
+        dtype: Floating-point element type, inferred from `params`.
+        P: The struct, named without its argument.
+        f: The objective, `def[T: FloatLike](P[T]) -> T`.
 
     Args:
-        params: Struct instance holding the parameter values.
+        params: The point to differentiate at.
 
     Returns:
-        An `S` whose `Scalar[dtype]` fields hold their partial derivatives.
+        A `P` whose parameter fields hold their partial derivatives and
+        whose other fields are copies.
     """
-    var (_, g) = value_and_grad_struct[f, dtype](params)
-    return g^
+    var vg = value_and_grad_struct[P, f](params)
+    return vg[1].copy()
