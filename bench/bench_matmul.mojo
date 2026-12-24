@@ -64,13 +64,13 @@ def run[n: Int](timed_iters: Int) raises:
 
     var ec = matmul[Scalar[dtype], n](ea, eb)
     for _ in range(warmup_iters):
-        max_matmul[target="cpu"](c, a, b)
+        max_matmul(c, a, b)
         _ = matmul[Scalar[dtype], n](ea, eb)
         _ = matmul[SIMD[dtype, width], n](ea_wide, eb_wide)
 
     var t0 = perf_counter_ns()
     for _ in range(timed_iters):
-        max_matmul[target="cpu"](c, a, b)
+        max_matmul(c, a, b)
     var max_ns = Float64(perf_counter_ns() - t0) / Float64(timed_iters)
 
     t0 = perf_counter_ns()
