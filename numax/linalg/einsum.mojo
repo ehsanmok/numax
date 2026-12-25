@@ -28,6 +28,7 @@ from numax.core._drive import (
     _FlatIn,
     _launch,
     _max_matmul,
+    _precise_matmul,
     _parallel,
     _target,
     _width,
@@ -687,7 +688,7 @@ def _products[
 
 
 def _matrix_products[
-    dtype: DType, gpu: Bool
+    dtype: DType, gpu: Bool, use_tf32: Bool
 ](
     x: _Storage[dtype],
     y: _Storage[dtype],
@@ -711,12 +712,13 @@ def _matrix_products[
     var a = x.unsafe_ptr().unsafe_mut_cast[True]()
     var b = y.unsafe_ptr().unsafe_mut_cast[True]()
     if batch == 1:
-        _max_matmul[target=_target[gpu]()](
-            TileTensor(c, row_major(Coord(m, n))),
-            TileTensor(a, row_major(Coord(m, k))),
-            TileTensor(b, row_major(Coord(k, n))),
-            ctx,
-        )
+        var c2 = TileTensor(c, row_major(Coord(m, n)))
+        var a2 = TileTensor(a, row_major(Coord(m, k)))
+        var b2 = TileTensor(b, row_major(Coord(k, n)))
+        comptime if use_tf32:
+            _max_matmul[target=_target[gpu]()](c2, a2, b2, ctx)
+        else:
+            _precise_matmul[target=_target[gpu]()](c2, a2, b2, ctx)
         return out^
     var c3 = TileTensor(c, row_major(Coord(batch, m, n)))
     var a3 = TileTensor(a, row_major(Coord(batch, m, k)))
@@ -733,7 +735,7 @@ def _matrix_products[
 
 
 def _contract[
-    dtype: DType, gpu: Bool
+    dtype: DType, gpu: Bool, use_tf32: Bool
 ](
     a: _Storage[dtype],
     a_axes: _Axes,
@@ -773,7 +775,9 @@ def _contract[
                 and len(b_free) == 0
                 and _has_free(a_axes, b_axes, output)
             ):
-                return _contract[dtype, gpu](b, b_axes, a, a_axes, output, ctx)
+                return _contract[dtype, gpu, use_tf32](
+                    b, b_axes, a, a_axes, output, ctx
+                )
             b_free.append(lbl)
     var summed = List[Int]()
     for i in range(len(a_axes.labels)):
@@ -799,7 +803,7 @@ def _contract[
     b_order.extend(b_free.copy())
     var a_copy = _arranged[dtype, gpu](a, a_axes, a_order, ctx)
     var b_copy = _arranged[dtype, gpu](b, b_axes, b_order, ctx)
-    var c = _matrix_products[dtype, gpu](
+    var c = _matrix_products[dtype, gpu, use_tf32](
         _storage(a_copy.value()) if a_copy else a,
         _storage(b_copy.value()) if b_copy else b,
         batches,
@@ -834,7 +838,7 @@ def _has_free(a: _Axes, b: _Axes, output: List[Int]) -> Bool:
 
 
 def _contract_three[
-    dtype: DType, gpu: Bool
+    dtype: DType, gpu: Bool, use_tf32: Bool
 ](
     a: _Storage[dtype],
     a_axes: _Axes,
@@ -856,8 +860,10 @@ def _contract_three[
             ) and not _label_in(lbl, kept):
                 kept.append(lbl)
                 extents.append(axes.extents[i])
-    var middle = _contract[dtype, gpu](a, a_axes, b, b_axes, kept, ctx)
-    var out = _contract[dtype, gpu](
+    var middle = _contract[dtype, gpu, use_tf32](
+        a, a_axes, b, b_axes, kept, ctx
+    )
+    var out = _contract[dtype, gpu, use_tf32](
         _storage(middle), _Axes.dense(kept, extents), c, c_axes, output, ctx
     )
     _ = middle^
@@ -963,7 +969,7 @@ def _unary_einsum_impl[
 
 
 def _binary_einsum_impl[
-    out_rank: Int, A: TensorLike, B: TensorLike
+    out_rank: Int, use_tf32: Bool, A: TensorLike, B: TensorLike
 ](subscripts: String, a: A, b: B) raises -> Dynamic[A.dtype, out_rank] where (
     B.dtype == A.dtype
 ):
@@ -977,7 +983,7 @@ def _binary_einsum_impl[
     comptime if _can_auto_gpu[A.dtype]():
         if not a.on_host() and not b.on_host():
             return _shaped[A.dtype, out_rank](
-                _contract[A.dtype, True](
+                _contract[A.dtype, True, use_tf32](
                     _storage(a),
                     a_axes,
                     _storage[dtype=A.dtype](b),
@@ -991,7 +997,7 @@ def _binary_einsum_impl[
             )
     if a.on_host() and b.on_host():
         return _shaped[A.dtype, out_rank](
-            _contract[A.dtype, False](
+            _contract[A.dtype, False, use_tf32](
                 _storage(a),
                 a_axes,
                 _storage[dtype=A.dtype](b),
@@ -1005,7 +1011,7 @@ def _binary_einsum_impl[
         )
     var ha = _host_copy[A.dtype](a)
     var hb = _host_copy[A.dtype](b)
-    var out = _contract[A.dtype, False](
+    var out = _contract[A.dtype, False, use_tf32](
         _storage(ha),
         _Axes.dense(parsed.inputs[0], _shape_of(a)),
         _storage(hb),
@@ -1019,7 +1025,11 @@ def _binary_einsum_impl[
 
 
 def _ternary_einsum_impl[
-    out_rank: Int, A: TensorLike, B: TensorLike, C: TensorLike
+    out_rank: Int,
+    use_tf32: Bool,
+    A: TensorLike,
+    B: TensorLike,
+    C: TensorLike,
 ](subscripts: String, a: A, b: B, c: C) raises -> Dynamic[
     A.dtype, out_rank
 ] where (B.dtype == A.dtype and C.dtype == A.dtype):
@@ -1048,14 +1058,14 @@ def _ternary_einsum_impl[
         where_: DeviceContext.Unknown,
     ) raises {imm output, var last} -> Dynamic[A.dtype, 1]:
         if last == 2:
-            return _contract_three[A.dtype, gpu](
+            return _contract_three[A.dtype, gpu, use_tf32](
                 x, xa, y, ya, z, za, output, where_
             )
         if last == 1:
-            return _contract_three[A.dtype, gpu](
+            return _contract_three[A.dtype, gpu, use_tf32](
                 x, xa, z, za, y, ya, output, where_
             )
-        return _contract_three[A.dtype, gpu](
+        return _contract_three[A.dtype, gpu, use_tf32](
             y, ya, z, za, x, xa, output, where_
         )
 
@@ -1126,22 +1136,33 @@ def einsum[
 
 
 def einsum[
-    out_rank: Int, A: TensorLike, B: TensorLike
+    out_rank: Int, A: TensorLike, B: TensorLike, use_tf32: Bool = True
 ](subscripts: String, a: A, b: B) raises -> Dynamic[A.dtype, out_rank] where (
     B.dtype == A.dtype
 ):
-    """Binary Einstein summation lowered to MAX `matmul` / `batched_matmul`."""
-    return _binary_einsum_impl[out_rank](subscripts, a, b)
+    """Binary Einstein summation lowered to MAX `matmul` / `batched_matmul`.
+    `use_tf32=False` asks
+    for a closer `float32` product on a device that would multiply in TF32;
+    see `matmul`.
+    """
+    return _binary_einsum_impl[out_rank, use_tf32](subscripts, a, b)
 
 
 def einsum[
-    out_rank: Int, A: TensorLike, B: TensorLike, C: TensorLike
+    out_rank: Int,
+    A: TensorLike,
+    B: TensorLike,
+    C: TensorLike,
+    use_tf32: Bool = True,
 ](subscripts: String, a: A, b: B, c: C) raises -> Dynamic[
     A.dtype, out_rank
 ] where (B.dtype == A.dtype and C.dtype == A.dtype):
     """Ternary Einstein summation planned via `einsum_path` and lowered to MAX GEMM.
+    `use_tf32=False` asks
+    for a closer `float32` product on a device that would multiply in TF32;
+    see `matmul`.
     """
-    return _ternary_einsum_impl[out_rank](subscripts, a, b, c)
+    return _ternary_einsum_impl[out_rank, use_tf32](subscripts, a, b, c)
 
 
 # --- Public compile-time subscript overloads (`einsum["ij,jk->ik", 2](a, b)`) ---
@@ -1155,10 +1176,17 @@ def einsum[
 
 
 def einsum[
-    subscripts: StaticString, out_rank: Int, A: TensorLike, B: TensorLike
+    subscripts: StaticString,
+    out_rank: Int,
+    A: TensorLike,
+    B: TensorLike,
+    use_tf32: Bool = True,
 ](a: A, b: B) raises -> Dynamic[A.dtype, out_rank] where B.dtype == A.dtype:
-    """Compile-time subscript binary Einstein summation."""
-    return _binary_einsum_impl[out_rank](String(subscripts), a, b)
+    """Compile-time subscript binary Einstein summation. `use_tf32=False` asks
+    for a closer `float32` product on a device that would multiply in TF32;
+    see `matmul`.
+    """
+    return _binary_einsum_impl[out_rank, use_tf32](String(subscripts), a, b)
 
 
 def einsum[
@@ -1167,8 +1195,12 @@ def einsum[
     A: TensorLike,
     B: TensorLike,
     C: TensorLike,
+    use_tf32: Bool = True,
 ](a: A, b: B, c: C) raises -> Dynamic[A.dtype, out_rank] where (
     B.dtype == A.dtype and C.dtype == A.dtype
 ):
-    """Compile-time subscript ternary Einstein summation."""
-    return _ternary_einsum_impl[out_rank](String(subscripts), a, b, c)
+    """Compile-time subscript ternary Einstein summation. `use_tf32=False` asks
+    for a closer `float32` product on a device that would multiply in TF32;
+    see `matmul`.
+    """
+    return _ternary_einsum_impl[out_rank, use_tf32](String(subscripts), a, b, c)

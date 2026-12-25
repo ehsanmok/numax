@@ -41,7 +41,7 @@ from ..core.tensor import (
     eye,
 )
 
-from .blas import _precise_inner
+from .blas import inner
 from .eigen import svd
 from .lu import lu_factor
 from std.collections import Array
@@ -264,7 +264,7 @@ def pinv[
     # 1.2 does not discharge it from `where dim[T, 1] == dim[T, 0]`.
     comptime n1 = dim[T, 1]
     var scaled = Static[T.dtype, n1, n1](v_scaled^, a.context())
-    return _precise_inner[gpu=gpu](scaled, factored.u)
+    return inner[gpu=gpu, use_tf32=False](scaled, factored.u)
 
 
 def pinv[
@@ -571,7 +571,7 @@ def polar[
 
     # U = W V^T, with `inner` supplying the transpose of its second
     # operand rather than materializing one.
-    var orthogonal = _precise_inner[gpu=gpu](factored.u, factored.v)
+    var orthogonal = inner[gpu=gpu, use_tf32=False](factored.u, factored.v)
 
     # P = V S V^T: scale V's columns by the singular values first, then
     # the same transposed product.
@@ -585,7 +585,7 @@ def polar[
     # 1.2 does not discharge it from `where dim[T, 1] == dim[T, 0]`.
     comptime n1 = dim[T, 1]
     var scaled = Static[T.dtype, n1, n1](v_scaled^, a.context())
-    var positive = _precise_inner[gpu=gpu](scaled, factored.v)
+    var positive = inner[gpu=gpu, use_tf32=False](scaled, factored.v)
 
     # The products are typed through `dim[..]` of their operands, which the
     # checker does not fold to `n`; `as_static` re-types them, zero-copy.

@@ -13,10 +13,12 @@ from layout.layout import row_major
 from max.gpu.host import DeviceContext
 from std.testing import TestSuite, assert_true
 
-from numax.core.tensor import Dynamic, _dyn_shape
+from numax.core.tensor import Dynamic, Static, _dyn_shape
 from numax.linalg import (
     cholesky,
     eigh,
+    einsum,
+    inner,
     matmul,
     qr_factor,
     solve,
@@ -107,6 +109,42 @@ def test_internal_product_is_float32_precise() raises:
         assert_true(
             _distance(got, _product(_wide(a), _wide(b), m, k, n)) < 2e-6
         )
+
+
+def test_use_tf32_false_reaches_every_product() raises:
+    var gpu = DeviceContext()
+    comptime n = 200
+    var a = _random(n, n, 1)
+    var b = _random(n, n, 2)
+    var exact = _product(_wide(a), _wide(b), n, n, n)
+    var x = _matrix[f32](a, n, n, gpu)
+    var y = _matrix[f32](b, n, n, gpu)
+    var sx = Static[f32, n, n](a.copy(), gpu)
+    var sy = Static[f32, n, n](b.copy(), gpu)
+    var bt = _transposed(_wide(b), n, n)
+
+    def check(got: List[Float64], want: List[Float64]) raises:
+        # TF32 leaves 2.6e-4 here, the split 2.1e-6 a product.
+        assert_true(_distance(got, want) < 1e-5)
+
+    check(matmul[use_tf32=False](x, y).to_host[f64](), exact)
+    check(matmul[gpu=True, use_tf32=False](x, y).to_host[f64](), exact)
+    check(matmul[use_tf32=False](sx, sy).to_host[f64](), exact)
+    check(matmul[gpu=True, use_tf32=False](sx, sy).to_host[f64](), exact)
+    check(einsum[2, use_tf32=False]("ij,jk->ik", x, y).to_host[f64](), exact)
+    check(
+        einsum["ij,jk->ik", 2, use_tf32=False](x, y).to_host[f64](),
+        exact,
+    )
+    check(
+        inner[gpu=True, use_tf32=False](sx, sy).to_host[f64](),
+        _product(_wide(a), bt, n, n, n),
+    )
+    # The third operand contracts at the same precision as the first two.
+    check(
+        einsum["ij,jk,kl->il", 2, use_tf32=False](x, y, x).to_host[f64](),
+        _product(exact, _wide(a), n, n, n),
+    )
 
 
 def test_lu_and_solve_are_backward_stable() raises:

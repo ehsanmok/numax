@@ -481,7 +481,7 @@ def matvec[
 
 
 def _matmul_auto_gpu_dyn[
-    dtype: DType
+    dtype: DType, precise: Bool
 ](
     c_tile: TileTensor[dtype, Dynamic[dtype, 2].LayoutType, MutAnyOrigin],
     a_tile: TileTensor[dtype, Dynamic[dtype, 2].LayoutType, MutAnyOrigin],
@@ -490,7 +490,10 @@ def _matmul_auto_gpu_dyn[
 ) raises:
     """Single dynamic-extent GPU GEMM instantiation shared by all static shapes
     under auto-device dispatch so compile memory stays O(1) in shape count."""
-    _max_matmul[target="gpu"](c_tile, a_tile, b_tile, ctx)
+    comptime if precise:
+        _precise_matmul[target="gpu"](c_tile, a_tile, b_tile, ctx)
+    else:
+        _max_matmul[target="gpu"](c_tile, a_tile, b_tile, ctx)
 
 
 def _matmul_static_impl[
@@ -540,6 +543,7 @@ def matmul[
     A: TensorLike,
     B: TensorLike,
     gpu: Optional[Bool] = None,
+    use_tf32: Bool = True,
 ](a: A, b: B) raises -> Static[A.dtype, dim[A, 0], dim[B, 1]] where (
     A.LayoutType.rank == 2
     and A.LayoutType.all_dims_known
@@ -552,14 +556,20 @@ def matmul[
 
     When `gpu` is omitted (`None`), runs on `a`'s device automatically.
 
-    On recent NVIDIA parts MAX multiplies `float32` in TF32, which keeps ten
-    mantissa bits: a relative error near 2.5e-4 where `float32` gives 1e-7.
-    Setting `NVIDIA_TF32_OVERRIDE=0` in the environment restores the latter.
-    The factorizations and matrix functions here keep their precision
-    either way.
+    `use_tf32` is MAX's parameter of the same name and default. On recent
+    NVIDIA parts `True` multiplies `float32` with ten mantissa bits, a
+    relative error near 2.6e-4. `matmul[use_tf32=False](a, b)` multiplies
+    operands split in two instead (`_precise_matmul`) and takes three times
+    as long: on a B200, 7e-7 at `n = 64`, 1e-5 at 1024 and 2e-5 at 2048,
+    where the host gives 1e-7 to 8e-7. When every entry is positive TF32's
+    errors cancel, and past `n = 512` the split is no closer. The driver
+    setting `NVIDIA_TF32_OVERRIDE=0` gives exactly the host's error, for
+    the whole process. The host and other dtypes ignore the parameter, and
+    `a @ b` has nowhere to spell it and uses the default. The
+    factorizations and matrix functions here always use the split.
     """
     comptime if gpu:
-        return _matmul_static_impl[A, B, gpu.value()](a, b)
+        return _matmul_static_impl[A, B, gpu.value(), not use_tf32](a, b)
     else:
         comptime if _can_auto_gpu[A.dtype]():
             if not a.on_host() and not b.on_host():
@@ -569,7 +579,7 @@ def matmul[
                     comptime n = dim[B, 1]
                     var ctx = a.context()
                     var result = Static[A.dtype, m, n](ctx)
-                    _matmul_auto_gpu_dyn[A.dtype](
+                    _matmul_auto_gpu_dyn[A.dtype, not use_tf32](
                         TileTensor(
                             result.tile().unsafe_ptr(),
                             row_major(_dyn_shape[2](m, n)),
@@ -590,7 +600,7 @@ def matmul[
                     )
                     return result^
                 else:
-                    return _matmul_static_impl[A, B, True](a, b)
+                    return _matmul_static_impl[A, B, True, not use_tf32](a, b)
         return _matmul_static_impl[A, B, False](a, b)
 
 
@@ -598,6 +608,7 @@ def inner[
     A: TensorLike,
     B: TensorLike,
     gpu: Bool = False,
+    use_tf32: Bool = True,
 ](a: A, b: B) raises -> Static[A.dtype, dim[A, 0], dim[B, 0]] where (
     A.LayoutType.rank == 2
     and A.LayoutType.all_dims_known
@@ -632,6 +643,8 @@ def inner[
             dtype with the same column count as `a`.
         gpu: Launch on the accelerator when `True`, on the host when
             `False`; the operands must be resident on that device.
+        use_tf32: `False` asks for a closer `float32` product on a device
+            that would multiply in TF32; see `matmul`.
 
     Args:
         a: The `m x k` matrix whose rows are the left vectors.
@@ -646,30 +659,14 @@ def inner[
     """
     var ctx = a.context()
     var result = Static[A.dtype, dim[A, 0], dim[B, 0]](ctx)
-    _max_matmul[transpose_b=True, target=_target[gpu]()](
-        result.tile(), _mut_view(a), _mut_view_as[A.dtype](b), ctx
-    )
-    return result^
-
-
-def _precise_inner[
-    A: TensorLike,
-    B: TensorLike,
-    gpu: Bool = False,
-](a: A, b: B) raises -> Static[A.dtype, dim[A, 0], dim[B, 0]] where (
-    A.LayoutType.rank == 2
-    and A.LayoutType.all_dims_known
-    and B.dtype == A.dtype
-    and B.LayoutType.rank == 2
-    and B.LayoutType.all_dims_known
-    and dim[B, 1] == dim[A, 1]
-):
-    """`inner` for a product inside an algorithm; see `_precise_matmul`."""
-    var ctx = a.context()
-    var result = Static[A.dtype, dim[A, 0], dim[B, 0]](ctx)
-    _precise_matmul[transpose_b=True, target=_target[gpu]()](
-        result.tile(), _mut_view(a), _mut_view_as[A.dtype](b), ctx
-    )
+    comptime if use_tf32:
+        _max_matmul[transpose_b=True, target=_target[gpu]()](
+            result.tile(), _mut_view(a), _mut_view_as[A.dtype](b), ctx
+        )
+    else:
+        _precise_matmul[transpose_b=True, target=_target[gpu]()](
+            result.tile(), _mut_view(a), _mut_view_as[A.dtype](b), ctx
+        )
     return result^
 
 
@@ -895,6 +892,7 @@ def matmul[
     A: TensorLike,
     B: TensorLike,
     gpu: Optional[Bool] = None,
+    use_tf32: Bool = True,
 ](a: A, b: B) raises -> Dynamic[A.dtype, 2] where (
     A.LayoutType.rank == 2
     and not A.LayoutType.all_dims_known
@@ -905,13 +903,15 @@ def matmul[
     """The matrix product `a @ b` at extents known only at run time.
 
     When `gpu` is omitted (`None`), runs on `a`'s device automatically.
+    `use_tf32=False` asks for a closer `float32` product on a device that
+    would multiply in TF32, as the overload above describes.
     """
     comptime if gpu:
-        return _matmul_dyn_impl[A, B, gpu.value()](a, b)
+        return _matmul_dyn_impl[A, B, gpu.value(), not use_tf32](a, b)
     else:
         comptime if _can_auto_gpu[A.dtype]():
             if not a.on_host() and not b.on_host():
-                return _matmul_dyn_impl[A, B, True](a, b)
+                return _matmul_dyn_impl[A, B, True, not use_tf32](a, b)
         return _matmul_dyn_impl[A, B, False](a, b)
 
 

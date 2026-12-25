@@ -335,8 +335,10 @@ def _precise_matmul[
 
     Each operand is split into `H + L`, `H` exact in TF32 and `L` at most
     `2^-11` of it, and `A B` is `H H + H L + L H` to `2^-22`. (Measured on
-    a B200: 4e-7, against 1e-7 for a true `float32` product and 2.5e-4 for
-    TF32; keeping `L L` does not improve it.) Laid side by
+    a B200: 7e-7 at `n = 64` rising to 2e-5 at 2048, against 1e-7 to 8e-7
+    for a true `float32` product and 2.6e-4 for TF32. The rise is in how
+    the TF32 path sums, and is gone with TF32 off in the driver; keeping
+    `L L` does not improve it.) Laid side by
     side along the contracted axis, `[H H L]` and `[H; L; H]`, that is one
     product three times as deep, so every device runs the same code and
     none is asked what it is. One with true `float32` products does the
