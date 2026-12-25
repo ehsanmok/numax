@@ -53,8 +53,7 @@ and the column norms of `geqr2_panel`, `sytd2_column` and `gebd2_*`
 (`_block_sum`) -- is a halving tree in threadgroup memory. They were
 serial passes by thread 0 over a global scratch row, and on Metal that
 pass, not the single block, was most of an LU: a 16-column
-`getrf_panel` went from 0.66 ms to 0.22 at `n = 2048`
-(`docs/performance.md`).
+`getrf_panel` went from 0.66 ms to 0.22 at `n = 2048`.
 """
 
 from std.memory import stack_allocation

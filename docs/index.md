@@ -7,7 +7,7 @@ summary: Numerical computing for Mojo on MAX, with unified CPU/GPU tensors, comp
 
 # νMAX documentation
 
-νMAX (`numax`) is a numerical computing library for Mojo built on MAX. It brings the NumPy and SciPy surface to MAX tensors (`TileTensor` and `DeviceBuffer`) and pairs it with a composable numeric type layer (`FloatLike`) so one kernel can produce values, exact derivatives, gradients, Hessians, interval enclosures, complex numbers, or extended precision on both CPU and GPU.
+νMAX (`numax`) is a numerical computing library for Mojo built on MAX. It provides the NumPy and SciPy surface on MAX tensors (`TileTensor` and `DeviceBuffer`). Its number types share a trait, `FloatLike`, so one kernel can return values, exact derivatives, gradients, Hessians, interval enclosures, complex numbers, or extended precision, on the CPU and the GPU.
 
 ![νMAX architecture overview](diagrams/architecture-overview.excalidraw.svg)
 
@@ -36,7 +36,7 @@ Six chapters of short complete programs, each with the output it prints.
 
 ## Use-case guides
 
-Each guide walks through complete workflows, runnable examples from `examples/`, solver selection tables, and numerical trade-offs for a domain rather than listing symbols in alphabetical order.
+Each guide takes one domain and works through complete programs from `examples/`, with tables for choosing a solver and notes on the numerical trade-offs.
 
 | Domain | Guide | Subpackages | Featured examples |
 |---|---|---|---|
@@ -46,13 +46,13 @@ Each guide walks through complete workflows, runnable examples from `examples/`,
 | Arbitrary-length FFTs, digital filters, spectral estimation, peaks | [FFTs and signal processing](guides/fft-and-signal-processing.md) | `numax.fft`, `numax.signal` | `signal_processing` |
 | Reductions, quantiles, distributions, KDE, hypothesis tests, RNG | [Statistics and probability](guides/statistics-and-probability.md) | `numax.stats` | `stats_surface`, `statistics`, `random_ensemble` |
 | Splines, scattered grids, KD-trees, hulls, rotations, clustering | [Interpolation, spatial geometry, and clustering](guides/interpolation-spatial-and-clustering.md) | `numax.interpolate`, `numax.spatial`, `numax.cluster` | `clustering` |
-| Special functions, error bounds, enclosures, arbitrary precision | [Special functions and precision](guides/special-functions-and-precision.md) | `numax.special`, `numax.mp` | `special_functions`, `activations`, `enclosures` |
+| Special functions, error bounds, enclosures | [Special functions and precision](guides/special-functions-and-precision.md) | `numax.special` | `special_functions`, `activations`, `enclosures` |
 | N-D image filters, B-spline transforms, morphology, `.npy`/`.npz` I/O | [Image processing and I/O](guides/image-processing-and-io.md) | `numax.ndimage`, `numax.io` | `image_processing`, `npy_interop`, `npy_to_cholesky` |
 
 ## Featured worked examples
 
 - [Examples gallery](examples/index.md): complete index of all 30 runnable programs across `basic/`, `intermediate/`, and `advanced/` with one-line `pixi run` commands.
-- [Quantum harmonic oscillator on CPU and GPU](examples/quantum-well.md): one `FloatLike` Hamiltonian yielding $E_0$, Hellmann-Feynman $dE_0/d\omega$, Newton frequency inversion, and a 256-well GPU sweep running $24 \times 24$ `eigh` per thread.
+- [Quantum harmonic oscillator on CPU and GPU](examples/quantum-well.md): one `FloatLike` Hamiltonian gives $E_0$, Hellmann-Feynman $dE_0/d\omega$, Newton frequency inversion, and a 256-well GPU sweep running $24 \times 24$ `eigh` per thread.
 - [Batched GPU solves, softmax, and custom kernels](examples/batched-gpu-solves.md): 4,096 $4 \times 4$ SPD Cholesky solves plus $\partial x / \partial A_{00}$ via `map_blocks`, thread-coarsened `map[gpu=True]`, and a 4-kernel GPU softmax pipeline.
 - [2-D wave packets and two-source interference](examples/physics-wave-and-interference.md): `meshgrid` fields, carrier fringe measurement, and exact geometric sensitivities via `Dual`.
 
@@ -62,4 +62,4 @@ Each guide walks through complete workflows, runnable examples from `examples/`,
 - [Architecture](architecture.md) covers the `FloatLike` trait, the fixed-iteration tier-1 invariant, the tensor engine, and package dependency rules.
 - [Feature inventory](features.md) lists the complete public surface by subpackage.
 - [NumPy/SciPy parity](parity.md) records what is delegated to MAX, extended in MAX's idiom, or intentionally omitted.
-- [Performance](performance.md) reports per-processor CPU and GPU measurements on Apple M3 Pro, AMD EPYC + NVIDIA A10G, and Intel Xeon + NVIDIA B200, including where νMAX currently trails LAPACK or cuSOLVER.
+- [Performance](performance.md) compares νMAX with PyTorch, CuPy, NumPy and SciPy, by problem and by processor, including where it is slower.

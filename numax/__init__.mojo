@@ -8,21 +8,22 @@ MAX.
 `Tensor` owns a MAX `DeviceBuffer` and exposes MAX's `TileTensor`. Elementwise
 math, reductions, `matmul`, `einsum`, and FFTs run on the operand's device;
 factorizations and solvers take `gpu=True`. νMAX calls MAX kernels where MAX
-ships them and extends the rest in MAX's idiom with zero per-vendor code.
+ships them and writes the rest in MAX's idiom, with no code specific to one
+GPU vendor.
 
 Kernels, decompositions, quadrature rules, ODE steps, and root finders written
 against `FloatLike` run unchanged at native `SIMD`/`Float32`/`Float64`
 (via Mojo 1.3's retroactive `__extension SIMD(FloatLike)`), `Dual` (exact
 forward-mode derivatives), `Gradient` (full gradients), `Compensated`
 (extended precision), `Complex`, `Interval`, or `Decimal`, and they nest.
-`grad`, `jacobian`, `hvp`, and `hessian` go further: the compiler traces the
-kernel, differentiates it in reverse, and unrolls the result, so a gradient is
-plain arithmetic a GPU thread can run.
+For `grad`, `jacobian`, `hvp`, and `hessian`, the compiler traces the kernel,
+differentiates it in reverse, and unrolls the result, so a gradient is plain
+arithmetic a GPU thread can run.
 
 Subpackages cover dense and sparse linear algebra, FFTs with `ComplexTensor`,
 signal processing, special functions, statistics and distributions,
 optimization, ODEs and quadrature, interpolation, spatial geometry,
-clustering, n-d image processing, arbitrary-precision integers, and
+clustering, n-d image processing, and
 `.npy`/`.npz`/text I/O.
 
 ```mojo
@@ -70,7 +71,6 @@ namespaces (`norm`, `gamma`, `beta`, and siblings) so a star import stays safe.
 | `numax.cluster` | `kmeans`/`kmeans2`, `vq`/`whiten`, and hierarchical `linkage`/`inconsistent`/`fcluster` |
 | `numax.ndimage` | Rank 1-8 filters, CPU/GPU B-spline `zoom`/`rotate`/`affine_transform`, labeling, binary/greyscale morphology, and `distance_transform_edt` (qualified import only) |
 | `numax.io` | Byte-compatible `.npy` and `.npz` interchange with NumPy, delimited text (`loadtxt`/`savetxt`), and `NMX1` |
-| `numax.mp` | Host-only arbitrary-precision integer arithmetic (`BigInt`) |
 
 ## Execution tiers and limits
 

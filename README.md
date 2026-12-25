@@ -22,48 +22,16 @@
   <a href="https://ehsanmok.github.io/numax/numax/index.html">API Reference</a>
 </p>
 
-```mojo
-from max.gpu.host import DeviceContext
-from numax.prelude import *
-
-
-def bump[T: FloatLike](x: T) -> T:
-    return (-(x * x)).exp()
-
-
-def bowl[T: FloatLike](v: Array[T, 2]) -> T:
-    return bump(v[0]) * v[1] + v[1] * v[1]
-
-
-def main() raises:
-    print(bump(0.5), deriv[bump](0.5))          # a value and its derivative
-
-    var at: Array[Float64, 2] = [0.5, 1.0]
-    var g = grad[bowl](at)                      # both partials, no step size
-    print(g[0], g[1])
-
-    var x = linspace[1024, f32](0.0, 1.0, DeviceContext())
-    var y = map_kernel[bump, gpu=True](x)       # the same function on a GPU
-    print(mean(y))
-```
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/architecture-overview.dark.excalidraw.svg">
-    <source media="(prefers-color-scheme: light)" srcset="docs/diagrams/architecture-overview.excalidraw.svg">
-    <img src="docs/diagrams/architecture-overview.excalidraw.svg" alt="νMAX architecture overview" width="100%">
-  </picture>
-</p>
 
 ## What νMAX is
 
 νMAX (`numax`) brings NumPy and SciPy's numerical computing surface to Mojo on [MAX](https://docs.modular.com/max/).
 
-`Tensor` owns a MAX `DeviceBuffer` and exposes MAX's `TileTensor`. Elementwise math, reductions, `matmul`, `einsum`, and FFTs run on the operand's device; factorizations and solvers take `gpu=True`. νMAX calls MAX kernels where MAX ships them and extends the rest in MAX's idiom with zero per-vendor code.
+`Tensor` owns a MAX `DeviceBuffer` and exposes MAX's `TileTensor`. Elementwise math, reductions, `matmul`, `einsum`, and FFTs run on the operand's device; factorizations and solvers take `gpu=True`. νMAX calls MAX kernels where MAX ships them and writes the rest in MAX's idiom, with no code specific to one GPU vendor.
 
-Kernels, decompositions, quadrature rules, ODE steps, and root finders written against `FloatLike` run unchanged at `SIMD` (hardware SIMD), `Dual` (exact forward-mode derivatives), `Gradient` (full gradients), `Compensated` (extended precision), `Complex`, `Interval`, or `Decimal`, and they nest. `grad`, `jacobian`, `hvp`, and `hessian` go further: the compiler traces the kernel, differentiates it in reverse, and unrolls the result, so a gradient is plain arithmetic a GPU thread can run.
+Kernels, decompositions, quadrature rules, ODE steps, and root finders written against `FloatLike` run unchanged at `SIMD` (hardware SIMD), `Dual` (exact forward-mode derivatives), `Gradient` (full gradients), `Compensated` (extended precision), `Complex`, `Interval`, or `Decimal`, and they nest. For `grad`, `jacobian`, `hvp`, and `hessian`, the compiler traces the kernel, differentiates it in reverse, and unrolls the result, so a gradient is plain arithmetic a GPU thread can run.
 
-Subpackages cover dense and sparse linear algebra, FFTs with `ComplexTensor`, signal processing, special functions, statistics and distributions, optimization, ODEs and quadrature, interpolation, spatial geometry, clustering, n-d image processing, arbitrary-precision integers, and `.npy`/`.npz`/text I/O.
+Subpackages cover dense and sparse linear algebra, FFTs with `ComplexTensor`, signal processing, special functions, statistics and distributions, optimization, ODEs and quadrature, interpolation, spatial geometry, clustering, n-d image processing, and `.npy`/`.npz`/text I/O.
 
 ## One function, four answers
 
@@ -114,6 +82,15 @@ def main() raises:
 
 Run the full CPU and GPU comparison with `pixi run example-quantum-well` ([`examples/advanced/quantum_well.mojo`](examples/advanced/quantum_well.mojo)).
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/architecture-overview.dark.excalidraw.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/diagrams/architecture-overview.excalidraw.svg">
+    <img src="docs/diagrams/architecture-overview.excalidraw.svg" alt="νMAX architecture overview" width="100%">
+  </picture>
+</p>
+
+
 ## Subpackages
 
 | Subpackage | Domain |
@@ -132,7 +109,6 @@ Run the full CPU and GPU comparison with `pixi run example-quantum-well` ([`exam
 | `numax.cluster` | `kmeans`/`kmeans2`, `vq`/`whiten`, and hierarchical `linkage`/`inconsistent`/`fcluster` |
 | `numax.ndimage` | Rank 1-8 filters, CPU/GPU B-spline `zoom`/`rotate`/`affine_transform`, labeling, binary/greyscale morphology, and `distance_transform_edt` (qualified import only) |
 | `numax.io` | Byte-compatible `.npy` and `.npz` interchange with NumPy, delimited text (`loadtxt`/`savetxt`), and `NMX1` |
-| `numax.mp` | Host-only arbitrary-precision integer arithmetic (`BigInt`) |
 
 ## Install
 
@@ -179,18 +155,32 @@ The full documentation site is built with [mojodoc](https://github.com/ehsanmok/
 - Core concepts: [Tensors and devices](https://ehsanmok.github.io/numax/docs/concepts/tensors-and-devices/index.html) and [Composable numeric types](https://ehsanmok.github.io/numax/docs/concepts/composable-types/index.html)
 - Use-case guides: [Linear algebra (dense and sparse)](https://ehsanmok.github.io/numax/docs/guides/linear-algebra/index.html), [Optimization and root finding](https://ehsanmok.github.io/numax/docs/guides/optimization/index.html), [Integration and differential equations](https://ehsanmok.github.io/numax/docs/guides/differential-equations-and-integration/index.html), [FFTs and signal processing](https://ehsanmok.github.io/numax/docs/guides/fft-and-signal-processing/index.html), [Statistics and probability](https://ehsanmok.github.io/numax/docs/guides/statistics-and-probability/index.html), [Interpolation, spatial geometry, and clustering](https://ehsanmok.github.io/numax/docs/guides/interpolation-spatial-and-clustering/index.html), [Special functions and precision](https://ehsanmok.github.io/numax/docs/guides/special-functions-and-precision/index.html), and [Image processing and data I/O](https://ehsanmok.github.io/numax/docs/guides/image-processing-and-io/index.html)
 - Examples and tutorials: [Examples gallery (all 30 runnable examples)](https://ehsanmok.github.io/numax/docs/examples/index.html), [Quantum harmonic oscillator](https://ehsanmok.github.io/numax/docs/examples/quantum-well/index.html), [Batched GPU solves and kernels](https://ehsanmok.github.io/numax/docs/examples/batched-gpu-solves/index.html), and [Wave packets and interference](https://ehsanmok.github.io/numax/docs/examples/physics-wave-and-interference/index.html)
-- Upgrading: [Moving from 0.4 to 0.5](https://ehsanmok.github.io/numax/docs/migration-v0.5/index.html)
 - Reference: [Why νMAX](https://ehsanmok.github.io/numax/docs/why/index.html), [Architecture](https://ehsanmok.github.io/numax/docs/architecture/index.html), [Feature inventory](https://ehsanmok.github.io/numax/docs/features/index.html), [NumPy/SciPy parity](https://ehsanmok.github.io/numax/docs/parity/index.html), and [Performance](https://ehsanmok.github.io/numax/docs/performance/index.html)
 
 ## Performance and accuracy
 
-CPU and GPU numbers are measured separately per processor. Highlights at `float32` over 67M elements ($g(x) = e^{-x^2}$):
+On an NVIDIA B200, one Mojo function mapped over a tensor moves 6.8 TB/s, 84.5% of the card's peak memory bandwidth. That is faster than `torch.compile` and 3.7x a hand-written CuPy CUDA kernel, and the code has no vendor-specific branch in it.
 
-- GPU: 844,877 M elem/s on NVIDIA B200 (6,759 GB/s, 84.5% of HBM3e peak), 60,939 M elem/s on NVIDIA A10G (83% of peak bandwidth), and 14,465 M elem/s on Apple M3 Pro Metal from the same device-agnostic kernel.
-- CPU: 23,600 to 30,100 M elem/s across runs on Xeon Platinum 8559C (`map_threaded`, 48 to 61x NumPy) and 9,026 M elem/s on Apple M3 Pro; the `FloatLike` abstraction measures 0.998x a hand-written raw-SIMD loop.
-- Since 0.4, on the same machine and toolchain: on the Xeon at $n = 1024$, `eigh` 4.5x, `svd` 4.7x, `qr_factor` 2.5x and `lu_factor` 1.8x faster, and `cg` on a sparse system 8.2x. On the B200, `lu_factor` 2.0x, `qr_factor` 1.8x and `cholesky` 1.4x, and `solve` on a random matrix now has `float32` accuracy, which it lacked. A 16-variable gradient went from 3.4 us to 23 ns.
-- Where others lead: cuSOLVER is 1.5 to 5.6x faster at dense factorizations on the B200, because νMAX's panels run on one thread block. On the Xeon, LAPACK is 3 to 8x faster at Cholesky from $n = 1024$ up and 1.6 to 2.8x at the spectral routines at $n = 1024$, about level at LU and `solve` from $n = 2048$, and behind νMAX at `qr_factor`. Full tables are in [`docs/performance.md`](docs/performance.md).
-- Accuracy: every special function documents an error bound verified against 50-digit `mpmath` references (`pixi run accuracy`), backed by 1-ulp fdlibm `exp`, `ln`, and `erf` at `float64` in `numax.core.libm`.
+| On an NVIDIA B200, `float32` | νMAX | Against |
+|---|---:|---|
+| Elementwise $e^{-x^2}$, 67M elements, `map[width=8, block=1024]` | **845 billion/s** | 1.1x `torch.compile`, 3.7x CuPy |
+| Sparse matrix-vector, 1M rows | **7.6 µs** | 4.4x CuPy (cuSPARSE) |
+| Sparse matrix times 16 vectors, 100K rows | **12.1 µs** | 4.4x CuPy (cuSPARSE) |
+| Sum of absolute values, 67M elements | **77 µs** | 1.9x PyTorch, 4.6x CuPy |
+
+| On a Xeon Platinum 8559C, `float32` | νMAX | Against |
+|---|---:|---|
+| Elementwise $e^{-x^2}$, 67M elements, all cores | **24 to 30 billion/s** | 48 to 61x NumPy, 9 to 12x `torch.compile` |
+| Sparse matrix times 16 vectors, 100K rows | **218 µs** | 7.0x SciPy |
+| QR factorization, 4096 x 4096 | **451 ms** | 2.6x SciPy (LAPACK) |
+
+Writing a kernel once against `FloatLike` costs nothing measurable: it runs at 0.998x a hand-written SIMD loop. The compiler differentiates such a kernel and unrolls the result, so a 16-variable gradient takes 23 ns, 150x faster than in 0.4.
+
+Also since 0.4, on the same machines, sparse `cg` is 6.5x faster on the GPU and 8.2x on the CPU, `svd` and `eigh` are 4.7x and 4.5x faster on the CPU, and `lu_factor` is 2x faster on the GPU.
+
+`pixi run accuracy` measures 88 function and domain pairs against 50-digit `mpmath` references and prints the worst error of each. `exp`, `ln` and `erf` are within 1 ulp at `float64`.
+
+cuSOLVER and LAPACK still lead at most dense factorizations. [`docs/performance.md`](docs/performance.md) has every result, wins and losses, by problem and processor.
 
 ## Status and scope
 

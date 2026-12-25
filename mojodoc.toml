@@ -27,7 +27,6 @@ order = [
   "cluster",
   "ndimage",
   "io",
-  "mp",
   "prelude",
 ]
 links = [
@@ -46,7 +45,7 @@ sections = ["Start Here", "Tutorial", "Core Concepts", "Use-Case Guides", "Examp
 
 [llms]
 enabled = true
-summary = "Numerical computing for Mojo on MAX: NumPy/SciPy-named CPU/GPU tensors, dense and sparse linear algebra, FFTs, signal processing, special functions, statistics, optimization, ODEs, interpolation, spatial geometry, clustering, ndimage, and automatic differentiation: forward mode through FloatLike types, and gradients the compiler derives in reverse."
+summary = "Numerical computing for Mojo on MAX: NumPy/SciPy-named CPU/GPU tensors, dense and sparse linear algebra, FFTs, signal processing, special functions, statistics, optimization, ODEs, interpolation, spatial geometry, clustering, ndimage, and automatic differentiation, both forward mode through FloatLike types and gradients the compiler derives in reverse."
 notes = """
 Inside a clone of numax, pass `-I .` (`pixi run mojo -I . file.mojo` or `pixi run run file.mojo`).
 Key rules: (1) `Tensor` is `Movable`, not `Copyable` — use `copy(a)` to copy.

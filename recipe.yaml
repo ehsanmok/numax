@@ -57,26 +57,26 @@ about:
     Tensor owns a MAX DeviceBuffer and exposes TileTensor. Elementwise math,
     reductions, matmul, einsum, and FFTs run on the operand's device;
     factorizations and solvers take gpu=True. numax calls MAX kernels where
-    MAX ships them and extends the rest in MAX's idiom with zero per-vendor
-    code.
+    MAX ships them and writes the rest in MAX's idiom, with no code specific
+    to one GPU vendor.
 
     Kernels, decompositions, quadrature rules, ODE steps, and root finders
     written against the FloatLike trait run unchanged at SIMD (hardware
     SIMD), Dual (exact forward-mode derivatives), Gradient (full gradients),
     Compensated (extended precision), Complex, Interval, or Decimal, and they
-    nest for Hessians and holomorphic derivatives. grad, jacobian, hvp, and
-    hessian go further: the compiler traces the kernel, differentiates it in
-    reverse, and unrolls the result, so a gradient is plain arithmetic a GPU
-    thread can run.
+    nest for Hessians and holomorphic derivatives. For grad, jacobian, hvp,
+    and hessian, the compiler traces the kernel, differentiates it in reverse,
+    and unrolls the result, so a gradient is plain arithmetic a GPU thread can
+    run.
 
     Subpackages cover dense and sparse linear algebra, arbitrary-length FFTs
     with ComplexTensor, signal processing, special functions verified against
     50-digit mpmath references, statistics and distributions, optimization
     (unconstrained, constrained, LP/MILP, global), quadrature and stiff/non-stiff
     ODEs, interpolation, spatial geometry, clustering, n-d image processing,
-    arbitrary-precision integers, and byte-compatible .npy/.npz/text I/O.
+    and byte-compatible .npy/.npz/text I/O.
 
     Young and experimental, so APIs may change. Fancy indexing, implicit
     dtype promotion, reverse-mode autodiff through whole tensors, and
-    distributed execution are intentionally omitted. On GPUs, matmul-backed routines are float32 only
-    at MAX 26.8. Documentation: https://ehsanmok.github.io/numax/.
+    distributed execution are intentionally omitted. On GPUs, matmul-backed
+    routines are float32 only at MAX 26.8. Documentation: https://ehsanmok.github.io/numax/.
