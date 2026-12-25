@@ -849,6 +849,20 @@ struct TensorView[
         except e:
             writer.write("<unreadable: ", String(e), ">")
 
+    def write_repr_to(self, mut writer: Some[Writer]):
+        """`repr(a)`: what `print` shows, with the shape and dtype after it,
+        as in `Tensor([1.0, 2.0], shape=(2,), dtype=float32)`.
+
+        Args:
+            writer: The writer the formatted contents go to.
+        """
+        writer.write("TensorView(", self, ", shape=(")
+        comptime for i in range(Self.rank):
+            writer.write(self.dim[i](), "," if Self.rank == 1 else "")
+            comptime if i + 1 < Self.rank:
+                writer.write(", ")
+        writer.write("), dtype=", Self.dtype, ")")
+
     # The operators, as `Tensor` has them: each returns a new owned tensor
     # (a view owns nothing to write into), forwards to `numax.core.ops` or
     # `numax.core.logic`, and follows the view to its device. The imports

@@ -1304,6 +1304,20 @@ struct Tensor[dtype_: DType, LayoutType_: TensorLayout](
         except e:
             writer.write("<unreadable: ", String(e), ">")
 
+    def write_repr_to(self, mut writer: Some[Writer]):
+        """`repr(a)`: what `print` shows, with the shape and dtype after it,
+        as in `Tensor([1.0, 2.0], shape=(2,), dtype=float32)`.
+
+        Args:
+            writer: The writer the formatted contents go to.
+        """
+        writer.write("Tensor(", self, ", shape=(")
+        comptime for i in range(Self.rank):
+            writer.write(self.dim[i](), "," if Self.rank == 1 else "")
+            comptime if i + 1 < Self.rank:
+                writer.write(", ")
+        writer.write("), dtype=", Self.dtype, ")")
+
     # Forward to `numax.core.ops`, picking `gpu` from where `self` lives on
     # a build with an accelerator (`__add__` says why and where not). Each
     # carries `where is_row_major[Self]` because the

@@ -966,5 +966,16 @@ def test_array_split_rejects_a_nonpositive_count() raises:
     assert_equal(raised, True)
 
 
+def test_repr_shows_shape_and_dtype() raises:
+    var a = Static[f32, 2]([1.0, 2.0])
+    assert_equal(repr(a), "Tensor([1.0, 2.0], shape=(2,), dtype=float32)")
+    var view = a[0:1]
+    assert_equal(repr(view), "TensorView([1.0], shape=(1,), dtype=float32)")
+    var b = a.astype[f64]()
+    assert_equal(repr(b), "Tensor([1.0, 2.0], shape=(2,), dtype=float64)")
+    var m = Static[i32, 1, 2]([3, 4])
+    assert_equal(repr(m), "Tensor([[3, 4]], shape=(1, 2), dtype=int32)")
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()
