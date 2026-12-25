@@ -32,9 +32,11 @@
   --border-default: rgba(15, 23, 42, 0.16);
 }
 
+/* The logo has wide margins; crop them so the artwork is legible here. */
 .logo-img {
-  height: 28px;
-  width: auto;
+  height: 36px;
+  width: 124px;
+  object-fit: cover;
   border-radius: 6px;
 }
 

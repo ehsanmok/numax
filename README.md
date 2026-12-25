@@ -1,5 +1,5 @@
 <h1 align="center">
-  <img src="docs/logo.svg" alt="νMAX" width="360">
+  <img src="docs/logo.png" alt="νMAX" width="480">
 </h1>
 
 <p align="center">
