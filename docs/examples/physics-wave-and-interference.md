@@ -7,7 +7,7 @@ summary: Building 2-D coordinate grids with meshgrid, evaluating fields in one b
 
 # 2-D wave packets and two-source interference
 
-These two physics examples combine coordinate grids (`linspace` + `meshgrid`), vectorized 2-D field evaluation (`map`), host reductions (`sum`), and exact parameter sensitivities (`Dual`) in compact, readable Mojo programs.
+These two physics examples combine coordinate grids (`linspace` + `meshgrid`), vectorized 2-D field evaluation (`map`), host reductions (`sum`), and exact parameter sensitivities (`Dual`).
 
 ---
 
@@ -20,7 +20,7 @@ Consider a 2-D Gaussian wave packet with envelope width $\sigma = 1.5$ and carri
 
 $$\psi(x, y) = \exp\!\left(-\frac{x^2 + y^2}{2\sigma^2}\right) e^{i k_x x}$$
 
-Its probability density $|\psi(x, y)|^2 = \exp(-(x^2 + y^2)/\sigma^2)$ hides the carrier completely because $|e^{i k_x x}| = 1$, while the sign changes of $\operatorname{Re}\psi$ along $y = 0$ recover the carrier fringes. The analytic second moment along $x$ is $\langle x^2 \rangle = \sigma^2 / 2$, so its sensitivity to width is $\partial \langle x^2 \rangle / \partial \sigma = \sigma$. Writing the 4,096-point midpoint quadrature `second_moment` against `FloatLike` lets `Dual` compute that sensitivity from the same function body.
+Its probability density $|\psi(x, y)|^2 = \exp(-(x^2 + y^2)/\sigma^2)$ hides the carrier completely because $|e^{i k_x x}| = 1$. The sign changes of $\operatorname{Re}\psi$ along $y = 0$ recover the carrier fringes. The analytic second moment along $x$ is $\langle x^2 \rangle = \sigma^2 / 2$, so its sensitivity to width is $\partial \langle x^2 \rangle / \partial \sigma = \sigma$. Writing the 4,096-point midpoint quadrature `second_moment` against `FloatLike` lets `Dual` compute that sensitivity from the same function body.
 
 ```mojo
 from std.math import cos, exp, sin
@@ -103,7 +103,7 @@ def main() raises:
     print("d<x^2>/d(sigma) =", at_dual.deriv, " (analytic:", sigma, ")")
 ```
 
-Note: for a complex-valued 2-D field that you also want to Fourier-transform in momentum space, wrap the two real tensors into `StaticComplex[dtype, n, n](re^, im^)` and pass it to `numax.fft.fft2`.
+To Fourier-transform a complex-valued 2-D field into momentum space, wrap the two real tensors into `StaticComplex[dtype, n, n](re^, im^)` and pass it to `numax.fft.fft2`.
 
 ---
 

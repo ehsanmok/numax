@@ -13,15 +13,15 @@ summary: Arbitrary-length 1-D/2-D/N-D FFTs with ComplexTensor, DCT/DST, FIR and 
 
 `numax.fft` handles any transform length $n$ on `Tensor` and `ComplexTensor`:
 
-- **Power-of-two lengths:** SIMD radix-4 and radix-2 on CPU; single-CTA shared-memory GPU kernels up to $n = 4096$ and fused multi-stage device launches beyond.
-- **Arbitrary lengths:** Bluestein's chirp-z transform reduces any $n$ to a fast power-of-two convolution. Call `next_fast_len(n)` when you can zero-pad to a fast length.
-- **Real and Hermitian transforms:** `rfft`, `irfft`, `hfft`, `ihfft` exploit conjugate symmetry to cut work and storage roughly in half.
-- **Multidimensional transforms:** `fft2`, `ifft2`, `rfft2`, `irfft2`, `fftn`, `ifftn`, `rfftn`, `irfftn` transform one axis at a time while staying device-resident between axes.
-- **Cosine and sine transforms:** `dct`, `idct`, `dst`, `idst`, `dctn`, `dstn` for Types I through IV.
-- **Frequency grids and shifting:** `fftfreq`, `rfftfreq`, `fftshift`, `ifftshift`.
-- **Differentiable `Array` tier:** power-of-two `fft` over `Array[Complex[T], n]` accepts `Dual` for spectral sensitivities.
+- Power-of-two lengths: SIMD radix-4 and radix-2 on CPU; single-CTA shared-memory GPU kernels up to $n = 4096$ and fused multi-stage device launches beyond.
+- Arbitrary lengths: Bluestein's chirp-z transform reduces any $n$ to a fast power-of-two convolution. Call `next_fast_len(n)` when you can zero-pad to a fast length.
+- Real and Hermitian transforms: `rfft`, `irfft`, `hfft`, `ihfft` exploit conjugate symmetry to cut work and storage roughly in half.
+- Multidimensional transforms: `fft2`, `ifft2`, `rfft2`, `irfft2`, `fftn`, `ifftn`, `rfftn`, `irfftn` transform one axis at a time while staying device-resident between axes.
+- Cosine and sine transforms: `dct`, `idct`, `dst`, `idst`, `dctn`, `dstn` for Types I through IV.
+- Frequency grids and shifting: `fftfreq`, `rfftfreq`, `fftshift`, `ifftshift`.
+- Differentiable `Array` tier: power-of-two `fft` over `Array[Complex[T], n]` accepts `Dual` for spectral sensitivities.
 
-`ComplexTensor` (`StaticComplex`, `DynamicComplex`) stores real and imaginary parts as a structure-of-arrays (`re`, `im`) pair of `Tensor`s, supporting full complex arithmetic, `@`, `vdot`, and `complex_from_polar`.
+`ComplexTensor` (`StaticComplex`, `DynamicComplex`) stores real and imaginary parts as a structure-of-arrays (`re`, `im`) pair of `Tensor`s. It supports full complex arithmetic, `@`, `vdot`, and `complex_from_polar`.
 
 ```mojo
 from max.gpu.host import DeviceContext
@@ -45,24 +45,24 @@ def main() raises:
 
 ![Signal processing filter pipeline](../diagrams/signal-pipeline.excalidraw.svg)
 
-`numax.signal` splits naturally into three algorithmic shapes, and νMAX matches each to the hardware path that fits it:
+Work in `numax.signal` has three algorithmic shapes, and νMAX runs each on the hardware path that fits it:
 
-1. **Per-output independent launches (CPU & GPU):** `convolve`, `correlate`, `convolve2d`, `correlate2d`, `medfilt`, `savgol_filter`, `detrend`, `resample`, `resample_poly`, `upfirdn`, and window generators (`hann`, `hamming`, `blackman`, `bartlett`, `kaiser`, `tukey`, `chebwin`, `flattop`, `nuttall`, `boxcar`, `get_window`). Every output sample is independent, so they launch unchanged on CPU or GPU.
-2. **FFT-backed batched transforms (CPU & GPU):** `fftconvolve`, `periodogram`, `welch`, `stft`, and `spectrogram`. Use direct `convolve` for short kernels and `fftconvolve` for long kernels where $O(n \log n)$ beats $O(n k)$ (see [Performance](../performance.md) for measured crossover lengths).
-3. **Sequential IIR/FIR recurrences (host `float64`):** `lfilter` (`lfilter_zi`, `lfiltic`), `filtfilt`, `sosfilt` (`sosfilt_zi`), `sosfiltfilt`, and `deconvolve`. Sample $k$ depends on sample $k - 1$, so they execute on the host by design.
+1. Per-output independent launches (CPU & GPU): `convolve`, `correlate`, `convolve2d`, `correlate2d`, `medfilt`, `savgol_filter`, `detrend`, `resample`, `resample_poly`, `upfirdn`, and window generators (`hann`, `hamming`, `blackman`, `bartlett`, `kaiser`, `tukey`, `chebwin`, `flattop`, `nuttall`, `boxcar`, `get_window`). Every output sample is independent, so they launch unchanged on CPU or GPU.
+2. FFT-backed batched transforms (CPU & GPU): `fftconvolve`, `periodogram`, `welch`, `stft`, and `spectrogram`. Use direct `convolve` for short kernels and `fftconvolve` for long kernels where $O(n \log n)$ beats $O(n k)$ (see [Performance](../performance.md) for measured crossover lengths).
+3. Sequential IIR/FIR recurrences (host `float64`): `lfilter` (`lfilter_zi`, `lfiltic`), `filtfilt`, `sosfilt` (`sosfilt_zi`), `sosfiltfilt`, and `deconvolve`. Sample $k$ depends on sample $k - 1$, so they execute on the host by design.
 
 ### Filter design and analysis
 
-- **FIR:** `firwin` designs linear-phase lowpass, highpass, bandpass, and bandstop filters using any window.
-- **IIR:** `butter`, `cheby1`, `cheby2`, `ellip`, `bessel`, `iirfilter`, `iirnotch`, `iirpeak`, plus order estimators `buttord`, `cheb1ord`, `cheb2ord`, `ellipord`.
-- **Representations and analysis:** output as `OUTPUT_BA` (`TransferFunction`), `OUTPUT_ZPK` (`ZerosPolesGain`), or `OUTPUT_SOS` (second-order sections, recommended for high-order filters to avoid coefficient sensitivity). Convert with `tf2sos`, `sos2tf`, `tf2zpk`, `zpk2sos`, `bilinear`, and evaluate responses with `freqz`, `sosfreqz`, and `group_delay`.
+- FIR: `firwin` designs linear-phase lowpass, highpass, bandpass, and bandstop filters using any window.
+- IIR: `butter`, `cheby1`, `cheby2`, `ellip`, `bessel`, `iirfilter`, `iirnotch`, `iirpeak`, plus order estimators `buttord`, `cheb1ord`, `cheb2ord`, `ellipord`.
+- Representations and analysis: designs come out as `OUTPUT_BA` (`TransferFunction`), `OUTPUT_ZPK` (`ZerosPolesGain`), or `OUTPUT_SOS` (second-order sections, recommended for high-order filters to avoid coefficient sensitivity). Convert with `tf2sos`, `sos2tf`, `tf2zpk`, `zpk2sos`, `bilinear`, and evaluate responses with `freqz`, `sosfreqz`, and `group_delay`.
 
 ## End-to-end two-tone signal processing pipeline
 
 **Source:** [`examples/intermediate/signal_processing.mojo`](https://github.com/ehsanmok/numax/blob/main/examples/intermediate/signal_processing.mojo)
 **Run:** `pixi run example-signal-processing`
 
-One 1,024-sample recording sampled at $f_s = 1000\text{ Hz}$ (a 50 Hz tone plus a 220 Hz tone at one-third amplitude on top of slow drift and jitter) drives the whole `numax.signal` pipeline: window generation, FIR design (`firwin`), proving direct `convolve` and `fftconvolve` match to machine precision, causal `lfilter`, 4th-order Butterworth IIR design (`butter`) + `freqz` + zero-phase `filtfilt`, nonlinear `medfilt` and `savgol_filter`, and `welch` PSD + `find_peaks` recovering both tones:
+One 1,024-sample recording sampled at $f_s = 1000\text{ Hz}$ (a 50 Hz tone plus a 220 Hz tone at one-third amplitude on top of slow drift and jitter) goes through the whole `numax.signal` pipeline. The example generates a window, designs an FIR filter (`firwin`), and checks that direct `convolve` and `fftconvolve` match to machine precision. It then applies a causal `lfilter`, designs a 4th-order Butterworth IIR filter (`butter`), evaluates it with `freqz`, and runs it zero-phase with `filtfilt`. It also runs the nonlinear `medfilt` and `savgol_filter`, and recovers both tones with a `welch` PSD and `find_peaks`:
 
 ```mojo
 from std.math import sin

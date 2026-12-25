@@ -7,7 +7,7 @@ summary: Sampled quadrature, adaptive 1-D/2-D/3-D integration, differentiating t
 
 # Integration and differential equations
 
-`numax.integrate` covers numerical quadrature (both sampled data and callable functions), adaptive initial-value ODE solvers from explicit `RK45` to implicit `Radau` and `BDF`, two-point boundary value problems (`solve_bvp`), and Tier 1 fixed-step integrators that differentiate with `Dual` inside GPU threads.
+`numax.integrate` covers numerical quadrature for sampled data and for callable functions. Its adaptive initial-value ODE solvers range from explicit `RK45` to implicit `Radau` and `BDF`, and `solve_bvp` handles two-point boundary value problems. There are also Tier 1 fixed-step integrators that differentiate with `Dual` inside GPU threads.
 
 ## Quadrature: sampled data vs callable functions
 
@@ -23,7 +23,7 @@ summary: Sampled quadrature, adaptive 1-D/2-D/3-D integration, differentiating t
 **Source:** [`examples/intermediate/quadrature.mojo`](https://github.com/ehsanmok/numax/blob/main/examples/intermediate/quadrature.mojo)
 **Run:** `pixi run example-quadrature`
 
-Gauss-Legendre quadrature nodes in νMAX are themselves computed at compile time by running νMAX's own Newton solver through `Dual` on `numax.special.legendre_p`. And because `gauss_legendre` is written against `FloatLike`, calling it at `Dual[Float64]` differentiates right through the integral with no Leibniz rule written by hand:
+νMAX computes its Gauss-Legendre quadrature nodes at compile time by running its own Newton solver through `Dual` on `numax.special.legendre_p`. Because `gauss_legendre` is written against `FloatLike`, calling it at `Dual[Float64]` differentiates through the integral, so you do not have to write the Leibniz rule by hand:
 
 $$F(b) = \int_0^b e^{-t^2}\,dt \implies F'(b) = e^{-b^2}$$
 
@@ -89,9 +89,9 @@ def main() raises:
 
 ![ODE solver decision tree](../diagrams/ode-solver-decision.excalidraw.svg)
 
-- **Non-stiff IVPs (`solve_ivp`, `RK45`, `dopri5`):** adaptive Dormand-Prince step control with dense output interpolation (`DenseOutput`) so you can sample $y(t)$ at arbitrary times without forcing tiny steps.
-- **Stiff IVPs (`solve_ivp_radau`, `solve_ivp_bdf`, `solve_ivp_stiff`):** implicit stepping keeps step size governed by accuracy instead of the fastest decaying eigenvalue. `Radau` is A-stable and L-stable at order 5; `BDF` adapts order from 1 to 5 and supports dense output.
-- **Boundary value problems (`solve_bvp`):** solves two-point BVPs $y'(x) = f(x, y)$ with boundary conditions $bc(y(a), y(b)) = 0$ via collocation and runtime-order LU factorization.
+- Non-stiff IVPs (`solve_ivp`, `RK45`, `dopri5`): adaptive Dormand-Prince step control with dense output interpolation (`DenseOutput`) so you can sample $y(t)$ at arbitrary times without forcing tiny steps.
+- Stiff IVPs (`solve_ivp_radau`, `solve_ivp_bdf`, `solve_ivp_stiff`): with implicit stepping, accuracy sets the step size instead of the fastest decaying eigenvalue. `Radau` is A-stable and L-stable at order 5; `BDF` adapts order from 1 to 5 and supports dense output.
+- Boundary value problems (`solve_bvp`): solves two-point BVPs $y'(x) = f(x, y)$ with boundary conditions $bc(y(a), y(b)) = 0$ via collocation and runtime-order LU factorization.
 
 ```mojo
 from max.gpu.host import DeviceContext
@@ -121,13 +121,13 @@ def main() raises:
 **Source:** [`examples/advanced/ode.mojo`](https://github.com/ehsanmok/numax/blob/main/examples/advanced/ode.mojo)
 **Run:** `pixi run example-ode` (requires a Metal or CUDA GPU)
 
-Because fixed-step `rk4` is Tier 1 (fixed step count, no data-dependent branching), an entire trajectory integration fits inside a `map` kernel body: on CPU each SIMD lane integrates an independent trajectory, and on GPU each thread integrates one trajectory to completion.
+Fixed-step `rk4` is Tier 1 (fixed step count, no data-dependent branching), so integrating an entire trajectory fits inside a `map` kernel body. On CPU each SIMD lane integrates an independent trajectory, and on GPU each thread integrates one trajectory to completion.
 
 Evaluating the same `rk4` kernel at `Dual[SIMD[f32, w]]` returns the trajectory sensitivity $\partial y(T)/\partial y_0$ alongside the state. For Newton cooling toward a drifting ambient temperature,
 
 $$\frac{dy}{dt} = -1.5\bigl(y - \sin(t)\bigr)$$
 
-the equation is linear in $y$, so the exact sensitivity is $\partial y(1)/\partial y_0 = e^{-1.5} \approx 0.22313$ for every initial condition $y_0 \in [-2, 2]$, a closed form `rk4` was never told about:
+the equation is linear in $y$, so the exact sensitivity is $\partial y(1)/\partial y_0 = e^{-1.5} \approx 0.22313$ for every initial condition $y_0 \in [-2, 2]$. `rk4` is never given that closed form:
 
 ```mojo
 from max.gpu.host import DeviceContext
@@ -177,7 +177,7 @@ def main() raises:
 **Source:** [`examples/intermediate/random_ensemble.mojo`](https://github.com/ehsanmok/numax/blob/main/examples/intermediate/random_ensemble.mojo)
 **Run:** `pixi run example-random-ensemble` (requires a Metal or CUDA GPU)
 
-For Monte Carlo ensembles rather than fixed grids, `Generator(seed=2026).uniform[dtype, n, gpu=True](-2, 2, ctx=gpu)` fills initial conditions directly on the GPU using counter-based Philox RNG (one independent thread per sample), producing bit-for-bit identical draws to `Generator(seed=2026).uniform[dtype, n](-2, 2, ctx=cpu)` on the host:
+For Monte Carlo ensembles instead of fixed grids, `Generator(seed=2026).uniform[dtype, n, gpu=True](-2, 2, ctx=gpu)` fills the initial conditions directly on the GPU using counter-based Philox RNG (one independent thread per sample). The draws are bit-for-bit identical to those from `Generator(seed=2026).uniform[dtype, n](-2, 2, ctx=cpu)` on the host:
 
 ```mojo
 from max.gpu.host import DeviceContext

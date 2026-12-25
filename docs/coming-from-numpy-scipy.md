@@ -7,14 +7,14 @@ summary: Side-by-side idioms, mental-model differences, and task-grouped transla
 
 # Coming from NumPy and SciPy
 
-Most νMAX functions carry the exact names and method strings you already know from NumPy and SciPy. The differences come from two Mojo and MAX design choices: shapes and dtypes are checked at compile time when known, and numeric types (`FloatLike`) replace finite-difference hooks.
+Most νMAX functions keep the names and method strings you know from NumPy and SciPy. The differences come from two Mojo and MAX design choices: shapes and dtypes are checked at compile time when known, and numeric types (`FloatLike`) replace finite-difference hooks.
 
 ## Five differences to know up front
 
 1. **Shapes live in square brackets when known at compile time.** Write `zeros[f64, 2, 3]()` for a `Static` tensor and `zeros_dyn[f64, 2](rows, cols)` when extents come from runtime data. Move between them with `.as_dynamic()` and `.as_static[2, 3]()` without copying.
-2. **Dtype promotion is explicit.** `a + b` between `f32` and `f64` fails at compile time rather than silently widening. Convert explicitly with `astype[f64](a)`.
-3. **`Tensor` is `Movable`, not `Copyable`.** Moving a tensor transfers ownership of its `DeviceBuffer` with zero allocation. Call `copy(a)` when you need a second buffer, and bind slices (`var v = a[1:3]`) before operating on them.
-4. **Two array types share one function name.** `cholesky(tensor)` runs the blocked MAX-backed factorization on CPU or GPU; `cholesky[P, 3](array)` runs the register-resident `FloatLike` factorization that differentiates at `Dual`.
+2. **Dtype promotion is explicit.** `a + b` between `f32` and `f64` fails at compile time instead of silently widening. Convert with `astype[f64](a)`.
+3. **`Tensor` is `Movable`, not `Copyable`.** Moving a tensor transfers ownership of its `DeviceBuffer` without allocating. Call `copy(a)` when you need a second buffer, and bind slices (`var v = a[1:3]`) before operating on them.
+4. **Two array types share one function name.** `cholesky(tensor)` runs the blocked MAX-backed factorization on CPU or GPU. `cholesky[P, 3](array)` runs the register-resident `FloatLike` factorization that differentiates at `Dual`.
 5. **No `approx_fprime` needed on the `Array` tier.** Pass a `FloatLike` objective to `minimize`, `root`, or `least_squares` and νMAX evaluates exact derivatives via `Dual` or `Gradient`.
 
 ## Side-by-side examples

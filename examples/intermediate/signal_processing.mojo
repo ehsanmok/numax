@@ -16,16 +16,14 @@ is the thing worth taking away:
   depends on the kernel length, and `docs/performance.md` measures the
   crossover on this machine rather than guessing at it.
 - `lfilter` and `filtfilt` are recurrences. Sample `k` needs sample
-  `k - 1`, so there is neither a GEMM to send the work to nor
-  independent lanes to spread it over; they run on the host in
-  `float64` and `numax/signal/filters.mojo` says so at the top. That is
-  a property of the algorithm, not a gap in the port.
+  `k - 1`, so there is no GEMM to send the work to. On the host they run
+  that recurrence directly; at `gpu=True` they run it in parallel blocks,
+  as `numax/signal/filters.mojo` describes at the top.
 
 IIR design used to be out of scope here -- it needs complex poles, and a
 `Tensor` is monomorphic in a `DType`. `butter`, `cheby1`, `cheby2` and
 `ellip` all exist because the design math is a few dozen host `Float64`
-pairs and the answer is real, which `docs/parity.md` records as a reversal
-rather than a quiet addition. The band forms take a `(low, high)` tuple
+pairs and the answer is real. The band forms take a `(low, high)` tuple
 and come back at twice the order.
 
 Run: `pixi run example-signal-processing`

@@ -7,7 +7,7 @@ summary: Install νMAX and run your first tensor, autodiff, and GPU programs in 
 
 # Quickstart
 
-This guide takes you from a fresh Pixi project to working tensor math, exact forward-mode derivatives, GPU execution, and the seam between `Tensor` and `Array`. Every `mojo` block on this page is compiled in CI by `pixi run doc-check`.
+This guide starts from a fresh Pixi project and covers tensor math, exact forward-mode derivatives, running on a GPU, and converting between `Tensor` and `Array`. Every `mojo` block on this page is compiled in CI by `pixi run doc-check`.
 
 ## Install
 
@@ -87,7 +87,7 @@ def main() raises:
 
 ## Exact derivatives without a second function
 
-Write a function once against the `FloatLike` trait. Calling it with `Float64` computes the value; calling it with `Dual[Float64]` computes both $f(x)$ and $f'(x)$ in one pass using dual-number arithmetic, with no finite-difference step size to tune.
+Write a function once against the `FloatLike` trait. Call it with `Float64` for the value, or with `Dual[Float64]` for $f(x)$ and $f'(x)$ in one pass. Dual-number arithmetic has no finite-difference step size to tune.
 
 ```mojo
 from numax import Dual, FloatLike, f64
@@ -159,7 +159,7 @@ def main() raises:
 
 ## Next steps
 
-- Want to learn the library in order? Start the [tutorial](tutorial/01-tensors-and-devices.md).
-- Coming from Python? Read [Coming from NumPy and SciPy](coming-from-numpy-scipy.md).
-- Want to understand memory layouts, views, and `map_blocks`? Read [Tensors and devices](concepts/tensors-and-devices.md).
-- Ready to solve domain problems? Jump to [Linear algebra](guides/linear-algebra.md), [Optimization](guides/optimization.md), or [FFTs and signal processing](guides/fft-and-signal-processing.md).
+- The [tutorial](tutorial/01-tensors-and-devices.md) teaches the library in order.
+- [Coming from NumPy and SciPy](coming-from-numpy-scipy.md) maps the Python names you know.
+- [Tensors and devices](concepts/tensors-and-devices.md) explains memory layouts, views, and `map_blocks`.
+- The guides cover one area each, such as [Linear algebra](guides/linear-algebra.md), [Optimization](guides/optimization.md), and [FFTs and signal processing](guides/fft-and-signal-processing.md).

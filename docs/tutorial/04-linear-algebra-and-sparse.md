@@ -131,7 +131,7 @@ x[0]: 0.0009765579  exact: 0.0009765625
 
 These factorizations run a small panel at a time and give the rest of the work to `matmul`, so they start to pay at a few hundred rows. Below that, stay on the host, or use the batched kernels from [chapter 3](03-gpu-kernels-and-fusion.md) if there are many. cuSOLVER is still ahead of νMAX on every dense factorization measured on a B200. [Performance](../performance.md) has the numbers.
 
-MAX multiplies `float32` matrices on recent NVIDIA GPUs in a reduced-precision mode (TF32) unless told otherwise. νMAX's factorizations avoid it where accuracy depends on it, but a plain `a @ b` uses it. Set `NVIDIA_TF32_OVERRIDE=0` in the environment to get full `float32` products.
+MAX multiplies `float32` matrices on recent NVIDIA GPUs in a reduced-precision mode (TF32) unless told otherwise. νMAX's factorizations avoid it where accuracy depends on it, but a plain `a @ b` uses it. `matmul[use_tf32=False](a, b)` gives a closer product in three times the time, and `inner` and `einsum` take the same parameter. Setting `NVIDIA_TF32_OVERRIDE=0` in the environment turns TF32 off for the whole process.
 
 ## Sparse matrices
 

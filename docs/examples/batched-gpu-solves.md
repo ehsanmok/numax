@@ -7,12 +7,12 @@ summary: Solving 4,096 small linear systems with Dual sensitivities via map_bloc
 
 # Batched GPU solves, softmax, and custom kernels
 
-When your workload consists of thousands of small independent problems or custom fused operations that are not single built-in library calls, `numax.core.functional` gives you `map`, `map_blocks`, `reduce_rows`, and `broadcast_op_rows` with one compile-time `gpu: Bool` switch.
+For workloads made of thousands of small independent problems, or custom fused operations that no single library call covers, `numax.core.functional` has `map`, `map_blocks`, `reduce_rows`, and `broadcast_op_rows` with one compile-time `gpu: Bool` switch.
 
 This tutorial walks through three GPU examples from `examples/`:
-1. **4,096 batched $4 \times 4$ SPD Cholesky solves + $\partial x/\partial A_{00}$** (`examples/advanced/batched_solve.mojo`)
-2. **Thread-coarsened, multi-rank, binary, and `Compensated` GPU `map`** (`examples/advanced/gaussian_gpu.mojo`)
-3. **Four-step GPU row-wise softmax** (`examples/intermediate/softmax.mojo`)
+1. 4,096 batched $4 \times 4$ SPD Cholesky solves + $\partial x/\partial A_{00}$ (`examples/advanced/batched_solve.mojo`)
+2. Thread-coarsened, multi-rank, binary, and `Compensated` GPU `map` (`examples/advanced/gaussian_gpu.mojo`)
+3. Four-step GPU row-wise softmax (`examples/intermediate/softmax.mojo`)
 
 ---
 
@@ -21,7 +21,7 @@ This tutorial walks through three GPU examples from `examples/`:
 **Source:** [`examples/advanced/batched_solve.mojo`](https://github.com/ehsanmok/numax/blob/main/examples/advanced/batched_solve.mojo)
 **Run:** `pixi run example-batched-solve`
 
-Calling `Tensor`-tier `solve` 4,096 times on $4 \times 4$ matrices pays 4,096 kernel launches for a handful of flops each. Instead, `map_blocks` gives each SIMD lane (on CPU) or each GPU thread an entire problem block in registers, so `numax.linalg`'s `Array`-tier `cholesky` and `cholesky_solve` execute inside the thread in one launch.
+Calling `Tensor`-tier `solve` 4,096 times on $4 \times 4$ matrices pays 4,096 kernel launches for a handful of flops each. `map_blocks` gives each SIMD lane (on CPU) or each GPU thread an entire problem block in registers, so `numax.linalg`'s `Array`-tier `cholesky` and `cholesky_solve` execute inside the thread in one launch.
 
 ### Why structure-of-arrays `(k, batch)` layout?
 
@@ -133,13 +133,13 @@ Running `pixi run example-batched-solve` checks $\max \|Ax - b\|_\infty$ on both
 **Source:** [`examples/advanced/gaussian_gpu.mojo`](https://github.com/ehsanmok/numax/blob/main/examples/advanced/gaussian_gpu.mojo)
 **Run:** `pixi run example-gaussian-gpu`
 
-Because `SIMD`, `Dual`, and `Compensated` are pure `SIMD` value structs with no heap pointers, the exact same `gaussian` step functions from `examples/basic/gaussian.mojo` run inside GPU threads with `gpu=True`. `Compensated.exp()` splits its Taylor coefficients into `dtype`-native `(hi, lo)` pairs at compile time so no `float64` ever reaches Metal.
+Because `SIMD`, `Dual`, and `Compensated` are pure `SIMD` value structs with no heap pointers, the same `gaussian` step functions from `examples/basic/gaussian.mojo` run inside GPU threads with `gpu=True`. `Compensated.exp()` splits its Taylor coefficients into `dtype`-native `(hi, lo)` pairs at compile time so no `float64` ever reaches Metal.
 
-This example also exercises three capabilities of `map[gpu=True]`:
+This example also exercises three features of `map[gpu=True]`:
 
-1. **Multi-rank auto-coalescing:** passing a rank-3 `Static[f32, 16, 16, 16]` produces bit-identical output to the rank-1 `Static[f32, 4096]` without manual flattening.
-2. **Binary `map`:** two input tensors and one output tensor through `enqueue_function`.
-3. **Thread coarsening (`width=4`):** each GPU thread processes 4 consecutive elements, including an odd-sized `n + 3` tensor to exercise the scalar tail.
+1. Multi-rank auto-coalescing: passing a rank-3 `Static[f32, 16, 16, 16]` produces bit-identical output to the rank-1 `Static[f32, 4096]` without manual flattening.
+2. Binary `map`: two input tensors and one output tensor through `enqueue_function`.
+3. Thread coarsening (`width=4`): each GPU thread processes 4 consecutive elements. An odd-sized `n + 3` tensor exercises the scalar tail.
 
 ```mojo
 from max.gpu.host import DeviceContext
@@ -235,7 +235,7 @@ Unlike elementwise `gaussian`, row-wise softmax needs two whole-row reductions p
 
 $$\operatorname{softmax}(x)_{r,c} = \frac{\exp(x_{r,c} - m_r)}{\sum_j \exp(x_{r,j} - m_r)}, \qquad m_r = \max_j x_{r,j}$$
 
-On CPU, `numax.special.softmax(xs)` delegates directly to MAX's `nn.softmax`. On GPU, you can compose `reduce_rows` and `broadcast_op_rows` into a four-launch device pipeline (handling large values like `50.0` without `exp` overflow) and verify agreement against CPU `softmax`:
+On CPU, `numax.special.softmax(xs)` delegates directly to MAX's `nn.softmax`. On GPU, you can compose `reduce_rows` and `broadcast_op_rows` into a four-launch device pipeline and check it against CPU `softmax`. The pipeline handles large values like `50.0` without `exp` overflow:
 
 ```mojo
 from std.math import exp

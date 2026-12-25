@@ -7,7 +7,7 @@ summary: Complete catalog of all 30 runnable examples in examples/ across basic,
 
 # Examples gallery
 
-Every example in `examples/` is a standalone, tested Mojo file compiled in CI (`pixi run examples-cpu` executes all 23 CPU examples; `pixi run examples-gpu-build` compiles all 7 GPU examples for `sm_80`; `pixi run examples` runs everything on a machine with Metal or CUDA).
+Every example in `examples/` is a standalone, tested Mojo file compiled in CI. `pixi run examples-cpu` executes all 23 CPU examples, and `pixi run examples-gpu-build` compiles all 7 GPU examples for `sm_80`. `pixi run examples` runs everything on a machine with Metal or CUDA.
 
 ```bash
 pixi run example-quantum-well   # run any single example (see table below)
@@ -15,36 +15,36 @@ pixi run examples-cpu           # run all 23 CPU examples
 pixi run examples               # run all 30 examples (requires Metal or CUDA)
 ```
 
-Every example below is also walked through with full code and commentary in the corresponding guide or tutorial linked on the right.
+The guide or tutorial linked on the right of each row walks through that example with full code and commentary.
 
 ## Basic examples (`examples/basic/`)
 
-Single-feature entry points introducing one core idea per file.
+Each file introduces one core idea.
 
 | Example | Command | What it demonstrates | Walkthrough |
 |---|---|---|---|
-| `gaussian.mojo` | `pixi run example-gaussian` | One `FloatLike` kernel (`gaussian`) run three ways via `map`: native-width `SIMD` SIMD, `Dual` derivative, and `Compensated` double-double precision over 4,096 points. | [Composable numeric types](../concepts/composable-types.md#one-kernel-three-meanings-plain-dual-compensated) |
+| `gaussian.mojo` | `pixi run example-gaussian` | One `FloatLike` kernel (`gaussian`) run three ways via `map`: native-width `SIMD`, `Dual` derivative, and `Compensated` double-double precision over 4,096 points. | [Composable numeric types](../concepts/composable-types.md#one-kernel-three-meanings-simd-dual-compensated) |
 | `array_creation.mojo` | `pixi run example-array-creation` | NumPy-named tensor creation (`zeros`, `ones`, `full`, `eye`, `linspace`, `arange_n`) and manipulation (`transpose`, `squeeze`, `stack`, `reshape`, `ravel`, `concatenate`, `split`). | [Tensors and devices](../concepts/tensors-and-devices.md#creation-and-shape-manipulation) |
-| `npy_interop.mojo` | `pixi run example-npy-interop` | Zero-Python `.npy` read/write across `f32`, `f64`, and `i32`, inspecting raw `.npy` headers and compile-time dtype/shape validation. | [Image processing and I/O](../guides/image-processing-and-io.md#byte-identical-npy-round-trips-without-python) |
+| `npy_interop.mojo` | `pixi run example-npy-interop` | `.npy` read/write without Python across `f32`, `f64`, and `i32`, inspecting raw `.npy` headers and compile-time dtype/shape validation. | [Image processing and I/O](../guides/image-processing-and-io.md#byte-identical-npy-round-trips-without-python) |
 | `activations.mojo` | `pixi run example-activations` | Differentiating `sigmoid`, `swish`, `tanh`, `relu`, `leaky_relu`, and `gelu` via `Dual` with no separate derivative formulas. | [Special functions and precision](../guides/special-functions-and-precision.md#differentiating-activations-and-special-functions) |
 | `complex.mojo` | `pixi run example-complex` | `Complex[Float64]` arithmetic and analytic extensions (`exp`, `ln`, `sin`, `cos`) plus `Complex[Dual[Float64]]` holomorphic differentiation of $z^2$. | [Composable numeric types](../concepts/composable-types.md#complex-arithmetic-and-holomorphic-derivatives) |
 | `gradient.mojo` | `pixi run example-gradient` | `Gradient[Float64, 2]` computing both partial derivatives of $f(x, y) = x^2 y + \sin(xy)$ in a single evaluation. | [Composable numeric types](../concepts/composable-types.md#multi-variable-gradients-and-full-hessians) |
-| `hessian.mojo` | `pixi run example-hessian` | Nesting `Gradient[Dual[Float64], 2]` for a full $2 \times 2$ Hessian and matrix-free Hessian-vector products $H u$ with zero second-order library code. | [Composable numeric types](../concepts/composable-types.md#multi-variable-gradients-and-full-hessians) |
+| `hessian.mojo` | `pixi run example-hessian` | Nesting `Gradient[Dual[Float64], 2]` for a full $2 \times 2$ Hessian and matrix-free Hessian-vector products $H u$ with no second-order library code. | [Composable numeric types](../concepts/composable-types.md#multi-variable-gradients-and-full-hessians) |
 
 ## Intermediate examples (`examples/intermediate/`)
 
-Multi-feature compositions combining two or more subsystems.
+These combine two or more subsystems.
 
 | Example | Command | Device | What it demonstrates | Walkthrough |
 |---|---|---|---|---|
 | `softmax.mojo` | `pixi run example-softmax` | CPU + GPU | MAX `nn.softmax` on CPU compared element-for-element against a 4-kernel GPU pipeline (`reduce_rows` + `broadcast_op_rows`) with max stabilization. | [Batched GPU solves and kernels](batched-gpu-solves.md#four-step-gpu-softmax-with-reduce-rows) |
 | `quadrature.mojo` | `pixi run example-quadrature` | CPU | Derivative-free `newton` on $\cos x - x$, 8-point `gauss_legendre` vs 64-point `simpson`/`trapezoid`, differentiating through $\int_0^b e^{-t^2}\,dt$ at `Dual`, and orthogonal polynomials. | [Integration and ODEs](../guides/differential-equations-and-integration.md#quadrature-and-differentiating-through-an-integral) |
-| `special_functions.mojo` | `pixi run example-special-functions` | CPU | Full tour of `gamma`/`lgamma` (including negative $x$), `gammainc`, `j0`/`j1`/`y0`/`y1`, arbitrary-order `jv`/`yv`, `airy` Wronskian, `zeta`, `erfinv`, `lambertw`/`lambertw_m1`, `elliptic_k`/`e`, `exp1`/`expi`, `sici`, `hyp2f1`, and `owens_t`, differentiated via `Dual`. | [Special functions and precision](../guides/special-functions-and-precision.md#special-function-identities-and-dual-derivatives) |
+| `special_functions.mojo` | `pixi run example-special-functions` | CPU | `gamma`/`lgamma` (including negative $x$), `gammainc`, `j0`/`j1`/`y0`/`y1`, arbitrary-order `jv`/`yv`, `airy` Wronskian, `zeta`, `erfinv`, `lambertw`/`lambertw_m1`, `elliptic_k`/`e`, `exp1`/`expi`, `sici`, `hyp2f1`, and `owens_t`, differentiated via `Dual`. | [Special functions and precision](../guides/special-functions-and-precision.md#special-function-identities-and-dual-derivatives) |
 | `statistics.mojo` | `pixi run example-statistics` | CPU | `Tensor` reductions (`sum`, `prod`, `median`, `mode`, `argmax`, `cumprod`) alongside 200,000-sample `float32` `variance`/`stddev` comparing `SIMD` vs `Compensated`. | [Statistics and probability](../guides/statistics-and-probability.md#recovering-precision-in-long-summations-with-compensated) |
 | `scipy_surface.mojo` | `pixi run example-scipy-surface` | CPU | Side-by-side SciPy entry points: `minimize` (`bfgs`, `cg`, `nelder-mead`), `minimize_scalar`, `root_scalar` (`brentq`, `halley`), `root` (`lm`), `solve_banded`, `toeplitz`, `expm`, `eigvalsh`, `svdvals`, `sqrtm`, `logm`, and `nnls`. | [Optimization](../guides/optimization.md#scipy-style-entry-points-and-method-selection) & [Linear algebra](../guides/linear-algebra.md#banded-toeplitz-and-matrix-functions) |
 | `npy_to_cholesky.mojo` | `pixi run example-npy-to-cholesky` | CPU | Full NumPy round trip (`np.save` $\to$ `numpy.load` $\to$ `to_array` $\to$ `cholesky` $\to$ `to_tensor` $\to$ `np.load`) plus $\partial \det(A)/\partial A_{00}$ via `Dual`. | [Linear algebra](../guides/linear-algebra.md#crossing-between-numpy-tensor-and-dual-cholesky) |
 | `wave_packet.mojo` | `pixi run example-wave-packet` | CPU | 2-D Gaussian wave packet $\psi(x, y) = e^{-(x^2+y^2)/(2\sigma^2)} e^{ik_x x}$ on a `meshgrid`, density normalization, carrier sign-change counting, and $\partial \langle x^2 \rangle / \partial \sigma$ via `Dual`. | [Wave packets and interference](physics-wave-and-interference.md#2-d-gaussian-wave-packet-and-spread-sensitivity) |
-| `interference.mojo` | `pixi run example-interference` | CPU | Two-source 2-D spherical wave interference in a single binary `map`, far-field fringe peak detection, mean fringe spacing, and $\partial \Delta \phi / \partial d$ via `Dual`. | [Wave packets and interference](physics-wave-and-interference.md#two-source-interference-and-phase-sensitivity) |
+| `interference.mojo` | `pixi run example-interference` | CPU | Two-source 2-D cylindrical wave interference in a single binary `map`, far-field fringe peak detection, mean fringe spacing, and $\partial \Delta \phi / \partial d$ via `Dual`. | [Wave packets and interference](physics-wave-and-interference.md#two-source-interference-and-phase-sensitivity) |
 | `borrowed_views.mojo` | `pixi run example-borrowed-views` | CPU | Zero-copy `TensorView` sub-blocks (`big.block[2, 2](0, 0)`) passed to `cholesky`, `solve`, `det`, `sum`, `mean`, `exp`, in-place view writes mutating the parent, and generic `TensorLike` functions. | [Tensors and devices](../concepts/tensors-and-devices.md#zero-copy-sub-blocks-with-tensorview-and-tensorlike) |
 | `clustering.mojo` | `pixi run example-clustering` | CPU | Three 2-D spiral clouds partitioned by `kmeans2` and Ward `linkage` + `fcluster` (verified to agree up to renaming), condensed `pdist`, and `KDTree` `query` / `query_ball_point`. | [Interpolation, spatial, and clustering](../guides/interpolation-spatial-and-clustering.md#end-to-end-clustering-and-kdtree-queries) |
 | `image_processing.mojo` | `pixi run example-image-processing` | CPU | Synthetic striped image with two disks: `gaussian_filter` denoising, thresholding, `label`, `distance_transform_edt` recovering exact radii, `binary_erosion`, and $2\times$ cubic `zoom`. | [Image processing and I/O](../guides/image-processing-and-io.md#end-to-end-image-segmentation-and-measurement) |

@@ -7,7 +7,7 @@ summary: Static and Dynamic tensors, zero-copy TensorView slices, auto-device di
 
 # Tensors and devices
 
-νMAX represents dense arrays with one owning struct, `Tensor`, built directly on MAX's `DeviceBuffer` and `TileTensor`. There is no separate CPU array type and GPU array type, and no separate static array type and dynamic array type.
+νMAX represents dense arrays with one owning struct, `Tensor`, built directly on MAX's `DeviceBuffer` and `TileTensor`. The same type covers CPU and GPU arrays, and static and dynamic shapes.
 
 ## The four array types in νMAX
 
@@ -98,7 +98,7 @@ def main() raises:
 **Source:** [`examples/intermediate/borrowed_views.mojo`](https://github.com/ehsanmok/numax/blob/main/examples/intermediate/borrowed_views.mojo)
 **Run:** `pixi run example-borrowed-views`
 
-Every routine in the `Tensor` tier accepts its inputs through the `TensorLike` trait (`numax.core.tensorlike`), which both `Tensor` and `TensorView` implement. A `TensorView` borrows a `TileTensor` plus its device residency, so you can factor a leading $2 \times 2$ block of a $4 \times 4$ matrix in place with no copy, sum a single row slice, write through a view directly into the parent buffer, or write generic helpers once against `TensorLike`:
+Every routine in the `Tensor` tier accepts its inputs through the `TensorLike` trait (`numax.core.tensorlike`), which both `Tensor` and `TensorView` implement. A `TensorView` borrows a `TileTensor` plus its device residency. You can factor a leading $2 \times 2$ block of a $4 \times 4$ matrix in place with no copy, sum a single row slice, or write through a view directly into the parent buffer. Generic helpers written once against `TensorLike` accept both types:
 
 ```mojo
 from numax.core.tensor import Static, arange_n, reshape, zeros
@@ -173,7 +173,7 @@ Every `Tensor` records whether its `DeviceBuffer` lives on the host or on an acc
 - Pass `ctx=DeviceContext()` as the final argument of any factory to allocate on the default accelerator (CUDA or Metal).
 - Move existing tensors with `.gpu(ctx)`, `.cpu()`, or `.to(ctx)`.
 - Call `to_host()` or `copy_from_host()` for bulk host reads and writes. Direct pointer dereferencing on a CUDA device buffer segfaults.
-- Elementwise math, reductions, `matmul`, `einsum`, FFTs and sparse products run on the tensor's device by themselves. Factorizations, solvers and the other blocked routines take `gpu=True`, and raise an error if they are handed a device tensor without it.
+- Elementwise math, reductions, `matmul`, `einsum`, FFTs and sparse products run on the tensor's device automatically. Factorizations, solvers and the other blocked routines take `gpu=True`, and raise an error if they are handed a device tensor without it.
 - Where an operation can fall back to the host, configure what it says with `set_fallback("warn")` (default), `set_fallback("silent")`, or `set_fallback("raise")`.
 
 ### Device precision rules
@@ -181,7 +181,7 @@ Every `Tensor` records whether its `DeviceBuffer` lives on the host or on an acc
 On accelerators, use `f32` (`DType.float32`):
 
 - Apple Metal hardware has no `float64`.
-- On CUDA at MAX 26.8, every routine backed by `linalg.matmul` (factorizations, `solve`, `eigh`, `svd`, `schur`, `einsum`) supports `float32` on device. Elementwise math at `float64` falls back to the host with a notice; a matrix routine raises, and `.cpu()` moves the tensor.
+- On CUDA at MAX 26.8, every routine backed by `linalg.matmul` (factorizations, `solve`, `eigh`, `svd`, `schur`, `einsum`) supports `float32` on device. Elementwise math at `float64` falls back to the host with a notice. A matrix routine raises instead; use `.cpu()` to move the tensor.
 - On CUDA, `float32` `sin`, `cos`, and `log` inside device kernels use hardware approximations (about $10^{-6}$ absolute error for `cos`).
 
 ## One `Tensor` type across CPU and GPU
@@ -189,7 +189,7 @@ On accelerators, use `f32` (`DType.float32`):
 **Source:** [`examples/advanced/unified_tensor_gpu.mojo`](https://github.com/ehsanmok/numax/blob/main/examples/advanced/unified_tensor_gpu.mojo)
 **Run:** `pixi run example-unified-tensor-gpu` (requires a Metal or CUDA GPU)
 
-This example runs one tensor type across host and accelerator for four distinct patterns: custom `map_kernel[gpu=True]`, NumPy-named elementwise math and comparisons (`exp[gpu=True]`, `greater[gpu=True]`), device-side MAX monoid reductions (`sum[gpu=True]`), and runtime-shaped `Dynamic` tensors on GPU (`exp[gpu=True]` and `norm.cdf[gpu=True]`):
+This example runs one tensor type across host and accelerator in four patterns: custom `map_kernel[gpu=True]`, NumPy-named elementwise math and comparisons (`exp[gpu=True]`, `greater[gpu=True]`), device-side MAX monoid reductions (`sum[gpu=True]`), and runtime-shaped `Dynamic` tensors on GPU (`exp[gpu=True]` and `norm.cdf[gpu=True]`):
 
 ```mojo
 from max.gpu.host import DeviceContext

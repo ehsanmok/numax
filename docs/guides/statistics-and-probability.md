@@ -7,24 +7,24 @@ summary: Descriptive statistics, 13-method quantiles, whole-tensor distributions
 
 # Statistics and probability
 
-`numax.stats` combines NumPy's reduction, quantile, histogram, and correlation surface with SciPy's distributions, density estimators, hypothesis tests, resampling procedures, and counter-based Philox random number generation on host and device.
+`numax.stats` combines NumPy's reductions, quantiles, histograms, and correlations with SciPy's distributions, density estimators, hypothesis tests, and resampling procedures. It also has counter-based Philox random number generation on host and device.
 
 ## Descriptive statistics, quantiles, and histograms
 
-- **Reductions:** `sum`, `prod`, `mean`, `average`, `median`, `mode`, `variance`, `stddev`, `min`, `max`, `argmin`, `argmax`, `ptp`, `cumsum`, `cumprod`, `moment`. Whole-tensor and `[axis=k]` overloads share the same name and run through MAX's `rowwise` reduction scaffolder on CPU and GPU. Import `sum`, `prod`, `min`, and `max` explicitly from `numax.stats` because they shadow Mojo builtins.
-- **NaN-aware reductions:** `nansum`, `nanprod`, `nanmean`, `nanvar`, `nanstd`, `nanmin`, `nanmax`, `nanargmin`, `nanargmax`, `nanmedian`, `nanquantile`, `nanpercentile`.
-- **Shape and summary statistics:** `describe`, `skew`, `kurtosis`, `sem`, `gmean`, `hmean`, `entropy`, `trim_mean`, `iqr`, `zscore`.
-- **Quantiles:** `quantile` and `percentile` implement all 13 NumPy `method=` interpolation definitions.
-- **Histograms and binning:** `histogram`, `histogram2d`, `histogramdd`, `bincount`, `digitize`, including weights and `density=True` normalization.
+- Reductions: `sum`, `prod`, `mean`, `average`, `median`, `mode`, `variance`, `stddev`, `min`, `max`, `argmin`, `argmax`, `ptp`, `cumsum`, `cumprod`, `moment`. Whole-tensor and `[axis=k]` overloads share the same name and run through MAX's `rowwise` reduction scaffolder on CPU and GPU. Import `sum`, `prod`, `min`, and `max` explicitly from `numax.stats` because they shadow Mojo builtins.
+- NaN-aware reductions: `nansum`, `nanprod`, `nanmean`, `nanvar`, `nanstd`, `nanmin`, `nanmax`, `nanargmin`, `nanargmax`, `nanmedian`, `nanquantile`, `nanpercentile`.
+- Shape and summary statistics: `describe`, `skew`, `kurtosis`, `sem`, `gmean`, `hmean`, `entropy`, `trim_mean`, `iqr`, `zscore`.
+- Quantiles: `quantile` and `percentile` implement all 13 NumPy `method=` interpolation definitions.
+- Histograms and binning: `histogram`, `histogram2d`, `histogramdd`, `bincount`, `digitize`, including weights and `density=True` normalization.
 
 ## End-to-end statistical analysis pipeline
 
 **Source:** [`examples/intermediate/stats_surface.mojo`](https://github.com/ehsanmok/numax/blob/main/examples/intermediate/stats_surface.mojo)
 **Run:** `pixi run example-stats-surface`
 
-Import univariate distributions from `numax.stats` as namespaces (`norm`, `expon`, `gamma`, `chi2`, `beta`, `t`, `f`, `poisson`, `binom`) so `gamma` and `beta` never collide with the special functions. Every distribution exposes all eight SciPy methods (`pdf`, `logpdf`, `cdf`, `logcdf`, `sf`, `logsf`, `ppf`, `isf`, plus `pmf`/`logpmf` for discrete families) overloaded across both `FloatLike` scalars (differentiable via `Dual`) and whole `Tensor`s (one `elementwise` launch on CPU or GPU).
+Import univariate distributions from `numax.stats` as namespaces (`norm`, `expon`, `gamma`, `chi2`, `beta`, `t`, `f`, `poisson`, `binom`) so `gamma` and `beta` never collide with the special functions. Every distribution has all eight SciPy methods (`pdf`, `logpdf`, `cdf`, `logcdf`, `sf`, `logsf`, `ppf`, `isf`, plus `pmf`/`logpmf` for discrete families). Each is overloaded for `FloatLike` scalars (differentiable via `Dual`) and for whole `Tensor`s (one `elementwise` launch on CPU or GPU).
 
-This complete example evaluates `norm.cdf` across a whole tensor, calls scalar `norm.ppf`/`norm.sf`, computes quantiles and an 8-bin histogram, fits a linear regression, measures covariance and Pearson correlation, runs a two-sample Welch/Student $t$-test (`ttest_ind`), summarizes with `describe`, and standardizes with `zscore`:
+The example evaluates `norm.cdf` across a whole tensor, calls scalar `norm.ppf`/`norm.sf`, and computes quantiles and an 8-bin histogram. It then fits a linear regression, measures covariance and Pearson correlation, runs a two-sample Welch/Student $t$-test (`ttest_ind`), summarizes with `describe`, and standardizes with `zscore`:
 
 ```mojo
 from std.math import sin
@@ -95,7 +95,7 @@ def main() raises:
 **Source:** [`examples/intermediate/statistics.mojo`](https://github.com/ehsanmok/numax/blob/main/examples/intermediate/statistics.mojo)
 **Run:** `pixi run example-statistics`
 
-Accumulating 200,000 `float32` samples of $x_i = 1.0 + 0.01 \sin(i)$ loses low-order mantissa bits in ordinary `float32` arithmetic. Because the `FloatLike`-generic overloads of `variance` and `stddev` take any conformer sequence, running the exact same function over `List[Compensated[f32, 1]]` recovers nearly `float64` precision without changing the dtype or rewriting the algorithm:
+Accumulating 200,000 `float32` samples of $x_i = 1.0 + 0.01 \sin(i)$ loses low-order mantissa bits in ordinary `float32` arithmetic. The `FloatLike`-generic overloads of `variance` and `stddev` take any conformer sequence, so running the exact same function over `List[Compensated[f32, 1]]` recovers nearly `float64` precision without changing the dtype or rewriting the algorithm:
 
 ```mojo
 from std.math import sin
@@ -147,7 +147,7 @@ Multivariate distributions (`multivariate_normal`, `dirichlet`, `wishart`) use `
 | Categorical and discrete tests | `chisquare`, `chi2_contingency`, `fisher_exact`, `binomtest` |
 | Resampling | `bootstrap`, `permutation_test` |
 
-Every hypothesis test returns a typed result struct (`TestResult` or `AndersonResult`) exposing `.statistic` and `.pvalue`.
+Every hypothesis test returns a typed struct. `TestResult` has `.statistic` and `.pvalue`. `AndersonResult` has `.statistic`, `.critical_values` and `.significance_level`, as in SciPy.
 
 ## Reproducible CPU and GPU random streams
 

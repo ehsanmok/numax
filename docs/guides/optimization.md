@@ -7,7 +7,7 @@ summary: Unconstrained and constrained minimization, LP/MILP, assignment, GPU-ba
 
 # Optimization and root finding
 
-`numax.optimize` mirrors `scipy.optimize` across both tiers: the `Tensor` tier handles large parameter vectors, linear and nonlinear constraints, LP/MILP, and GPU-batched global search, while the `Array` tier differentiates `FloatLike` objectives automatically with `Dual` and `Gradient` so you never supply finite-difference Jacobians.
+`numax.optimize` mirrors `scipy.optimize` across both tiers. The `Tensor` tier handles large parameter vectors, linear and nonlinear constraints, LP/MILP, and GPU-batched global search. The `Array` tier differentiates `FloatLike` objectives automatically with `Dual` and `Gradient`, so you never supply finite-difference Jacobians.
 
 ## Selecting an optimizer
 
@@ -32,9 +32,9 @@ summary: Unconstrained and constrained minimization, LP/MILP, assignment, GPU-ba
 **Source:** [`examples/advanced/optimize.mojo`](https://github.com/ehsanmok/numax/blob/main/examples/advanced/optimize.mojo)
 **Run:** `pixi run example-optimize`
 
-A central difference $\frac{f(x+h) - f(x-h)}{2h}$ balances $O(h^2)$ truncation error against $O(\varepsilon / h)$ cancellation error, producing a U-shaped error curve whose floor sits near $\varepsilon^{2/3} \approx 5 \times 10^{-11}$ in `float64`. Writing your objective once against `FloatLike` eliminates both error terms: `bfgs` instantiates your objective at `SIMD` during line searches and at `Gradient[Float64, n]` when it needs all $n$ partials simultaneously.
+A central difference $\frac{f(x+h) - f(x-h)}{2h}$ balances $O(h^2)$ truncation error against $O(\varepsilon / h)$ cancellation error. The resulting error curve is U-shaped, with a floor near $\varepsilon^{2/3} \approx 5 \times 10^{-11}$ in `float64`. Writing your objective once against `FloatLike` eliminates both error terms: `bfgs` instantiates your objective at `SIMD` during line searches and at `Gradient[Float64, n]` when it needs all $n$ partials simultaneously.
 
-The complete example below evaluates the Rosenbrock banana function $f(x, y) = (1 - x)^2 + 100(y - x^2)^2$ at `SIMD`, `Dual`, and `Gradient`, compares Tier 1 `newton`, Tier 2 `newton_tol`, and `brentq` on $\cos x - x = 0$, minimizes Rosenbrock from $(-1.2, 1.0)$ with `bfgs`, and sweeps 12 step sizes $h = 10^{-1}, \dots, 10^{-12}$ to measure central differences directly against exact AD:
+The example below evaluates the Rosenbrock banana function $f(x, y) = (1 - x)^2 + 100(y - x^2)^2$ at `SIMD`, `Dual`, and `Gradient`, and compares Tier 1 `newton`, Tier 2 `newton_tol`, and `brentq` on $\cos x - x = 0$. It then minimizes Rosenbrock from $(-1.2, 1.0)$ with `bfgs`, and sweeps 12 step sizes $h = 10^{-1}, \dots, 10^{-12}$ to measure central differences directly against exact AD:
 
 ```mojo
 from std.collections import Array
@@ -101,7 +101,7 @@ def main() raises:
 **Source:** [`examples/intermediate/scipy_surface.mojo`](https://github.com/ehsanmok/numax/blob/main/examples/intermediate/scipy_surface.mojo)
 **Run:** `pixi run example-scipy-surface`
 
-The SciPy dispatcher names (`minimize`, `minimize_scalar`, `root_scalar`, `root`, `nnls`) take the same `method=` strings you already use in Python, with `halley` automatically reading both $f'$ and $f''$ off `Dual[Dual[Float64]]`:
+The SciPy dispatcher names (`minimize`, `minimize_scalar`, `root_scalar`, `root`) take the same `method=` strings you already use in Python, and `nnls` is called as it is there. `halley` reads both $f'$ and $f''$ off `Dual[Dual[Float64]]` automatically:
 
 ```mojo
 from std.collections import Array
@@ -172,13 +172,13 @@ def main() raises:
 **Source:** [`examples/intermediate/constrained_optimization.mojo`](https://github.com/ehsanmok/numax/blob/main/examples/intermediate/constrained_optimization.mojo)
 **Run:** `pixi run example-constrained-optimization`
 
-When your problem involves resource limits, integer quantities, or nonlinear constraints on `Tensor` variables, `linprog`, `milp`, and `minimize(method="slsqp")` solve the full hierarchy cleanly.
+Together, `linprog`, `milp`, and `minimize(method="slsqp")` cover problems on `Tensor` variables with resource limits, integer quantities, or nonlinear constraints.
 
 Consider allocating production quantities $x = (x_1, x_2, x_3) \ge 0$ across three products with per-unit profits $(5, 4, 3)$ under two resource capacities ($3x_1 + 2x_2 + 4x_3 \le 10$ and $2x_1 + 5x_2 + x_3 \le 9$):
 
-1. **`linprog`** solves the continuous LP relaxation (fractional quantities, reporting slack on each constraint).
-2. **`milp`** restricts $x \in \mathbb{Z}_{\ge 0}^3$ via branch-and-bound with `LinearConstraint`, reporting `mip_node_count` and `mip_gap`.
-3. **`minimize(..., method="slsqp")`** maximizes diminishing returns $\sum_i w_i (\sqrt{1 + x_i} - 1)$ subject to a quadratic budget constraint $x^T x \le 4$ via `NonlinearConstraint` and `Bounds`.
+1. `linprog` solves the continuous LP relaxation (fractional quantities, reporting slack on each constraint).
+2. `milp` restricts $x \in \mathbb{Z}_{\ge 0}^3$ via branch-and-bound with `LinearConstraint`, reporting `mip_node_count` and `mip_gap`.
+3. `minimize(..., method="slsqp")` maximizes diminishing returns $\sum_i w_i (\sqrt{1 + x_i} - 1)$ subject to a quadratic budget constraint $x^T x \le 4$ via `NonlinearConstraint` and `Bounds`.
 
 ```mojo
 from std.math import inf, sqrt
@@ -259,7 +259,7 @@ def main() raises:
 
 ## Global optimization and practical tips
 
-- **Global multimodal search:** use `differential_evolution` on CPU, `differential_evolution_batched` to evaluate whole generations on GPU, or `dual_annealing` for simulated annealing paired with local polishing.
-- **Large unconstrained `Tensor` problems:** prefer `method="l-bfgs"` over `bfgs` so memory scales as $O(mn)$ instead of storing a dense $n \times n$ inverse Hessian. Use `method="powell"` or `method="cobyla"` when derivatives are unavailable.
-- **Inspect `residual_norm` on `root`:** a nonlinear system with no real root can terminate when $\|F(x)\|$ stops shrinking, so always check both `res.converged` and `res.residual_norm`.
-- **In-thread GPU root finding:** use Tier 1 fixed-iteration `newton`, `halley`, or `bisection` inside `map[gpu=True]` (see the 256-thread Newton inversion in [Quantum harmonic oscillator on CPU and GPU](../examples/quantum-well.md)).
+- Global multimodal search: use `differential_evolution` on CPU, `differential_evolution_batched` to evaluate whole generations on GPU, or `dual_annealing` for simulated annealing paired with local polishing.
+- Large unconstrained `Tensor` problems: prefer `method="l-bfgs"` over `bfgs` so memory scales as $O(mn)$ and there is no dense $n \times n$ inverse Hessian to store. Use `method="powell"` or `method="cobyla"` when derivatives are unavailable.
+- When you call `root` on a `Tensor`, inspect `residual_norm`: a nonlinear system with no real root can terminate when $\|F(x)\|$ stops shrinking, so always check both `res.converged` and `res.residual_norm`.
+- In-thread GPU root finding: use Tier 1 fixed-iteration `newton`, `halley`, or `bisection` inside `map[gpu=True]` (see the 256-thread Newton inversion in [Quantum harmonic oscillator on CPU and GPU](../examples/quantum-well.md)).

@@ -30,7 +30,7 @@ All seven conformers are built purely from `SIMD` fields with no heap pointers o
 **Source:** [`examples/basic/gaussian.mojo`](https://github.com/ehsanmok/numax/blob/main/examples/basic/gaussian.mojo)
 **Run:** `pixi run example-gaussian`
 
-`numax.gaussian` is one line: `return (-(x * x)).exp()`. Calling it across 4,096 elements at native SIMD width with three different conformers computes the `float32` value, the exact derivative $-2x e^{-x^2}$, and a double-double `Compensated` value approaching `float64` accuracy from the exact same function:
+`numax.gaussian` is one line: `return (-(x * x)).exp()`. Calling it across 4,096 elements at native SIMD width with three different conformers computes the `float32` value, the exact derivative $-2x e^{-x^2}$, and a double-double `Compensated` value approaching `float64` accuracy:
 
 ```mojo
 from std.math import exp
@@ -82,14 +82,14 @@ def main() raises:
     print("max |compensated - f64 ref| =", max_err_comp)
 ```
 
-For the GPU version of this exact program (including Metal-safe `Compensated.exp()`), see [Batched GPU solves and custom kernels](../examples/batched-gpu-solves.md#gpu-map-coarsening-binary-kernels-and-compensated-precision).
+For the GPU version of this program (including Metal-safe `Compensated.exp()`), see [Batched GPU solves and custom kernels](../examples/batched-gpu-solves.md#gpu-map-coarsening-binary-kernels-and-compensated-precision).
 
 ## Complex arithmetic and holomorphic derivatives
 
 **Source:** [`examples/basic/complex.mojo`](https://github.com/ehsanmok/numax/blob/main/examples/basic/complex.mojo)
 **Run:** `pixi run example-complex`
 
-Because `Complex[Inner]` is parameterized by `Inner: FloatLike`, `Complex[Float64]` gets complex-analytic `exp`, `ln`, `sin`, and `cos` automatically, and nesting `Complex[Dual[Float64]]` computes holomorphic derivatives $df/dz$ with zero specialized complex-autodiff code:
+Because `Complex[Inner]` is parameterized by `Inner: FloatLike`, `Complex[Float64]` gets complex-analytic `exp`, `ln`, `sin`, and `cos` automatically. Nesting `Complex[Dual[Float64]]` computes holomorphic derivatives $df/dz$ with no code written specially for complex autodiff:
 
 ```mojo
 from numax import Complex, Dual
@@ -126,7 +126,7 @@ def main():
 
 `Gradient[Float64, n]` computes all $n$ partial derivatives of $f(x_0, \dots, x_{n-1})$ in one pass by seeding each input with `Gradient.variable(val, index)`.
 
-Nesting `Gradient[Dual[Float64], n]` goes one order further without a single line of second-order code in either type. Seeding variable $i$ with `Dual(x_i, u_i)` for a direction vector $u$ makes `grad[i].deriv` return $(H u)_i = \sum_j H_{ij} u_j$:
+Nesting `Gradient[Dual[Float64], n]` goes one order further, and neither type contains any second-order code. Seeding variable $i$ with `Dual(x_i, u_i)` for a direction vector $u$ makes `grad[i].deriv` return $(H u)_i = \sum_j H_{ij} u_j$:
 - Setting $u = e_k$ reads off column $k$ of the full Hessian $H$.
 - Setting an arbitrary direction $u$ computes the matrix-free Hessian-vector product $H u$ in a single pass.
 
@@ -174,7 +174,7 @@ Other useful nestings follow the same pattern: `Dual[Dual[P]]` yields scalar sec
 
 ## Writing your own `FloatLike` kernel
 
-Keep two rules in mind when authoring a generic `FloatLike` function:
+Two rules apply when you write a generic `FloatLike` function:
 
 1. Construct constants with `T.constant(...)` or `T.one()` rather than raw `Float64`.
 2. Avoid per-lane `if` branches on `T` values. A `T` may hold a multi-lane SIMD vector whose lanes disagree on a branch. Use the branchless helpers in `numax.core.numeric` (`min_of`, `max_of`, `ge_indicator`, `blend`), which evaluate both sides and select arithmetically via `copysign`. Always clamp inputs before `ln` or `sqrt` so the unselected branch remains finite.
@@ -216,10 +216,10 @@ Every module docstring in νMAX declares its execution tier so you never have to
 | Conformer support | All 7 conformers and their nestings | `SIMD` / hardware `DType` only |
 | Examples | `special.*`, `Array`-tier `cholesky`/`eigh`/`qr`/`rk4`, `newton` | `quad`, `solve_ivp`, `minimize`, `sorting`, `Tensor`-tier `linalg` |
 
-Tier 1 never calls Tier 2. Where both styles are useful, νMAX provides siblings and cross-references them in their docstrings, such as fixed-iteration `newton` alongside converge-to-tolerance `newton_tol`.
+Tier 1 never calls Tier 2. Where both styles are useful, νMAX provides both and cross-references them in their docstrings, such as fixed-iteration `newton` and converge-to-tolerance `newton_tol`.
 
 ## Honest limits of `Interval`, `Gradient`, and `Array`
 
-- **`Gradient` is forward-mode AD.** Its cost grows with the number of input variables. `grad`, `value_and_grad`, `jacobian`, `hvp` and `hessian` avoid that: the compiler records the kernel, differentiates it in reverse and unrolls the result. They run at `Gradient` only when the derivative takes more than 512 operations, or when the kernel takes `sin`, `cos` or `erfc` of a literal.
-- **`Interval` enclosures depend on expression structure.** Monotone kernels (`erf`, `exp`) enclose tightly; polynomials (`j0`) suffer from the dependency problem and tighten quadratically under subdivision; alternating rational sums like Lanczos `gamma` can wrap zero and return `[nan, nan]`. See [Interval enclosures and exact Decimal arithmetic](../guides/special-functions-and-precision.md#interval-enclosures-and-exact-decimal-arithmetic).
-- **Compile-time unrolling caps `Array` size.** Register-tier `Array[T, n]` routines unroll in $n$. Past $n = 64$, compile time dominates and routines stop with a compile-time error pointing to the `Tensor` tier.
+- `Gradient` is forward-mode AD, so its cost grows with the number of input variables. `grad`, `value_and_grad`, `jacobian`, `hvp` and `hessian` avoid that: the compiler records the kernel, differentiates it in reverse and unrolls the result. They run at `Gradient` only when the derivative takes more than 512 operations, or when the kernel takes `sin`, `cos` or `erfc` of a literal.
+- `Interval` enclosures depend on expression structure. Monotone kernels (`erf`, `exp`) enclose tightly. Polynomials (`j0`) suffer from the dependency problem and tighten quadratically under subdivision. Alternating rational sums like Lanczos `gamma` can wrap zero and return `[nan, nan]`. See [Interval enclosures and exact Decimal arithmetic](../guides/special-functions-and-precision.md#interval-enclosures-and-exact-decimal-arithmetic).
+- Compile-time unrolling caps `Array` size. Register-tier `Array[T, n]` routines unroll in $n$. Past $n = 64$, compile time dominates and routines stop with a compile-time error pointing to the `Tensor` tier.

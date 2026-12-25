@@ -10,7 +10,7 @@ summary: One FloatLike Hamiltonian function producing ground-state energy, Hellm
 **Source:** [`examples/advanced/quantum_well.mojo`](https://github.com/ehsanmok/numax/blob/main/examples/advanced/quantum_well.mojo)
 **Run:** `pixi run example-quantum-well` (requires a Metal or CUDA GPU for the second half; the first half runs on any CPU).
 
-This example ties together both axes of νMAX in a single physical problem: one `FloatLike` function written once answers four distinct questions on both CPU SIMD lanes and GPU threads, without writing a derivative rule, a second solver, or a separate device kernel.
+This example uses both axes of νMAX on a single physical problem. One `FloatLike` function answers four questions on both CPU SIMD lanes and GPU threads, without a derivative rule, a second solver, or a separate device kernel.
 
 ## The physical problem
 
@@ -26,7 +26,7 @@ $$H_{ii} = \frac{1}{\Delta x^2} + \frac{1}{2}\omega^2 x_i^2, \qquad H_{i,i\pm 1}
 
 ## One function, four answers
 
-`ground_energy[T: FloatLike]` assembles $H$ in a register-resident `Array[T, n * n]`, calls the Tier 1 symmetric eigensolver `eigh[T, n](H)`, and extracts the smallest eigenvalue using the branchless `min_of` helper. Because `eigh` is Tier 1 (fixed Jacobi sweep count, no data-dependent sorting), the eigenvalues return unsorted; folding with `min_of` keeps the entire body branchless so `Dual` differentiates cleanly through whichever eigenvalue wins.
+`ground_energy[T: FloatLike]` assembles $H$ in a register-resident `Array[T, n * n]`, calls the Tier 1 symmetric eigensolver `eigh[T, n](H)`, and extracts the smallest eigenvalue using the branchless `min_of` helper. Because `eigh` is Tier 1 (fixed Jacobi sweep count, no data-dependent sorting), the eigenvalues return unsorted. Folding with `min_of` keeps the entire body branchless, so `Dual` differentiates through whichever eigenvalue is smallest.
 
 ```mojo
 from max.gpu.host import DeviceContext
@@ -133,6 +133,6 @@ def main() raises:
 
 ## What to watch out for
 
-- **Discretization error vs library error.** On 24 points over $[-4, 4]$, $E_0(\omega=1) \approx 0.4962$ against the continuum $0.5$. The `Dual` derivative ($0.4923$) is exact for the *discretized* matrix operator, inheriting the same grid offset.
-- **Register footprint caps $n$.** Holding a $24 \times 24$ matrix in `Array[T, n*n]` takes 2.3 KB per GPU thread at `Float32` and 4.6 KB at `Dual[Float32]`. Moving to $n = 32$ roughly quadruples compile time for a 0.2% grid gain. For larger Hamiltonians, switch to the `Tensor`-tier `eigh` or `numax.sparse.eigsh`.
-- **Metal requires `f32`.** Because Apple Metal has no `float64`, the whole example stays in `f32`. On Metal, GPU and CPU results match bit-for-bit; on CUDA they agree within $\sim 1.4 \times 10^{-5}$ due to hardware `float32` math instructions.
+- Discretization error is separate from library error. On 24 points over $[-4, 4]$, $E_0(\omega=1) \approx 0.4962$ against the continuum $0.5$. The `Dual` derivative ($0.4923$) is exact for the *discretized* matrix operator, so it carries the same grid offset.
+- Register footprint caps $n$. Holding a $24 \times 24$ matrix in `Array[T, n*n]` takes 2.3 KB per GPU thread at `Float32` and 4.6 KB at `Dual[Float32]`. Moving to $n = 32$ roughly quadruples compile time for a 0.2% grid gain. For larger Hamiltonians, switch to the `Tensor`-tier `eigh` or `numax.sparse.eigsh`.
+- Apple Metal has no `float64`, so the whole example stays in `f32`. On Metal, GPU and CPU results match bit-for-bit; on CUDA they agree within $\sim 1.4 \times 10^{-5}$ due to hardware `float32` math instructions.

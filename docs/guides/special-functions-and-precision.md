@@ -2,12 +2,12 @@
 title: Special functions and precision
 section: Use-Case Guides
 order: 7
-summary: Tier-1 special functions at arbitrary order, exact AD through every function, mpmath accuracy bounds, Interval enclosures, Decimal arithmetic, and numax.mp.
+summary: Tier-1 special functions at arbitrary order, exact AD through every function, mpmath accuracy bounds, Interval enclosures, and Decimal arithmetic.
 ---
 
 # Special functions and precision
 
-Every function in `numax.special` is Tier 1 (`FloatLike`-generic, fixed iteration, branchless per lane). Every one compiles directly inside a `map[gpu=True]` kernel, accepts `Dual` for exact derivatives without extra formulas, and carries a documented error bound verified against 50-digit `mpmath` references by `pixi run accuracy`.
+Every function in `numax.special` is Tier 1 (`FloatLike`-generic, fixed iteration, branchless per lane). Each compiles directly inside a `map[gpu=True]` kernel, accepts `Dual` for exact derivatives without extra formulas, and carries a documented error bound verified against 50-digit `mpmath` references by `pixi run accuracy`.
 
 ## Special function families (`numax.special`)
 
@@ -28,7 +28,7 @@ Every function in `numax.special` is Tier 1 (`FloatLike`-generic, fixed iteratio
 **Source:** [`examples/basic/activations.mojo`](https://github.com/ehsanmok/numax/blob/main/examples/basic/activations.mojo)
 **Run:** `pixi run example-activations`
 
-Every activation and special function takes `FloatLike` conformers (plain scalars or `Dual(...)`) rather than raw `Float64`. Calling any of them at `Dual` returns the value and exact derivative in one pass:
+Activations and special functions all take `FloatLike` conformers (plain scalars or `Dual(...)`) rather than raw `Float64`. Calling any of them at `Dual` returns the value and exact derivative in one pass:
 
 ```mojo
 from numax import Dual, gelu, leaky_relu, relu, sigmoid, swish, tanh
@@ -57,7 +57,7 @@ def main():
 **Source:** [`examples/intermediate/special_functions.mojo`](https://github.com/ehsanmok/numax/blob/main/examples/intermediate/special_functions.mojo)
 **Run:** `pixi run example-special-functions`
 
-Because `Dual` pushes derivatives through every series, reflection formula, continued fraction, and Newton polish step, classic analytic derivative identities emerge automatically without being hard-coded anywhere in `numax.special`:
+`Dual` pushes derivatives through every series, reflection formula, continued fraction, and Newton polish step. The classic analytic derivative identities therefore hold without being hard-coded anywhere in `numax.special`:
 
 - $\Gamma'(x) = \Gamma(x)\psi(x)$ (valid for negative non-integer $x$ too via Euler reflection)
 - $W'(x) = W(x) / \bigl(x(1 + W(x))\bigr)$ on both real branches (`lambertw` and `lambertw_m1`)
@@ -112,23 +112,23 @@ def main():
     print("owens_t(0, 1) =", owens_t(P.constant(0.0), P.one()), "exact =", atan(1.0) / (2.0 * pi))
 ```
 
-Note the distinction between `j0`/`j1` and `jv`: `j0`/`j1` use fast Abramowitz & Stegun polynomial fits (~$10^{-8}$ bound), while `jv` uses Temme's recurrence to near machine precision (~$10^{-14}$).
+`j0`/`j1` and `jv` differ in accuracy. `j0`/`j1` use fast Abramowitz & Stegun polynomial fits (about $10^{-8}$ absolute), while `jv` uses Temme's recurrence to near machine precision (about $10^{-14}$).
 
 ## Accuracy guarantees and `libm`
 
-At `float64`, Mojo's `std.math` `exp`, `log`, and `erf` deviate by up to $10^5$, $9 \times 10^6$, and $2 \times 10^8$ ulp. To prevent every higher-level special function from inheriting that floor, `SIMD` calls νMAX's own fdlibm-derived implementations in `numax.core.libm`, achieving 1-ulp accuracy on `exp`, `ln`, and `erf` at `float64` and $10^{-15}$ to $10^{-13}$ relative accuracy across the `special` table. Run `pixi run accuracy` to verify every error bound against checked-in 50-digit `mpmath` references.
+At `float64`, Mojo's `std.math` `exp`, `log`, and `erf` deviate by up to $10^5$, $9 \times 10^6$, and $2 \times 10^8$ ulp. To prevent every higher-level special function from inheriting that floor, `SIMD` calls νMAX's own fdlibm-derived implementations in `numax.core.libm`, achieving 1-ulp accuracy on `exp`, `ln`, and `erf` at `float64` and $10^{-15}$ to $10^{-13}$ relative accuracy across most of the `special` table. The polynomial fits, such as `j0` and `j1`, keep their own larger bounds. Run `pixi run accuracy` to verify every error bound against checked-in 50-digit `mpmath` references.
 
 ## Interval enclosures and exact `Decimal` arithmetic
 
 **Source:** [`examples/intermediate/enclosures.mojo`](https://github.com/ehsanmok/numax/blob/main/examples/intermediate/enclosures.mojo)
 **Run:** `pixi run example-enclosures`
 
-No function in `numax.special` was written specifically for `Interval` or `Decimal`. Swapping the conformer shows both what interval arithmetic delivers and where it honestly stops:
+No function in `numax.special` was written specifically for `Interval` or `Decimal`. Swapping the conformer shows what interval arithmetic gives you and where it stops:
 
-- **Monotone functions enclose tightly:** `erf([0.2, 0.9])` equals $[\operatorname{erf}(0.2), \operatorname{erf}(0.9)]$ exactly.
-- **Non-monotone polynomials suffer from the dependency problem:** `j0([2, 3])` produces a valid but wide enclosure; splitting `[2, 3]` into 4 subintervals and taking their union tightens the bound quadratically.
-- **Alternating rational sums can wrap zero:** Lanczos `gamma([1.5, 2.5])` crosses zero inside its alternating sum and returns `[nan, nan]`.
-- **`Decimal[1, 6]` gives exact base-10 arithmetic:** `0.1 + 0.2 == 0.3` with zero binary rounding drift, and fixed-iteration transcendentals round to the decimal grid.
+- Monotone functions enclose tightly: `erf([0.2, 0.9])` equals $[\operatorname{erf}(0.2), \operatorname{erf}(0.9)]$ exactly.
+- Non-monotone polynomials suffer from the dependency problem: `j0([2, 3])` produces a valid but wide enclosure; splitting `[2, 3]` into 4 subintervals and taking their union tightens the bound quadratically.
+- Alternating rational sums can wrap zero: Lanczos `gamma([1.5, 2.5])` crosses zero inside its alternating sum and returns `[nan, nan]`.
+- `Decimal[1, 6]` gives exact base-10 arithmetic: `0.1 + 0.2 == 0.3` with no binary rounding drift, and fixed-iteration transcendentals round to the decimal grid.
 
 ```mojo
 from numax.core.interval import Interval
@@ -167,5 +167,3 @@ def main() raises:
     print("erf(0.5)  =", erf(Dc.constant(0.5)), "Float64:", erf(P.constant(0.5)))
     print("gamma(4.5)=", gamma(Dc.constant(4.5)), "Float64:", gamma(P.constant(4.5)))
 ```
-
-For host-only arbitrary-size exact integer arithmetic (`BigInt`) built on `numax.core._limbs`, import from `numax.mp`.

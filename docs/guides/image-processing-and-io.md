@@ -7,7 +7,7 @@ summary: N-dimensional image filters, CPU/GPU B-spline transforms, morphology, l
 
 # Image processing and data I/O
 
-`numax.ndimage` provides N-dimensional filtering, geometric interpolation, connected-component measurements, and morphology for rank 1 through 8 tensors. `numax.io` exchanges tensors cleanly with NumPy (`.npy`, `.npz`), delimited text files, and νMAX's native `NMX1` binary format.
+`numax.ndimage` provides N-dimensional filtering, geometric interpolation, connected-component measurements, and morphology for rank 1 through 8 tensors. `numax.io` exchanges tensors with NumPy (`.npy`, `.npz`), delimited text files, and νMAX's native `NMX1` binary format.
 
 ## N-dimensional image processing (`numax.ndimage`)
 
@@ -26,7 +26,7 @@ Always import `numax.ndimage` by subpackage (`from numax.ndimage import gaussian
 **Source:** [`examples/intermediate/image_processing.mojo`](https://github.com/ehsanmok/numax/blob/main/examples/intermediate/image_processing.mojo)
 **Run:** `pixi run example-image-processing`
 
-This complete example constructs a $48 \times 48$ synthetic image containing two disks (radius 8 at $(14, 14)$ and radius 6 at $(32, 34)$) on top of sinusoidal background stripes, washes out the stripes with `gaussian_filter`, thresholds to a binary mask, counts and numbers the disks in raster order with `label`, measures each disk's exact radius from its center pixel with `distance_transform_edt`, peels one ring with `binary_erosion`, and upsamples the image $2\times$ with cubic B-spline `zoom`:
+The example builds a $48 \times 48$ synthetic image containing two disks (radius 8 at $(14, 14)$ and radius 6 at $(32, 34)$) on top of sinusoidal background stripes. It washes out the stripes with `gaussian_filter`, thresholds to a binary mask, and counts and numbers the disks in raster order with `label`. `distance_transform_edt` then measures each disk's exact radius from its center pixel, `binary_erosion` peels one ring, and cubic B-spline `zoom` upsamples the image $2\times$:
 
 ```mojo
 from std.math import sin, sqrt
@@ -95,7 +95,7 @@ Every operation above also has a `gpu=True` spelling for device-resident images.
 
 ## Data interchange (`numax.io`)
 
-`numax.io` reads and writes standard scientific file formats with zero Python runtime dependency:
+`numax.io` reads and writes standard scientific file formats without depending on a Python runtime:
 
 | Format | Functions | Notes |
 |---|---|---|
@@ -109,7 +109,7 @@ Every operation above also has a `gpu=True` spelling for device-resident images.
 **Source:** [`examples/basic/npy_interop.mojo`](https://github.com/ehsanmok/numax/blob/main/examples/basic/npy_interop.mojo)
 **Run:** `pixi run example-npy-interop`
 
-`numax.io.numpy` parses and writes the `.npy` v1.0 binary format directly in Mojo, with no Python interpreter or NumPy installation required. Because `dtype` and `dims` are compile-time parameters on `numpy.load`, loading a file with a mismatched dtype or shape raises immediately instead of silently misinterpreting bytes:
+`numax.io.numpy` parses and writes the `.npy` v1.0 binary format directly in Mojo, with no Python interpreter or NumPy installation required. `dtype` and `dims` are compile-time parameters on `numpy.load`, so loading a file with a mismatched dtype or shape raises immediately instead of silently misinterpreting bytes:
 
 ```mojo
 from max.gpu.host import DeviceContext

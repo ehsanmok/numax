@@ -46,11 +46,9 @@ is the closed-form inverse rather than a call to `inverse`.
 
 `dft` and `invhilbert` are deliberately absent, on the grounds
 `hilbert` and the parity record give (`invhilbert`'s entries need integer
-arithmetic to mean anything past `n = 12`). `dft`'s entries are complex and there is no
-complex `Tensor` -- `numax.fft` carries a spectrum as a real/imaginary
-`Spectrum` pair instead -- so the choice is a signature that is not SciPy's
-or a wait for a complex tensor surface, which `docs/parity.md` records as
-not absorbed on purpose. A half-shape is worse than the absence.
+arithmetic to mean anything past `n = 12`). `dft`'s entries are complex,
+which a `Tensor` cannot hold; `docs/parity.md` records both as not
+absorbed.
 """
 
 from std.math import sqrt

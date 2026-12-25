@@ -7,7 +7,7 @@ summary: 1-D splines, N-D grid and scattered interpolation, pairwise distances, 
 
 # Interpolation, spatial geometry, and clustering
 
-Three tightly connected subsystems handle data defined on grids or point clouds: `numax.interpolate` reconstructs continuous functions from samples, `numax.spatial` answers metric and geometric queries, and `numax.cluster` partitions observations into groups.
+Three subsystems handle data defined on grids or point clouds. `numax.interpolate` reconstructs continuous functions from samples, `numax.spatial` answers metric and geometric queries, and `numax.cluster` partitions observations into groups.
 
 ## Choosing an interpolator (`numax.interpolate`)
 
@@ -71,15 +71,15 @@ The `Array` tier of `numax.interpolate` (`ArrayCubicSpline`, `ArrayChebyshev`, `
 
 ## Clustering (`numax.cluster`)
 
-- **Vector quantization and k-means:** `whiten` normalizes feature variance, `vq` assigns observations to the nearest centroid, and `kmeans` / `kmeans2` partition data using multiple random starts seeded through `numax.stats.Generator`. Each Lloyd iteration is a `cdist` GEMM plus `argmin`, so `kmeans2` runs on CPU or GPU.
-- **Hierarchical agglomerative clustering:** `linkage` computes the dendrogram over a condensed `pdist` distance vector using all seven SciPy linkage criteria (`single`, `complete`, `average`, `weighted`, `centroid`, `median`, `ward`), `inconsistent` scores merge statistics, and `fcluster` cuts the tree into flat cluster labels by threshold or cluster count.
+- Vector quantization and k-means: `whiten` normalizes feature variance, `vq` assigns observations to the nearest centroid, and `kmeans` / `kmeans2` partition data using multiple random starts seeded through `numax.stats.Generator`. Each Lloyd iteration is a `cdist` GEMM plus `argmin`, so `kmeans2` runs on CPU or GPU.
+- Hierarchical agglomerative clustering: `linkage` computes the dendrogram over a condensed `pdist` distance vector using all seven SciPy linkage criteria (`single`, `complete`, `average`, `weighted`, `centroid`, `median`, `ward`). `inconsistent` scores merge statistics, and `fcluster` cuts the tree into flat cluster labels by threshold or cluster count.
 
 ## End-to-end clustering and `KDTree` queries
 
 **Source:** [`examples/intermediate/clustering.mojo`](https://github.com/ehsanmok/numax/blob/main/examples/intermediate/clustering.mojo)
 **Run:** `pixi run example-clustering`
 
-This complete example constructs three spiral point clouds of 40 points each centered at $(0, 0)$, $(6, 0)$, and $(3, 5)$, recovers the clusters two independent ways (`kmeans2` from a rough guess and Ward `linkage` + `fcluster` with no guess), verifies that both labelings agree up to label permutation, computes the condensed `pdist` length $n(n-1)/2$, and queries a `KDTree` for both 2-nearest neighbors and radius-1.0 balls around each true center:
+The example builds three spiral point clouds of 40 points each, centered at $(0, 0)$, $(6, 0)$, and $(3, 5)$. It recovers the clusters in two independent ways (`kmeans2` from a rough guess, and Ward `linkage` + `fcluster` with no guess) and verifies that both labelings agree up to label permutation. It also computes the condensed `pdist` length $n(n-1)/2$ and queries a `KDTree` for the 2-nearest neighbors and the radius-1.0 ball around each true center:
 
 ```mojo
 from std.math import cos, sin

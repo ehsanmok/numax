@@ -7,7 +7,7 @@ summary: Solving linear systems, spectral decompositions, matrix functions, eins
 
 # Linear algebra (dense and sparse)
 
-`numax.linalg` covers dense matrix algebra, factorizations, spectral decompositions, matrix functions, and tensor contractions on MAX `TileTensor`s, alongside differentiable `Array[T, n]` overloads under the same names. `numax.sparse` adds portable CPU and GPU sparse formats (`CSRMatrix`, `CSCMatrix`, `COOMatrix`), SpMV/SpMM, Krylov solvers, sparse eigen/SVD solvers, and direct `spsolve`.
+`numax.linalg` covers dense matrix algebra, factorizations, spectral decompositions, matrix functions, and tensor contractions on MAX `TileTensor`s, and has differentiable `Array[T, n]` overloads under the same names. `numax.sparse` adds portable CPU and GPU sparse formats (`CSRMatrix`, `CSCMatrix`, `COOMatrix`), SpMV/SpMM, Krylov solvers, sparse eigen/SVD solvers, and direct `spsolve`.
 
 ## Choosing the right solver
 
@@ -15,7 +15,7 @@ summary: Solving linear systems, spectral decompositions, matrix functions, eins
 
 ## Dense linear systems and factorizations
 
-All blocked `Tensor` factorizations route their $O(n^3)$ trailing updates through MAX's `linalg.matmul`, running on CPU or GPU automatically based on operand residency (use `f32` on GPU). Both `Static` and `Dynamic` tensors are supported across the factorization surface.
+All blocked `Tensor` factorizations route their $O(n^3)$ trailing updates through MAX's `linalg.matmul`, which runs on CPU or GPU depending on where the operands live (use `f32` on GPU). Both `Static` and `Dynamic` tensors are supported across the factorization surface.
 
 | Task | Function | Notes |
 |---|---|---|
@@ -52,7 +52,7 @@ You can also factor a sub-block of a larger matrix without copying it by passing
 **Source:** [`examples/intermediate/scipy_surface.mojo`](https://github.com/ehsanmok/numax/blob/main/examples/intermediate/scipy_surface.mojo)
 **Run:** `pixi run example-scipy-surface`
 
-Structured solvers mirror SciPy's exact layout conventions: `solve_banded[l, u](ab, b)` stores diagonals in $(l + u + 1) \times n$ diagonal-ordered form, `toeplitz(c)` constructs symmetric Toeplitz matrices, and `expm`/`sqrtm`/`logm` work on general nonsymmetric matrices (including complex conjugate eigenvalue pairs) via the real Schur form and block Parlett recurrence:
+Structured solvers follow SciPy's exact layout conventions: `solve_banded[l, u](ab, b)` stores diagonals in $(l + u + 1) \times n$ diagonal-ordered form, and `toeplitz(c)` constructs symmetric Toeplitz matrices. `expm`/`sqrtm`/`logm` work on general nonsymmetric matrices (including complex conjugate eigenvalue pairs) via the real Schur form and block Parlett recurrence:
 
 ```mojo
 from max.gpu.host import DeviceContext
@@ -103,14 +103,14 @@ def main() raises:
 | Singular value decomposition | `svd(A)`, `svdvals(A)` | Descending singular values $\sigma_1 \ge \dots \ge \sigma_r \ge 0$ (`v` holds right singular vectors as columns, so SciPy's $V^H$ is `transpose(v)`) |
 | Real Schur and generalized Schur | `schur(A)`, `qz(A, B)` | Keeps complex conjugate pairs as $2 \times 2$ quasi-triangular diagonal blocks |
 | Pseudoinverse, rank, condition | `pinv(A)`, `matrix_rank(A)`, `cond(A)`, `null_space(A)`, `orth(A)` | Built on SVD; `pinv` accepts NumPy's `rcond` |
-| Matrix functions & control equations | `expm`, `expm_frechet`, `sqrtm`, `logm`, `cosm`, `sinm`, `tanm`, `fractional_matrix_power`, `funm[f=...]`, `solve_sylvester`, `solve_continuous_lyapunov`, `solve_discrete_lyapunov`, `solve_continuous_are`, `solve_discrete_are` | Schur-Parlett recurrence handles repeated and defective eigenvalues cleanly |
+| Matrix functions & control equations | `expm`, `expm_frechet`, `sqrtm`, `logm`, `cosm`, `sinm`, `tanm`, `fractional_matrix_power`, `funm[f=...]`, `solve_sylvester`, `solve_continuous_lyapunov`, `solve_discrete_lyapunov`, `solve_continuous_are`, `solve_discrete_are` | Schur-Parlett recurrence handles repeated and defective eigenvalues |
 
 ### Worked example: verifying every spectral identity
 
 **Source:** [`examples/advanced/spectral.mojo`](https://github.com/ehsanmok/numax/blob/main/examples/advanced/spectral.mojo)
 **Run:** `pixi run example-spectral`
 
-Every `Tensor`-tier spectral solver runs in two phases: a blocked, device-resident band reduction (`sytrd`, `gebrd`, `gehrd`) driven by `linalg.matmul`, followed by a host-orchestrated band iteration (implicit QL, bidiagonal QR, Francis double-shift) whose rotations are batched back into GEMMs for eigenvector accumulation.
+Every `Tensor`-tier spectral solver runs in two phases. The first is a blocked, device-resident band reduction (`sytrd`, `gebrd`, `gehrd`) driven by `linalg.matmul`. The second is a band iteration (implicit QL, bidiagonal QR, Francis double-shift) orchestrated by the host, whose rotations are batched back into GEMMs to accumulate eigenvectors.
 
 The example below checks every decomposition directly against its defining matrix identity: $AV = V\Lambda$, $A = U \operatorname{diag}(s) V^T$, $A^+ A = I$, $A = Z T Z^T$, $\exp(\log(A)) = A$, $\sqrt{A}^2 = A$, and `funm[f=exp_of](A) == expm(A)`:
 
@@ -224,13 +224,13 @@ For multi-operand contractions, call `einsum_path` to plan the optimal contracti
 
 ## Large-scale sparse linear algebra (`numax.sparse`)
 
-`numax.sparse` stores sparse matrices in `CSRMatrix`, `CSCMatrix`, and `COOMatrix` formats on host or GPU memory, with zero vendor-library lock-in:
+`numax.sparse` stores sparse matrices in `CSRMatrix`, `CSCMatrix`, and `COOMatrix` formats in host or GPU memory, with no vendor-library lock-in:
 
-- **Constructors and format conversions:** `CSRMatrix`, `CSCMatrix`, `COOMatrix`, `eye_sparse`, `diags_sparse`, `spdiags`, `random_sparse`, `.to_csr()`, `.to_csc()`, `.to_coo()`, `.gpu(ctx)`, `.cpu()`.
-- **Sparse kernels:** parallel CPU and warp-cooperative GPU `spmv`, `spmv_into`, `spmm`, Gustavson `CSR @ CSR`, and level-scheduled `spsolve_triangular`.
-- **Matrix-free operators:** `LinearOperator` lets Krylov solvers operate on implicit linear maps without assembling a matrix.
-- **Iterative Krylov solvers:** `cg` (device-resident loop on GPU with no per-iteration host sync of the vector), `minres`, `bicgstab`, `gmres`, `lsqr`.
-- **Sparse spectral and direct solvers:** `eigsh` (Lanczos), `eigs` (Arnoldi), `svds`, and RCM-ordered `splu` / `spsolve`.
+- Constructors and format conversions: `CSRMatrix`, `CSCMatrix`, `COOMatrix`, `eye_sparse`, `diags_sparse`, `spdiags`, `random_sparse`, `.to_csr()`, `.to_csc()`, `.to_coo()`, `.gpu(ctx)`, `.cpu()`.
+- Sparse kernels: parallel CPU and warp-cooperative GPU `spmv`, `spmv_into`, `spmm`, Gustavson `CSR @ CSR`, and level-scheduled `spsolve_triangular`.
+- Matrix-free operators: `LinearOperator` lets Krylov solvers operate on implicit linear maps without assembling a matrix.
+- Iterative Krylov solvers: `cg` (device-resident loop on GPU with no per-iteration host sync of the vector), `minres`, `bicgstab`, `gmres`, `lsqr`.
+- Sparse spectral and direct solvers: `eigsh` (Lanczos), `eigs` (Arnoldi), `svds`, and RCM-ordered `splu` / `spsolve`.
 
 ```mojo
 from layout import row_major
@@ -266,7 +266,7 @@ def main() raises:
 **Source:** [`examples/intermediate/npy_to_cholesky.mojo`](https://github.com/ehsanmok/numax/blob/main/examples/intermediate/npy_to_cholesky.mojo)
 **Run:** `pixi run example-npy-to-cholesky`
 
-When you want exact derivatives through a factorization ($\partial L / \partial A_{ij}$, $\partial x / \partial A_{ij}$, or $\partial \det(A)/\partial A_{00}$), lift a `Tensor` into the `FloatLike` `Array` tier with `to_array`, run the same `cholesky` / `det` / `eigh` name at `Dual[Float64]`, and lower results back to `Tensor` with `to_tensor`:
+You can get exact derivatives through a factorization ($\partial L / \partial A_{ij}$, $\partial x / \partial A_{ij}$, or $\partial \det(A)/\partial A_{00}$) by moving to the `FloatLike` `Array` tier. Lift a `Tensor` into it with `to_array`, run the same `cholesky` / `det` / `eigh` name at `Dual[Float64]`, and lower the results back to `Tensor` with `to_tensor`:
 
 ```mojo
 from std.python import Python
@@ -307,4 +307,4 @@ def main() raises:
     print("det(A) =", d.value, " d(det A)/dA[0, 0] =", d.deriv)
 ```
 
-For solving **thousands of independent small systems** in parallel on CPU SIMD or GPU (4,096 $4 \times 4$ SPD Cholesky solves + $\partial x / \partial A_{00}$ in a single launch via `map_blocks`), see [Batched GPU solves, softmax, and custom kernels](../examples/batched-gpu-solves.md) and [Quantum harmonic oscillator on CPU and GPU](../examples/quantum-well.md).
+To solve thousands of independent small systems in parallel on CPU SIMD or GPU (4,096 $4 \times 4$ SPD Cholesky solves + $\partial x / \partial A_{00}$ in a single launch via `map_blocks`), see [Batched GPU solves, softmax, and custom kernels](../examples/batched-gpu-solves.md) and [Quantum harmonic oscillator on CPU and GPU](../examples/quantum-well.md).
