@@ -174,6 +174,10 @@ Use `cg` for symmetric positive definite matrices, `minres` for symmetric indefi
 
 `eigsh` makes one sweep without restarting, and this spectrum is tightly packed at its upper end. It stopped short of the true value, 4.0998, and `converged` says so. Asking for more eigenvalues gives it a larger subspace to work in.
 
+![Choosing a linear solver from the structure of the matrix](../diagrams/linear-solver-decision.excalidraw.svg)
+
+To pick a solver, ask first whether the matrix is sparse, then what structure it has. The small-matrix branch is the `map_blocks` route from [chapter 3](03-gpu-kernels-and-fusion.md).
+
 ## Next
 
 [Chapter 5](05-optimization-ode-and-quadrature.md) uses the derivatives from chapter 2 to minimize, fit and integrate. The [linear algebra guide](../guides/linear-algebra.md) has a table for choosing a solver.

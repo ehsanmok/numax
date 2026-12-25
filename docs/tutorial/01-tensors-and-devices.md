@@ -161,6 +161,10 @@ An elementwise operation that cannot run on the device, such as `exp` at `float6
 
 You can also choose the device at compile time. `exp[gpu=True](x)` always asks for the device, whatever the operand.
 
+![How a call decides between the device and the host](../diagrams/device-dispatch.excalidraw.svg)
+
+For elementwise math, reductions, `matmul` and FFTs, start at the `gpu` parameter. If you leave it out, the call follows its operand. If you give it and the operand lives elsewhere, the call runs on the host or raises, as `set_fallback` says.
+
 ## Next
 
 [Chapter 2](02-floatlike-and-autodiff.md) writes a function once and gets its derivative, its error bounds and its value in higher precision. For the full tensor reference, read [Tensors and devices](../concepts/tensors-and-devices.md).

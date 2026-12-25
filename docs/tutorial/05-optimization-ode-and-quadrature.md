@@ -193,6 +193,10 @@ reached t = 40: True in 116 steps
 0.7158285355648768 9.185591774777394e-06 0.28416227884336226
 ```
 
+![Choosing an ODE solver: batched or sensitivity solves, then stiffness](../diagrams/ode-solver-decision.excalidraw.svg)
+
+For an initial value problem, the first question is whether you need one solve per GPU thread or `Dual` sensitivities. If not, stiffness decides. `method="Radau"` and `method="BDF"` call the `solve_ivp_radau` and `solve_ivp_bdf` shown in the diagram.
+
 ## Conditions at both ends
 
 `solve_bvp` handles equations whose conditions sit at two points. You give it a starting mesh and it adds points where the tolerance needs them. The example is $y'' = -y$ with $y(0) = 0$ and $y(\pi/2) = 1$, whose solution is $\sin x$.

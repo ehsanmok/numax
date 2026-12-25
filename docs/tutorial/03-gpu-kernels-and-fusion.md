@@ -70,6 +70,10 @@ mean on the host:   0.29469818
 
 Each NumPy-style call reads its input from memory and writes its output back. `exp(-(x * x)) * sin(x)` makes five passes and allocates a tensor for each. `damped` makes one.
 
+![Separate array calls make five passes over memory, one kernel makes one](../diagrams/fused-passes.excalidraw.svg)
+
+Each box in the first group reads a tensor and writes a new one. In the single kernel, the intermediate values never leave the thread that computes them.
+
 On a GPU this usually decides the speed. An elementwise kernel does very little arithmetic per byte, so it waits on memory, and halving the passes nearly halves the time. Put the whole expression in one `FloatLike` function when it runs often. [Performance](../performance.md) has the measurements for each processor.
 
 By default each GPU thread handles one element. Building with `-D NUMAX_GPU_LANES=8` gives a thread eight. On a B200 that made large elementwise passes two to four times faster and left small ones unchanged. It is a build option because it was measured only there.

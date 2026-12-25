@@ -148,6 +148,10 @@ In `f32` the cancellation leaves no correct digits. `Compensated` carries the ro
 
 `Interval` returns bounds that contain every possible result. They are wide here because the expression mentions `x` four times and interval arithmetic cannot know it is the same `x`.
 
+![One FloatLike kernel used with several number types and with compile-time derivatives](../diagrams/composable-types-pipeline.excalidraw.svg)
+
+The diagram collects the chapter so far. The upper paths pick a type for `T`, which changes what a call returns. The lower path is `grad` and its relatives, which record the kernel at compile time. `map_kernel` and `map_deriv` in the diagram are the subject of the next chapter.
+
 ## Through whole algorithms
 
 The small-array versions of the library's algorithms are `FloatLike` too, so you can differentiate through a solver. This asks how the determinant and the first Cholesky entry respond to one matrix entry.

@@ -83,6 +83,10 @@ after:
 
 The peaks land on bins of 3.9 Hz, the resolution of a 256-sample window at 1 kHz. `filtfilt` runs the filter in both directions, which cancels its delay. Use `lfilter` when the data arrives live. `stft` and `istft` track a spectrum over time.
 
+![From a filter specification to a filtered signal and its spectrum](../diagrams/signal-pipeline.excalidraw.svg)
+
+The program above follows the top row: `butter` designs, `filtfilt` applies and `welch` shows the result. The lower path covers cleanup that needs no filter design.
+
 ## Random numbers and distributions
 
 A `Generator` is seeded explicitly, and the same seed gives the same uniform draws on the CPU and the GPU.
